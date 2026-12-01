@@ -10,7 +10,7 @@
 //
 // This module is the whole list, in one place. What a card may rely on is
 // written down in docs/INVARIANTS.md § Message document contract
-// (INV-MR1…INV-MR8); every item here has a case in test/webview_js. Add to
+// (INV-MR1…INV-MR9); every item here has a case in test/webview_js. Add to
 // the contract rather than shimming one more thing where it happens to help.
 
 import { rewriteTargetSelectors } from './target_toggle.js';
@@ -24,7 +24,9 @@ const SCOPED_EVENTS = [
   'transitionend', 'animationend',
 ];
 
-const SCOPED_TIMERS = ['setTimeout', 'setInterval', 'requestAnimationFrame'];
+const SCOPED_TIMERS = ['setTimeout', 'setInterval', 'requestAnimationFrame', 'requestIdleCallback'];
+
+const SCOPED_OBSERVERS = ['MutationObserver', 'ResizeObserver', 'IntersectionObserver'];
 
 /** Load events a card waits for, which the real document fired long ago. */
 const READY_EVENTS = new Set(['DOMContentLoaded', 'load', 'readystatechange']);
@@ -254,7 +256,7 @@ function installDocumentScope(root, collectReady) {
   if (installed) return () => {};
   const defined = [];
   const define = (target, name, descriptor) => {
-    defined.push({ target, name });
+    defined.push({ target, name, own: Object.getOwnPropertyDescriptor(target, name) });
     Object.defineProperty(target, name, { configurable: true, ...descriptor });
   };
   const method = (name, fn) => define(document, name, { value: fn, writable: true });
@@ -352,11 +354,35 @@ function installDocumentScope(root, collectReady) {
     });
   }
 
+  for (const name of SCOPED_OBSERVERS) {
+    const Real = window[name];
+    if (typeof Real !== 'function') continue;
+    const wrap = (callback) => (typeof callback !== 'function' ? callback : function (...args) {
+      const restore = installDocumentScope(root, () => {});
+      try {
+        return callback.apply(this, args);
+      } finally {
+        restore();
+      }
+    });
+    define(window, name, {
+      writable: true,
+      value: class extends Real {
+        constructor(callback, options) {
+          super(wrap(callback), options);
+        }
+      },
+    });
+  }
+
   installed = root;
   return () => {
     if (installed !== root) return;
     installed = null;
-    for (const { target, name } of defined) delete target[name];
+    for (const { target, name, own } of defined.reverse()) {
+      delete target[name];
+      if (own) Object.defineProperty(target, name, own);
+    }
     for (const { name, own } of timers) {
       if (own) Object.defineProperty(window, name, own);
       else delete window[name];
@@ -416,12 +442,26 @@ function runInGlobalScope(source) {
  * Runs a message's `<script>` blocks — or drops them, which is what the
  * message-scripts toggle turns off (nothing else about the message changes).
  */
+const SCRIPT_TYPES = new Set([
+  '', 'module', 'text/javascript', 'application/javascript', 'text/ecmascript',
+  'application/ecmascript', 'application/x-javascript', 'application/x-ecmascript',
+  'text/x-javascript', 'text/x-ecmascript', 'text/jscript', 'text/livescript',
+  'text/javascript1.0', 'text/javascript1.1', 'text/javascript1.2',
+  'text/javascript1.3', 'text/javascript1.4', 'text/javascript1.5',
+]);
+
+function isClassicScript(script) {
+  const type = (script.getAttribute('type') || '').split(';')[0].trim().toLowerCase();
+  return SCRIPT_TYPES.has(type);
+}
+
 export function runMessageScripts(root, allowMessageScripts = false) {
-  const scripts = Array.from(root.querySelectorAll('script'));
+  const all = Array.from(root.querySelectorAll('script'));
   if (!allowMessageScripts) {
-    scripts.forEach((script) => script.remove());
+    all.forEach((script) => script.remove());
     return;
   }
+  const scripts = all.filter(isClassicScript);
   if (!scripts.length) return;
 
   const ready = [];

@@ -475,6 +475,77 @@ long _t_ = a * b * c;</pre>`,
 <div class="em-inline" style="background-image: url(https://cdn.example/i.png); color: rgb(7, 8, 9);">Инлайн</div>
 <a class="em-link" href="https://example.com/page">ссылка</a>`,
   },
+  {
+    id: 'data-block-card',
+    title: 'Chat card that keeps its messages in a <script type="text/plain"> and builds on the next frame',
+    origin: 'MiNtorika MODERN "TG GROUP" — the data block was run as JS and ' +
+      'removed, and the deferred build searched the app document: empty chat',
+    text: `<div class="dbc-widget" data-dbc-widget data-dbc-name="Пятый подъезд"><script type="text/plain" class="dbc-data">in~Коля~Кто опять мусор у лифта оставил~20:11;;out~не я~20:12</script><div class="dbc-list"></div></div>
+<style>.dbc-row { padding: 2px 0; }</style>
+<script>
+(function () {
+  function run() {
+    document.querySelectorAll('[data-dbc-widget]').forEach(function (widget) {
+      if (widget.dataset.dbcReady === 'true') return;
+      widget.dataset.dbcReady = 'true';
+      var raw = (widget.querySelector('.dbc-data') || {}).textContent || '';
+      var list = widget.querySelector('.dbc-list');
+      raw.split(';;').forEach(function (item) {
+        var seg = item.split('~');
+        var row = document.createElement('div');
+        row.className = 'dbc-row';
+        row.textContent = seg[0] === 'out' ? seg[1] : seg[1] + ': ' + seg[2];
+        list.appendChild(row);
+      });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else requestAnimationFrame(run);
+})();
+</script>`,
+  },
+  {
+    id: 'observer-lookup-card',
+    title: 'Card that looks its widget up from a ResizeObserver callback',
+    origin: 'MiNtorika MEDIEVAL cards — observer callbacks ran with the scope gone',
+    text: `<div class="olc" data-olc><span class="olc-out">ждёт</span></div>
+<script>
+(function () {
+  new ResizeObserver(function () {
+    var el = document.querySelector('[data-olc] .olc-out');
+    if (el) el.textContent = 'нашёл';
+  }).observe(document.querySelector('[data-olc]'));
+})();
+</script>`,
+  },
+  {
+    id: 'indented-grid-card',
+    title: 'Grid card whose spans each sit on their own line',
+    origin: 'MiNtorika MODERN "HEADER" — every newline between the spans became ' +
+      'a <br>, and each <br> a grid cell of its own',
+    text: `<style>.igc { display: grid; grid-template-columns: auto 1fr; }</style>
+<div class="igc-wrap"><div class="igc">
+<span class="igc-label">день</span>
+<span class="igc-num">4</span>
+<span class="igc-date">Вторник, 3 ноября</span>
+</div></div>`,
+  },
+  {
+    id: 'classed-img-card',
+    title: 'Card that sizes and places its own images by class',
+    origin: 'MiNtorika MEDIEVAL "HIDDEN INFLUENCE", "SCENE HEADER" — the app\'s ' +
+      'img defaults out-ranked the card\'s classes and the images slid down',
+    text: `<style>.cic-eye { display: block; width: 40px; height: 20px; margin: 0; border-radius: 0; max-width: none; }</style>
+<div class="cic"><img class="cic-eye" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="></div>`,
+  },
+  {
+    id: 'narrow-label-card',
+    title: 'Card label sized to its word',
+    origin: 'MiNtorika MEDIEVAL "ПОЛЕ БРАНИ" — the prose word-wrap tore ' +
+      '"Союзники" into "Союзник / и"',
+    text: `<style>.nlc-label { display: inline-block; width: 3ch; white-space: normal; }</style>
+<div class="nlc"><span class="nlc-label">Союзники</span></div>`,
+  },
 ];
 
 /** Cards whose first chunks must already render as a card, not as raw tags. */

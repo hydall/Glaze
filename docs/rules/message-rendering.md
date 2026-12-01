@@ -74,6 +74,13 @@ element the author wrote with no blank line between them
 (`touchesBlockSibling` in `dom_format.js`): `<input><label>…</label><div>` is
 one card, not a paragraph followed by a card.
 
+Inside markup the author wrote, a text node that is nothing but whitespace is
+the author's indentation, and it renders as the one space the browser would
+give it — never as a `<br>`. `<div>\n<span>…</span>\n<span>…</span>` is two
+spans; a `<br>` between them is a grid cell of its own in a `display: grid`
+card. Text with a newline in it is still prose and keeps its line breaks.
+`card_layout.spec.js` holds both.
+
 ---
 
 ## A protected region is atomic
@@ -362,5 +369,5 @@ holds this.
 `.message-content` gets an open shadow root (`message_renderer.js`), which is
 what keeps a card's CSS out of the app chrome. What a card may rely on inside
 that root is a fixed list, not a guess: `renderer/message_document.js` and
-`docs/INVARIANTS.md` § 11 (INV-MR1…INV-MR8). Add to that contract rather than
+`docs/INVARIANTS.md` § 11 (INV-MR1…INV-MR9). Add to that contract rather than
 shimming one more case where it happens to be needed.

@@ -1,29 +1,31 @@
 /* Style block injected into every shadow root */
-export const SHADOW_STYLE = `
+const BASE_STYLE = `
   :host { display: block; font-size: inherit; color: inherit; }
   .glaze-message { word-wrap: break-word; line-height: 1.6; color: inherit; }
+  :where(.glaze-message) > :where(div, section, article, aside, header, footer,
+    main, nav, figure, details, form, center, table) { overflow-wrap: normal; }
   :where(.glaze-message) :where(*, *::before, *::after) { box-sizing: border-box; }
-  .glaze-message p { margin: 0 0 0.8em 0; }
-  .glaze-message p:first-child { margin-top: 0; }
-  .glaze-message p:last-child { margin-bottom: 0; }
-  .glaze-message strong { font-weight: 700; }
-  .glaze-message em { font-style: italic; }
-  .glaze-message del { text-decoration: line-through; }
-  .glaze-message code {
+  :where(.glaze-message) p { margin: 0 0 0.8em 0; }
+  :where(.glaze-message) p:first-child { margin-top: 0; }
+  :where(.glaze-message) p:last-child { margin-bottom: 0; }
+  :where(.glaze-message) strong { font-weight: 700; }
+  :where(.glaze-message) em { font-style: italic; }
+  :where(.glaze-message) del { text-decoration: line-through; }
+  :where(.glaze-message) code {
     background: rgba(0,0,0,0.18);
     padding: 2px 6px;
     border-radius: 4px;
     font-family: 'Consolas','Monaco','Courier New',monospace;
     font-size: 0.9em;
   }
-  .glaze-message pre {
+  :where(.glaze-message) pre {
     background: rgba(0,0,0,0.18);
     padding: 12px;
     border-radius: 8px;
     overflow-x: auto;
     margin: 12px 0;
   }
-  .glaze-message pre code { background: none; padding: 0; }
+  :where(.glaze-message) pre code { background: none; padding: 0; }
   .glaze-message blockquote,
   .glaze-message .chat-blockquote {
     border-left: 3px solid var(--current-italic-color, var(--italic-color, #888));
@@ -45,20 +47,20 @@ export const SHADOW_STYLE = `
   }
   /* Emphasis inside dialogue stays dialogue: italic, in the quote colour. */
   .glaze-message .chat-quote-text .chat-italic { color: inherit; }
-  .glaze-message a { color: var(--primary-color, #C42A4A); text-decoration: underline; }
-  .glaze-message img { max-width: 100%; height: auto; border-radius: 8px; margin: 8px 0; }
+  :where(.glaze-message) a { color: var(--primary-color, #C42A4A); text-decoration: underline; }
+  :where(.glaze-message) img { max-width: 100%; height: auto; border-radius: 8px; margin: 8px 0; }
   /* Media Chromium lays out at a fixed intrinsic width. An audio element is
      300px wide by default, which is wider than a bubble gets on a phone (88%
      of the screen, less its padding) - so the player painted straight through
      the bubble's rounded border. Constraining the element is the fix rather
      than clipping the bubble: a card is allowed to paint outside it, which is
      what the CSS-only overlay cards are built on. */
-  .glaze-message audio,
-  .glaze-message video,
-  .glaze-message iframe,
-  .glaze-message canvas,
-  .glaze-message embed,
-  .glaze-message object {
+  :where(.glaze-message) audio,
+  :where(.glaze-message) video,
+  :where(.glaze-message) iframe,
+  :where(.glaze-message) canvas,
+  :where(.glaze-message) embed,
+  :where(.glaze-message) object {
     max-width: 100%;
     min-width: 0;
   }
@@ -74,7 +76,7 @@ export const SHADOW_STYLE = `
   .glaze-message .glaze-mark { color: var(--current-quote-color, var(--quote-color, #C42A4A)); }
   .glaze-message .glaze-active { background: #ffeb3b; color: #000; padding: 2px 4px; border-radius: 4px; }
   .glaze-message .glaze-accent { color: var(--primary-color, #C42A4A); font-weight: 600; font-style: normal; }
-  .glaze-message hr {
+  :where(.glaze-message) hr {
     border: 0;
     border-top: 1px solid var(--border-color, rgba(255,255,255,0.1));
     margin: 10px 0;
@@ -475,3 +477,18 @@ export const SHADOW_STYLE = `
   .edit-textarea:focus { border-color: var(--primary-color, #C42A4A); }
   .message-section.editing .msg-reasoning { display: none; }
 `;
+
+const HAS_LAYERS = typeof CSSLayerBlockRule === 'function';
+
+export function inStyleLayer(name, css) {
+  return HAS_LAYERS && css ? `@layer ${name} {\n${css}\n}` : css;
+}
+
+const CORE_STYLE = `
+  .glaze-message .glaze-message-overlay { display: contents; }
+`;
+
+export const SHADOW_STYLE =
+  (HAS_LAYERS ? '@layer glaze-base, glaze-theme;\n' : '') +
+  inStyleLayer('glaze-base', BASE_STYLE) +
+  CORE_STYLE;
