@@ -42,9 +42,7 @@ class ImageGenDispatcher {
     // showed every request it made except the one that drew it.
     LlmRequestCapture.recordAuxiliary(
       stage: captureContext?.stage ?? 'image.generate',
-      endpoint: settings.useSameEndpoint
-          ? llmEndpoint
-          : settings.customEndpoint,
+      endpoint: _captureEndpoint(settings, llmEndpoint),
       model: _captureModel(settings),
       context: captureContext,
       messages: [
@@ -191,6 +189,18 @@ class ImageGenDispatcher {
     }
   }
 
+  /// Best-effort address the request goes to. Providers with a fixed host of
+  /// their own never use the chat or custom endpoint, and showing that one in
+  /// the inspector pointed the reader at the wrong server.
+  static String _captureEndpoint(
+    ImageGenSettings settings,
+    String llmEndpoint,
+  ) => switch (settings.apiType) {
+    ImageGenApiType.naistera => '${NaisteraConstants.baseUrl}/api/generate',
+    ImageGenApiType.routmy => settings.routmyMirror.baseUrl,
+    _ => settings.useSameEndpoint ? llmEndpoint : settings.customEndpoint,
+  };
+
   /// Best-effort name of the model that will draw: each provider keeps its own
   /// field, and the capture is a diagnostic, not a contract.
   static String _captureModel(ImageGenSettings settings) =>
@@ -198,15 +208,18 @@ class ImageGenDispatcher {
         ImageGenApiType.naistera => settings.naisteraModel,
         ImageGenApiType.routmy => settings.routmyModel,
         ImageGenApiType.novelai => settings.novelai.model,
-        ImageGenApiType.comfyui => settings.comfyui.model.isEmpty
-            ? settings.apiType.name
-            : settings.comfyui.model,
-        ImageGenApiType.tensorart => settings.tensorart.toolName.isEmpty
-            ? settings.apiType.name
-            : settings.tensorart.toolName,
-        _ => settings.customModel.isEmpty
-            ? settings.apiType.name
-            : settings.customModel,
+        ImageGenApiType.comfyui =>
+          settings.comfyui.model.isEmpty
+              ? settings.apiType.name
+              : settings.comfyui.model,
+        ImageGenApiType.tensorart =>
+          settings.tensorart.toolName.isEmpty
+              ? settings.apiType.name
+              : settings.tensorart.toolName,
+        _ =>
+          settings.customModel.isEmpty
+              ? settings.apiType.name
+              : settings.customModel,
       };
 
   Future<Uint8List> _openai(
@@ -429,9 +442,7 @@ class ImageGenDispatcher {
     }
 
     final images = _imagesOf(references);
-    return RoutmyImageProvider(
-      baseUrl: settings.routmyMirror.baseUrl,
-    ).generate(
+    return RoutmyImageProvider(baseUrl: settings.routmyMirror.baseUrl).generate(
       apiKey: settings.routmyApiKey,
       model: settings.routmyModel,
       // rout.my sends references without captions — name them in the prompt.

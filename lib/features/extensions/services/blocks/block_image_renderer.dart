@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/db/repositories/info_blocks_repository.dart';
+import '../../../../core/llm/transport/llm_capture_context.dart';
 import '../../../../core/models/api_config.dart';
 import '../../../../core/utils/error_format.dart';
 import '../../../image_gen/image_gen_provider.dart';
@@ -76,6 +77,11 @@ class BlockImageRenderer {
         persona: context.persona,
         recentImageContexts: await _recentImageContexts(context),
         cancelToken: context.cancelToken,
+        captureContext: LlmCaptureContext(
+          stage: 'image.generate',
+          sessionId: context.sessionId,
+          messageId: context.messageId,
+        ),
         onUpdate: (updated) => publishStreamingBlockContent(
           charId: context.charId,
           sessionId: context.sessionId,
