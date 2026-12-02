@@ -28,6 +28,20 @@ class ImageGenConnectionService {
     required String llmApiKey,
   }) async {
     switch (settings.apiType) {
+      case ImageGenApiType.custom:
+        final endpoint = settings.imageEndpoint(llmEndpoint);
+        if (endpoint.isEmpty) throw StateError('Image endpoint not configured');
+        final key = settings.imageApiKey(llmApiKey);
+        switch (settings.compatibleProtocol) {
+          case CustomImageProtocol.openai:
+            await _get(_openAiModelsUrl(endpoint), key);
+          case CustomImageProtocol.gemini:
+            await _get(
+              _geminiModelsUrl(endpoint),
+              null,
+              extraHeaders: {if (key.isNotEmpty) 'x-goog-api-key': key},
+            );
+        }
       case ImageGenApiType.openai:
         final connection = _openAiConnection(
           settings: settings,
