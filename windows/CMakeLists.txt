@@ -64,7 +64,23 @@ add_subdirectory("runner")
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+# The shared D3D11 texture can hang the application when the chat view is
+# created on affected AMD drivers. Use the plugin's CPU pixel-buffer bridge
+# to hand WebView2 frames to Flutter without opening a shared GPU resource.
+option(FLUTTER_WEBVIEW_WINDOWS_USE_TEXTURE_FALLBACK
+  "Use PixelBuffer textures for Windows WebView2" ON)
 include(flutter/generated_plugins.cmake)
+
+# The fallback's pixel swizzler has a portable implementation. The plugin enables
+# AVX2 across its entire target by default, which excludes older x64 CPUs.
+if(FLUTTER_WEBVIEW_WINDOWS_USE_TEXTURE_FALLBACK AND
+   TARGET flutter_inappwebview_windows_plugin)
+  get_target_property(webview_compile_options
+    flutter_inappwebview_windows_plugin COMPILE_OPTIONS)
+  list(REMOVE_ITEM webview_compile_options "/arch:AVX2")
+  set_property(TARGET flutter_inappwebview_windows_plugin
+    PROPERTY COMPILE_OPTIONS ${webview_compile_options})
+endif()
 
 
 # === Installation ===
