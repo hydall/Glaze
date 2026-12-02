@@ -10,6 +10,8 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/db/app_db.dart';
+import 'package:glaze_flutter/core/db/repositories/embedding_repo.dart';
+import 'package:glaze_flutter/core/llm/vector_math.dart';
 import 'package:glaze_flutter/core/services/backup/backup_cancel.dart';
 import 'package:glaze_flutter/core/services/backup/backup_exporter.dart';
 import 'package:glaze_flutter/core/services/backup/flutter_backup_importer.dart';
@@ -1093,6 +1095,43 @@ void main() {
 
       final rows = await db.customSelect('SELECT id FROM rewrite_jobs').get();
       expect(rows.map((r) => r.read<String>('id')), ['fresh']);
+    });
+
+    test('restores embedding arrays and legacy JSON strings as BLOBs', () async {
+      const vectors = [<double>[1, -0.625], <double>[0.125, 2]];
+      final bytes = vectorListToBytes(vectors);
+      final archive = buildGlzArchive()
+        ..addFile(
+          ArchiveFile.bytes(
+            'tables/embeddings.jsonl',
+            utf8.encode(
+              [
+                {'entry_id': 'array', 'vectors_blob': bytes},
+                {'entry_id': 'legacy', 'vectors_blob': jsonEncode(bytes)},
+                {'entry_id': 'invalid', 'vectors_blob': [256, 0, 0, 0]},
+              ].map(jsonEncode).join('\n'),
+            ),
+          ),
+        );
+
+      await importArchive(archive);
+
+      final rows = await db
+          .customSelect(
+            'SELECT entry_id, typeof(vectors_blob) AS storage '
+            'FROM embeddings ORDER BY entry_id',
+          )
+          .get();
+      expect(rows.map((row) => row.read<String>('storage')), [
+        'blob',
+        'null',
+        'blob',
+      ]);
+      final repo = EmbeddingRepo(db);
+      for (final id in ['array', 'legacy']) {
+        final row = (await repo.getByEntryId(id))!;
+        expect(repo.decodeVectors(row), vectors);
+      }
     });
 
     test('tells a backup from a newer app apart', () async {
