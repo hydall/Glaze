@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/llm/transport/llm_capture_context.dart';
 import '../../../core/models/api_config.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/state/active_selection_provider.dart';
@@ -136,6 +137,11 @@ class ImageGenProcessor {
         persona: persona,
         recentImageContexts: recentContexts,
         cancelToken: _cancelToken,
+        captureContext: LlmCaptureContext(
+          stage: 'image.generate',
+          sessionId: session.id,
+          messageId: stableTargetMessageId,
+        ),
         onUpdate: (updatedText) {
           // A cancellation may race an image provider's progress callback.
           // Ownership checks at the caller prevent callbacks from an old

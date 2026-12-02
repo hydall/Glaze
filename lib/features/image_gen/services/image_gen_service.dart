@@ -1,14 +1,19 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../../../core/llm/transport/call_attempt_outcome.dart';
+import '../../../core/llm/transport/llm_call_event.dart';
 import '../../../core/llm/transport/llm_capture_context.dart';
 import '../../../core/models/character.dart';
 import '../../../core/models/persona.dart';
 import '../../../core/services/image_storage_service.dart';
 import '../../../core/utils/error_format.dart';
+import '../../../core/utils/id_generator.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
 import 'image_gen_dispatcher.dart';
@@ -41,6 +46,10 @@ class ImageGenService {
     CancelToken? cancelToken,
     void Function(String updatedText)? onUpdate,
     void Function(String error)? onError,
+    // Which chat and message the pictures belong to. Each picture gets its
+    // own call identity on top of it, so the inspector lists it under the
+    // chat with its outcome — without it a failed request left no trace.
+    LlmCaptureContext? captureContext,
   }) async {
     if (!settings.enabled) {
       final disabledText = ImageTagMarkup.replaceAllImageGenTagsWithDisabled(
@@ -94,6 +103,7 @@ class ImageGenService {
       persona: persona,
       recentImageContexts: recentImageContexts,
       cancelToken: cancelToken,
+      captureContext: _imageCallContext(captureContext),
     );
 
     if (settings.concurrentGeneration) {
@@ -134,6 +144,7 @@ class ImageGenService {
     Persona? persona,
     List<String>? recentImageContexts,
     CancelToken? cancelToken,
+    LlmCaptureContext? captureContext,
   }) async {
     final rawPrompt = instruction['prompt'] as String? ?? '';
     if (rawPrompt.isEmpty) {
@@ -142,6 +153,7 @@ class ImageGenService {
 
     final prompt = rawPrompt.replaceFirst(RegExp(r'^SCENE_PROMPT:\s*'), '');
 
+    final started = DateTime.now();
     try {
       final imageBytes = await generateImage(
         settings: settings,
@@ -156,20 +168,93 @@ class ImageGenService {
         instructionAspectRatio: instruction['aspect_ratio'] as String?,
         instructionImageSize: instruction['image_size'] as String?,
         cancelToken: cancelToken,
+        captureContext: captureContext,
       );
-      if (cancelToken?.isCancelled == true) return _ImageOutcome.cancelled();
       if (imageBytes.isEmpty) {
+        _recordOutcome(
+          captureContext,
+          started,
+          error: 'Provider returned no image data',
+        );
+        if (cancelToken?.isCancelled == true) return _ImageOutcome.cancelled();
         return _ImageOutcome.failure('Provider returned no image data');
       }
+      _recordOutcome(
+        captureContext,
+        started,
+        responseText: 'image, ${(imageBytes.length / 1024).ceil()} KB',
+      );
+      if (cancelToken?.isCancelled == true) return _ImageOutcome.cancelled();
 
       final savedPath = await _saveGeneratedImage(imageBytes);
       if (cancelToken?.isCancelled == true) return _ImageOutcome.cancelled();
       return _ImageOutcome.success(savedPath);
     } on DioException catch (e) {
+      _recordOutcome(captureContext, started, error: e);
       if (CancelToken.isCancel(e)) return _ImageOutcome.cancelled();
       return _ImageOutcome.failure(_formatError(e));
     } catch (e) {
+      _recordOutcome(captureContext, started, error: e);
       return _ImageOutcome.failure(_formatErrorString(e.toString()));
+    }
+  }
+
+  /// A call identity of its own for one picture, under the chat and message
+  /// [base] names. The request capture and its outcome are joined by
+  /// `callId + attempt`, and an outcome without a call id is dropped.
+  static LlmCaptureContext? _imageCallContext(LlmCaptureContext? base) {
+    if (base == null) return null;
+    final id = 'call:image:${generateId()}';
+    return LlmCaptureContext(
+      stage: base.stage,
+      sessionId: base.sessionId,
+      messageId: base.messageId,
+      pipelineRunId: base.pipelineRunId ?? id,
+      callId: id,
+      attempt: 1,
+    );
+  }
+
+  /// Records how one picture's request ended, so the inspector shows its
+  /// status and — on a rejection — the provider's own response body, which
+  /// names the field it refused (a 422's validation list never reaches the
+  /// error card).
+  static void _recordOutcome(
+    LlmCaptureContext? context,
+    DateTime started, {
+    String? responseText,
+    Object? error,
+  }) {
+    if (context == null) return;
+    unawaited(
+      LlmCallEventCapture.record(
+        LlmCallEvent.transport(
+          context: context,
+          attempt: describeCallAttempt(
+            attempt: 1,
+            startedAtMs: started.millisecondsSinceEpoch,
+            elapsedMs: DateTime.now().difference(started).inMilliseconds,
+            error: error,
+          ),
+          responseText: responseText ?? _errorBody(error),
+        ),
+      ),
+    );
+  }
+
+  /// The provider's response body of a failed request, as text.
+  static String? _errorBody(Object? error) {
+    if (error is! DioException) return null;
+    final data = error.response?.data;
+    if (data == null) return null;
+    if (data is String) return data.isEmpty ? null : data;
+    if (data is List<int>) {
+      return utf8.decode(data, allowMalformed: true);
+    }
+    try {
+      return jsonEncode(data);
+    } catch (_) {
+      return data.toString();
     }
   }
 
