@@ -9,21 +9,21 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.12.1',
+    tag: 'v26.12.2',
     date: '2026-12-02',
     assets: [
-      { name: 'v26.12.1-arm64-v8a.apk', size: 58239166 },
-      { name: 'v26.12.1-armeabi-v7a.apk', size: 57431344 },
-      { name: 'v26.12.1-linux.pkg.tar.zst', size: 26773620 },
-      { name: 'v26.12.1-linux.tar.zst', size: 25659880 },
-      { name: 'v26.12.1-windows-setup.exe', size: 42857889 },
-      { name: 'v26.12.1-windows.zip', size: 30459643 },
-      { name: 'v26.12.1.apk', size: 107532483 },
-      { name: 'v26.12.1.ipa', size: 27039232 },
+      { name: 'v26.12.2-arm64-v8a.apk', size: 58304910 },
+      { name: 'v26.12.2-armeabi-v7a.apk', size: 57480708 },
+      { name: 'v26.12.2-linux.pkg.tar.zst', size: 26781829 },
+      { name: 'v26.12.2-linux.tar.zst', size: 25662507 },
+      { name: 'v26.12.2-windows-setup.exe', size: 42877506 },
+      { name: 'v26.12.2-windows.zip', size: 30479554 },
+      { name: 'v26.12.2.apk', size: 107647379 },
+      { name: 'v26.12.2.ipa', size: 27043358 },
     ],
   },
 
-  devVersion: '26.12.1',
+  devVersion: '26.12.2',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -138,7 +138,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.1.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.2.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -290,7 +290,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.1.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.2.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -603,6 +603,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.2',
+      kind: 'changelog',
+      date: '2026-12-02',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.2',
+      title: { ru: 'Glaze 26.12.2', en: 'Glaze 26.12.2' },
+      lead: {
+        ru: 'Запросы картинок из чата теперь видны в инспекторе промптов вместе с ошибками, подключение к OpenAI и Gemini работает без ключа и с `x-goog-api-key`, а память больше не зависает после восстановления старого бэкапа.',
+        en: 'Image requests from chat now show up in the prompt inspector along with their failures, OpenAI and Gemini image connections work without a key and with `x-goog-api-key`, and memory recall no longer freezes after restoring an old backup.',
+      },
+    },
+    {
       slug: '26.12.1',
       kind: 'changelog',
       date: '2026-12-02',
@@ -787,9 +800,59 @@ window.GLAZE = {
       ],
     },
     {
-      version: '26.12.1',
+      version: '26.12.2',
       date: '2026-12-02',
       status: 'latest',
+      tag: 'v26.12.2',
+      article: '26.12.2',
+      title: { ru: 'Инспектор, ключи и память', en: 'Inspector, keys and memory' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              'запросы картинок из чата и из ExtBlock попадают в инспектор промптов: размер при успехе, код статуса и ответ провайдера при ошибке',
+              'если провайдер вернул 422 со списком, в инспекторе видно, какое поле не приняли',
+              'у Naistera и Routmy в инспекторе настоящий эндпоинт вместо неиспользуемого chat/custom',
+              'подключение к OpenAI и Gemini для картинок работает без ключа — локальный сервер без авторизации подключается',
+              'Gemini умеет отправлять ключ в `x-goog-api-key`: новый переключатель для прокси, а на `generativelanguage.googleapis.com` заголовок уходит всегда',
+              'отдельного провайдера Custom больше нет — его заменили пути OpenAI и Gemini',
+              'на Windows можно включить программный рендеринг, если драйверы мешают захвату',
+              'поверхность чата пересоздаётся после падения WebView2 или рендерера',
+            ],
+            en: [
+              'chat and ExtBlock image requests now land in the prompt inspector: size on success, status code and the provider\'s response on failure',
+              'when the provider returns a 422 list, the inspector shows which field was refused',
+              'Naistera and Routmy show their real endpoint instead of the unused chat/custom one',
+              'OpenAI and Gemini image connections work without a key, so a local server without auth connects',
+              'Gemini can send its key as `x-goog-api-key`: a new switch for proxies, and `generativelanguage.googleapis.com` always gets the header',
+              'the separate Custom provider is gone, replaced by the OpenAI and Gemini paths',
+              'on Windows a software rendering mode can be turned on when drivers break capture',
+              'the chat surface is recreated after a WebView2 browser or renderer failure',
+            ],
+          },
+        },
+        {
+          title: { ru: 'Исправления', en: 'Fixes' },
+          items: {
+            ru: [
+              'память больше не зависает перед запросом к модели после восстановления старого бэкапа: векторы снова хранятся как BLOB, а старые текстовые строки чинятся при открытии базы',
+              'битая строка эмбеддинга больше не приводит к огромному выделению памяти: невалидные векторы пропускаются, остальные работают',
+              'список чатов и выбор сессии больше не пересканируют всю историю сообщений ради превью',
+            ],
+            en: [
+              'memory recall no longer freezes before the model request after restoring an old backup: vectors are stored as BLOBs again and old text rows are repaired on open',
+              'a malformed embedding row no longer causes a huge allocation: bad vectors are skipped while the rest keep working',
+              'the chat list and session picker no longer rescan full message history to show previews',
+            ],
+          },
+        },
+      ],
+    },
+    {
+      version: '26.12.1',
+      date: '2026-12-02',
+      status: 'released',
       tag: 'v26.12.1',
       article: '26.12.1',
       title: { ru: 'Референсы, перерисовка и карточки', en: 'References, redraw and cards' },
