@@ -331,6 +331,10 @@ class ImageGenDispatcher {
     return GeminiImageProvider().generate(
       endpoint: endpoint,
       apiKey: apiKey,
+      googleKeyHeader: GeminiImageProvider.usesGoogleKeyHeader(
+        endpoint: endpoint,
+        preferGoogleHeader: settings.geminiGoogleKeyHeader,
+      ),
       model: model,
       prompt: prompt,
       aspectRatio: _validOverride(
