@@ -33,7 +33,9 @@ bool get usesCustomAppTitleBar => isDesktopAppWindow && Platform.isWindows;
 /// The Electron build opened at a fixed 1024x768 every time and the Flutter
 /// port had no window management at all, so resizing was forgotten on every
 /// launch. Safe to call on mobile: it no-ops there.
-Future<void> initDesktopWindow() async {
+Future<void> initDesktopWindow({
+  Future<void> Function()? prepareWindowsClose,
+}) async {
   if (!isDesktopAppWindow) return;
   await windowManager.ensureInitialized();
 
@@ -61,6 +63,7 @@ Future<void> initDesktopWindow() async {
     DesktopCloseHandler(
       markClosed: AppLog.markClosed,
       unmarkClosed: AppLog.unmarkClosed,
+      prepareClose: Platform.isWindows ? prepareWindowsClose : null,
       closeWindow: _letClose,
     ),
   );
@@ -109,11 +112,13 @@ class DesktopCloseHandler extends WindowListener {
 
   /// Undoes [markClosed] when the window did not go after all.
   final void Function() unmarkClosed;
+  final Future<void> Function()? prepareClose;
   final Future<void> Function() closeWindow;
 
   DesktopCloseHandler({
     required this.markClosed,
     required this.closeWindow,
+    this.prepareClose,
     void Function()? unmarkClosed,
   }) : unmarkClosed = unmarkClosed ?? _noop;
 
@@ -134,13 +139,27 @@ class DesktopCloseHandler extends WindowListener {
       // If it will not, the next click gets to try again rather than find
       // the button dead.
       unawaited(
-        closeWindow().catchError((Object e, StackTrace s) {
+        _prepareAndClose().catchError((Object e, StackTrace s) {
           _closing = false;
           unmarkClosed();
           debugPrint('[desktop] close failed: $e');
         }),
       );
     }
+  }
+
+  Future<void> _prepareAndClose() async {
+    final prepare = prepareClose;
+    if (prepare != null) {
+      try {
+        await prepare().timeout(const Duration(seconds: 2));
+      } catch (error) {
+        // Native teardown is best-effort. An unresponsive WebView must not
+        // trap the user in the application when they ask to close it.
+        debugPrint('[desktop] close preparation failed: $error');
+      }
+    }
+    await closeWindow();
   }
 }
 
