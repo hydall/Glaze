@@ -188,7 +188,7 @@ class EmbeddingRepo extends DatabaseAccessor<AppDatabase>
 
   bool hasUsableVectors(EmbeddingRow row) {
     final blob = row.vectorsBlob;
-    return blob != null && blob.isNotEmpty;
+    return blob != null && blob.length > 4 && isValidVectorListBlob(blob);
   }
 
   List<String>? decodeHints(EmbeddingRow row) {

@@ -13,11 +13,13 @@ import '../models/studio_agent_codec.dart';
 import '../models/studio_config.dart';
 import '../llm/studio_controller_ontology.dart';
 import '../llm/transport/endpoint_normalizer.dart';
+import '../llm/vector_math.dart';
 import '../utils/platform_paths.dart';
 import '../utils/time_helpers.dart';
 import 'tables.dart';
 
 part 'app_db.g.dart';
+part 'migrations/repair_legacy_embedding_blobs.dart';
 part 'migrations/database_integrity.dart';
 part 'migrations/studio_legacy.dart';
 part 'studio_preset_seed.dart';
@@ -110,6 +112,9 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    // This repairs stored values within the existing schema. SQLite's storage
+    // type is the marker so opening the database again skips converted rows.
+    beforeOpen: (_) => _repairLegacyEmbeddingBlobs(),
     onCreate: (Migrator m) async {
       await m.createAll();
       final now = currentTimestampSeconds();

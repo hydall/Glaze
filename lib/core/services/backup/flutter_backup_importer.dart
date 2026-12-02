@@ -12,6 +12,7 @@ import '../../../features/plugins/services/plugin_store.dart';
 import '../../db/app_db.dart';
 import '../../db/repositories/session_lorebook_embedding_job_repo.dart';
 import '../../llm/transport/endpoint_normalizer.dart';
+import '../../llm/vector_math.dart';
 import '../../models/studio_agent_codec.dart';
 import '../../models/studio_preset_codec.dart';
 import '../image_storage_service.dart';
@@ -65,11 +66,13 @@ class FlutterBackupImporter extends BackupHelpers {
     void Function(String stage)? onProgress,
   }) async {
     _legacyStudioRuntimeRows.clear();
+    final input = InputFileStream(filePath);
     try {
-      final archive = ZipDecoder().decodeStream(InputFileStream(filePath));
+      final archive = ZipDecoder().decodeStream(input);
       await _importFromZip(archive, onProgress: onProgress);
     } finally {
       _legacyStudioRuntimeRows.clear();
+      await input.close();
     }
   }
 
@@ -570,7 +573,11 @@ class FlutterBackupImporter extends BackupHelpers {
     final args = <dynamic>[];
     for (final c in columns) {
       final v = row[c];
-      args.add(v is List || v is Map ? jsonEncode(v) : v);
+      if (tableName == 'embeddings' && c == 'vectors_blob') {
+        args.add(vectorBlobFromBackup(v));
+      } else {
+        args.add(v is List || v is Map ? jsonEncode(v) : v);
+      }
     }
     return (
       'INSERT OR REPLACE INTO $tableName ($quotedColumns) VALUES ($placeholders)',
@@ -648,23 +655,10 @@ class FlutterBackupImporter extends BackupHelpers {
               if ((++i % _batchSize) == 0) _cancel.check();
               final source = Map<String, dynamic>.from(row as Map);
               _stageLegacyStudioRuntimeRow(tableName, source);
-              final r = _canonicalizeRow(tableName, source);
-              final columns = r.keys.where(knownCols.contains).toList();
-              if (columns.isEmpty) continue;
-              final placeholders = columns.map((_) => '?').join(', ');
-              final quotedColumns = columns.map((c) => '"$c"').join(', ');
-              final sql =
-                  'INSERT OR REPLACE INTO $tableName ($quotedColumns) VALUES ($placeholders)';
-              final args = <dynamic>[];
-              for (final c in columns) {
-                final v = r[c];
-                if (v is List || v is Map) {
-                  args.add(jsonEncode(v));
-                } else {
-                  args.add(v);
-                }
-              }
-              batch.customStatement(sql, args);
+              final canonical = _canonicalizeRow(tableName, source);
+              final statement = _insertStatement(tableName, knownCols, canonical);
+              if (statement == null) continue;
+              batch.customStatement(statement.$1, statement.$2);
             }
           });
         });

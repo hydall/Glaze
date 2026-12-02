@@ -104,8 +104,10 @@ void main() {
         db,
         imageStorage,
       ).buildArchive(temp);
+      final input = InputFileStream(archiveFile.path);
+      addTearDown(input.close);
       final names = ZipDecoder()
-          .decodeStream(InputFileStream(archiveFile.path))
+          .decodeStream(input)
           .files
           .map((f) => f.name)
           .toSet();
