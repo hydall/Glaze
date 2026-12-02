@@ -9,21 +9,21 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.11.2',
-    date: '2026-11-26',
+    tag: 'v26.12.1',
+    date: '2026-12-02',
     assets: [
-      { name: 'v26.11.2-arm64-v8a.apk', size: 58238002 },
-      { name: 'v26.11.2-armeabi-v7a.apk', size: 57430184 },
-      { name: 'v26.11.2-linux.pkg.tar.zst', size: 26772671 },
-      { name: 'v26.11.2-linux.tar.zst', size: 25661113 },
-      { name: 'v26.11.2-windows-setup.exe', size: 42856956 },
-      { name: 'v26.11.2-windows.zip', size: 30458874 },
-      { name: 'v26.11.2.apk', size: 107531323 },
-      { name: 'v26.11.2.ipa', size: 27037171 },
+      { name: 'v26.12.1-arm64-v8a.apk', size: 58239166 },
+      { name: 'v26.12.1-armeabi-v7a.apk', size: 57431344 },
+      { name: 'v26.12.1-linux.pkg.tar.zst', size: 26773620 },
+      { name: 'v26.12.1-linux.tar.zst', size: 25659880 },
+      { name: 'v26.12.1-windows-setup.exe', size: 42857889 },
+      { name: 'v26.12.1-windows.zip', size: 30459643 },
+      { name: 'v26.12.1.apk', size: 107532483 },
+      { name: 'v26.12.1.ipa', size: 27039232 },
     ],
   },
 
-  devVersion: '26.11.2',
+  devVersion: '26.12.1',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -138,7 +138,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.11.2.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.1.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -290,7 +290,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.11.2.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.1.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -603,6 +603,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.1',
+      kind: 'changelog',
+      date: '2026-12-02',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.1',
+      title: { ru: 'Glaze 26.12.1', en: 'Glaze 26.12.1' },
+      lead: {
+        ru: 'Все настройки референсов теперь собраны в одну группу с одним выбором источника внешности, повторная генерация картинки больше не молчит при неудаче, а виджеты карточек рендерятся так же, как в SillyTavern и Tavo.',
+        en: 'All reference settings now live in one group with a single character source picker, redrawing an image no longer fails silently, and card widgets render the way SillyTavern and Tavo do.',
+      },
+    },
+    {
       slug: '26.11.2',
       kind: 'changelog',
       date: '2026-11-26',
@@ -774,9 +787,61 @@ window.GLAZE = {
       ],
     },
     {
+      version: '26.12.1',
+      date: '2026-12-02',
+      status: 'latest',
+      tag: 'v26.12.1',
+      article: '26.12.1',
+      title: { ru: 'Референсы, перерисовка и карточки', en: 'References, redraw and cards' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              'все настройки референсов собраны в одну группу **References** вместо четырёх: `Character`, `Pictures` и `Text in the prompt`',
+              'в `Character` теперь один выбор — `Avatar as a picture`, `Appearance as text` или `Don\'t send` — вместо пары переключателей, которую легко было понять неправильно',
+              'в `Pictures` — аватар персоны, прошлые картинки, библиотека референсов и, на NovelAI, Precise Reference',
+              'на NovelAI в `Text in the prompt` написано, почему ничего не отправляется, вместо переключателей, которые ничего не делают',
+              'если модель не поддерживает картинки, показывается только выбор `Character` с текстовым вариантом и объяснением почему',
+              'подписи и описания переписаны, чтобы было видно, что отправляет каждый переключатель',
+            ],
+            en: [
+              'all reference settings are now one **References** group instead of four: `Character`, `Pictures`, and `Text in the prompt`',
+              '`Character` is now a single picker — `Avatar as a picture`, `Appearance as text`, or `Don\'t send` — instead of a toggle and source pair that was easy to misread',
+              '`Pictures` holds the persona avatar, previous images, the reference library and, on NovelAI, Precise Reference',
+              'on NovelAI, `Text in the prompt` explains why nothing is sent instead of offering switches that do nothing',
+              'a model without picture support shows only the `Character` picker with the text option and says why',
+              'labels and descriptions rewritten to say what each switch sends',
+            ],
+          },
+        },
+        {
+          title: { ru: 'Исправления', en: 'Fixes' },
+          items: {
+            ru: [
+              'повторная генерация картинки-ошибки теперь показывает тост, если снова не удалась, а не выглядит как тап в никуда',
+              '**Regenerate** больше не ждёт пост-обработку (чистильщик, ExtBlocks, память) и срабатывает сразу; картинка ExtBlock в сообщении перерисовывается сразу',
+              'сброс карточки-ошибки, в промпте которой есть `]` (например, `[[masterpiece]]` у NovelAI), больше не обрезает промпт и не вываливает остаток в текст сообщения',
+              'NovelAI больше не получает подписи референсов и инструкцию «скопируй внешность» — они попадали на саму картинку; внешность персонажа уходит простыми строками без заголовков',
+              'виджеты карточек рендерятся так же, как в SillyTavern и Tavo',
+              'подпись типа NovelAI в строке библиотеки референсов больше не вылезает за край при длинном переводе',
+            ],
+            en: [
+              'redrawing an image that is already an error card now shows a toast when it fails again, instead of looking like a tap that did nothing',
+              '**Regenerate** no longer waits for post-gen work (cleaner, ExtBlocks, memory) and starts at once; an ExtBlock picture in the message is redrawn right away',
+              'resetting an error card whose prompt contains `]` (for example NovelAI `[[masterpiece]]`) no longer cuts the prompt at the first `]` and spills the rest into the message text',
+              'NovelAI no longer gets reference captions or the "copy these appearances" instruction — they ended up drawn on the image; character appearance goes as bare lines without headings',
+              'card widgets render the way SillyTavern and Tavo do',
+              'the NovelAI type label in the reference library row no longer overflows on long translations',
+            ],
+          },
+        },
+      ],
+    },
+    {
       version: '26.11.2',
       date: '2026-11-26',
-      status: 'latest',
+      status: 'released',
       tag: 'v26.11.2',
       article: '26.11.2',
       title: { ru: 'Эмбеддинги, NovelAI и прокрутка', en: 'Embeddings, NovelAI and scrolling' },
