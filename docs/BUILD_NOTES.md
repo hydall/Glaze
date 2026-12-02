@@ -43,6 +43,15 @@ still carry 14.2x or 14.3x, and nothing used to ship a newer one with Glaze.
   the process actually loaded before Flutter starts. Below 14.40 (a copy with
   the DLLs missing) it shows a dialog offering Microsoft's download page.
 
+## Software WebView2 on Windows
+
+Run `Glaze.exe --software-webview` to test a system where the native graphics
+driver hangs or crashes. The flag is process-local. It disables GPU rendering
+in the WebView2 browser process and uses a WARP capture device with the
+PixelBuffer texture bridge. Flutter keeps its usual renderer.
+For a dedicated build on an affected PC, set the CMake option
+`GLAZE_DEFAULT_SOFTWARE_WEBVIEW=ON` in its Windows build cache.
+
 ## MSVC 14.51+ rejects `<experimental/coroutine>`
 
 **Symptom:** `flutter build windows` fails while compiling Windows plugins with:

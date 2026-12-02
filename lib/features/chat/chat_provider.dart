@@ -621,6 +621,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       return;
     }
     _sendInFlight = true;
+    debugPrint('[generation] accepted send');
     // Claimed before the try so the `finally` sweep can see it. Bumped here
     // rather than at the optimistic paint: the claim order is the tap order.
     final sendPendingToken = ++_sendPendingSeq;

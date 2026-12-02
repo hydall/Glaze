@@ -24,6 +24,8 @@ set_source_files_properties("runtime_check.cpp" PROPERTIES COMPILE_OPTIONS "/utf
 # Apply the standard set of build settings. This can be removed for applications
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
+target_compile_definitions(${BINARY_NAME} PRIVATE
+  GLAZE_DEFAULT_SOFTWARE_WEBVIEW=$<BOOL:${GLAZE_DEFAULT_SOFTWARE_WEBVIEW}>)
 
 # Add preprocessor definitions for the build version.
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
