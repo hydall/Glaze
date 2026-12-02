@@ -75,9 +75,11 @@ include(flutter/generated_plugins.cmake)
 
 if(FLUTTER_WEBVIEW_WINDOWS_USE_TEXTURE_FALLBACK AND
    TARGET flutter_inappwebview_windows_plugin)
+  include(webview_capture.cmake)
+  glaze_patch_webview_capture(flutter_inappwebview_windows_plugin webview_source_dir)
+
   # The fallback and software capture belong together. A WARP device
   # cannot share the normal GPU texture with Flutter's D3D11 device.
-  get_target_property(webview_source_dir flutter_inappwebview_windows_plugin SOURCE_DIR)
   set_property(SOURCE "${webview_source_dir}/custom_platform_view/graphics_context.cc"
     TARGET_DIRECTORY flutter_inappwebview_windows_plugin APPEND PROPERTY
     COMPILE_OPTIONS "/FI${CMAKE_CURRENT_SOURCE_DIR}/webview_capture_device.h")

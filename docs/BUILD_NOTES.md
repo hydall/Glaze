@@ -52,6 +52,11 @@ PixelBuffer texture bridge. Flutter keeps its usual renderer.
 For a dedicated build on an affected PC, set the CMake option
 `GLAZE_DEFAULT_SOFTWARE_WEBVIEW=ON` in its Windows build cache.
 
+The PixelBuffer build applies `windows/webview_capture_frames.patch` to a
+build-local copy of the plugin. It keeps each Windows capture frame checked
+out through the raster thread's readback, so scrolling cannot overwrite a
+frame during the copy. Check the patch when updating the Windows plugin.
+
 ## MSVC 14.51+ rejects `<experimental/coroutine>`
 
 **Symptom:** `flutter build windows` fails while compiling Windows plugins with:
