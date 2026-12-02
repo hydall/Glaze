@@ -1,0 +1,4 @@
+# Patches applied to LF sources with `git apply` at build time
+# (windows/webview_capture_frames.patch) must stay LF: a Windows checkout with
+# core.autocrlf turns them into CRLF and git rejects them as corrupt.
+*.patch text eol=lf

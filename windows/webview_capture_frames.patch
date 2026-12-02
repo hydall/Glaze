@@ -13,13 +13,13 @@
 --- a/custom_platform_view/texture_bridge.cc
 +++ b/custom_platform_view/texture_bridge.cc
 @@ -11,7 +11,8 @@
-
+ 
  namespace flutter_inappwebview_plugin
  {
 -  const int kNumBuffers = 1;
 +  // One frame can be held for the raster thread while the next is captured.
 +  const int kNumBuffers = 2;
-
+ 
    TextureBridge::TextureBridge(GraphicsContext* graphics_context,
      ABI::Windows::UI::Composition::IVisual* visual)
 @@ -100,6 +101,8 @@
@@ -34,7 +34,7 @@
 @@ -115,24 +118,13 @@
        return;
      }
-
+ 
 -    bool has_frame = false;
 -
      winrt::com_ptr<ABI::Windows::Graphics::Capture::IDirect3D11CaptureFrame>
@@ -68,7 +68,7 @@
 -      needs_update_ = false;
 +      return;
      }
-
+ 
 -    if (has_frame && frame_available_) {
 +    if (FAILED(hr) || !frame) {
 +      return;
@@ -93,17 +93,17 @@
 --- a/custom_platform_view/texture_bridge_fallback.cc
 +++ b/custom_platform_view/texture_bridge_fallback.cc
 @@ -29,6 +29,9 @@
-
+ 
      bool is_exact_size;
      EnsureStagingTexture(width, height, is_exact_size);
 +    if (!staging_texture_) {
 +      return;
 +    }
-
+ 
      auto device_context = graphics_context_->d3d_device_context();
      auto staging_texture = staging_texture_.get();
 @@ -131,6 +134,10 @@
-
+ 
      if (last_frame_) {
        ProcessFrame(last_frame_);
 +      // Map and copy have finished. Reuse our own pixel buffer for any
@@ -111,5 +111,5 @@
 +      last_frame_ = nullptr;
 +      last_capture_frame_ = nullptr;
      }
-
+ 
      auto buffer = pixel_buffer_.get();
