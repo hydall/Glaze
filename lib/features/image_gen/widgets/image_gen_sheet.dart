@@ -94,6 +94,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
       before.useSameEndpoint != after.useSameEndpoint ||
       before.customEndpoint != after.customEndpoint ||
       before.customApiKey != after.customApiKey ||
+      before.geminiGoogleKeyHeader != after.geminiGoogleKeyHeader ||
       before.naisteraApiKey != after.naisteraApiKey ||
       before.xai.apiKey != after.xai.apiKey ||
       before.xai.endpoint != after.xai.endpoint ||

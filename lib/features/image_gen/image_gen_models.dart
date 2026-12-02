@@ -423,6 +423,11 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     @Default('') String customEndpoint,
     @Default('') String customApiKey,
     @Default('') String customModel,
+
+    /// Gemini only: send the key as `x-goog-api-key`, the way Google's own
+    /// API takes it, instead of `Authorization: Bearer`, which proxies take.
+    /// Google's own host always gets the header, whatever this says.
+    @Default(false) bool geminiGoogleKeyHeader,
     @Default('1024x1024') String openaiSize,
     @Default('standard') String openaiQuality,
     @Default(1024) int openaiCustomWidth,

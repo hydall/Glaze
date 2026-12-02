@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import '../../../core/llm/transport/endpoint_normalizer.dart';
 import '../image_gen_models.dart';
 import 'comfyui_image_provider.dart';
+import 'gemini_image_provider.dart';
 import 'tensor_art_image_provider.dart';
 
 /// Lightweight connectivity and model-discovery requests for the image-gen
@@ -41,7 +42,18 @@ class ImageGenConnectionService {
           llmEndpoint: llmEndpoint,
           llmApiKey: llmApiKey,
         );
-        await _get(_geminiModelsUrl(connection.endpoint), connection.apiKey);
+        final google = GeminiImageProvider.usesGoogleKeyHeader(
+          endpoint: connection.endpoint,
+          preferGoogleHeader: settings.geminiGoogleKeyHeader,
+        );
+        await _get(
+          _geminiModelsUrl(connection.endpoint),
+          null,
+          extraHeaders: GeminiImageProvider.authHeaders(
+            connection.apiKey,
+            google: google,
+          ),
+        );
       case ImageGenApiType.xai:
         if (settings.xai.apiKey.trim().isEmpty) {
           throw StateError('xAI API key not configured');
@@ -347,8 +359,9 @@ class ImageGenConnectionService {
             .trim();
     final apiKey =
         (settings.useSameEndpoint ? llmApiKey : settings.customApiKey).trim();
+    // No key is fine: a local server often runs without auth, and the
+    // request then simply goes without an Authorization header.
     if (endpoint.isEmpty) throw StateError('Image endpoint not configured');
-    if (apiKey.isEmpty) throw StateError('Image API key not configured');
     return (endpoint: endpoint, apiKey: apiKey);
   }
 

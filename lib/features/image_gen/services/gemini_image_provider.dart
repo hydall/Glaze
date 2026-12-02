@@ -9,6 +9,29 @@ import 'image_prompt_builder.dart';
 class GeminiImageProvider {
   final ImageGenHttp _http = ImageGenHttp();
 
+  /// Whether the key goes as `x-goog-api-key` rather than a Bearer token.
+  /// Google's own API takes only the former, so its host always gets it; for
+  /// anything else (a proxy) the user's switch decides.
+  static bool usesGoogleKeyHeader({
+    required String endpoint,
+    required bool preferGoogleHeader,
+  }) {
+    if (preferGoogleHeader) return true;
+    final host = Uri.tryParse(endpoint.trim())?.host.toLowerCase() ?? '';
+    return host == 'generativelanguage.googleapis.com';
+  }
+
+  /// Auth headers for a Gemini request: the key one way or the other, or none
+  /// when there is no key (a local server without auth).
+  static Map<String, String> authHeaders(
+    String apiKey, {
+    required bool google,
+  }) {
+    final key = apiKey.trim();
+    if (key.isEmpty) return const {};
+    return google ? {'x-goog-api-key': key} : {'Authorization': 'Bearer $key'};
+  }
+
   Future<Uint8List> generate({
     required String endpoint,
     required String apiKey,
@@ -16,6 +39,7 @@ class GeminiImageProvider {
     required String prompt,
     required String aspectRatio,
     required String? imageSize,
+    bool googleKeyHeader = false,
     List<Map<String, String>>? referenceImages,
     CancelToken? cancelToken,
   }) async {
@@ -40,7 +64,7 @@ class GeminiImageProvider {
 
     final json = await _http.post(
       url: url,
-      apiKey: apiKey,
+      extraHeaders: authHeaders(apiKey, google: googleKeyHeader),
       body: {
         'contents': [
           {'role': 'user', 'parts': parts},

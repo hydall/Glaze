@@ -80,6 +80,52 @@ void main() {
     },
   );
 
+  test('checks a Gemini proxy with x-goog-api-key when switched on', () async {
+    final server = await startServer((request) async {
+      expect(request.uri.path, '/v1beta/models');
+      expect(request.headers.value(HttpHeaders.authorizationHeader), isNull);
+      expect(request.headers.value('x-goog-api-key'), 'key');
+      request.response.headers.contentType = ContentType.json;
+      request.response.write('{}');
+      await request.response.close();
+    });
+    final service = ImageGenConnectionService();
+    addTearDown(service.dispose);
+
+    await service.checkConnection(
+      settings: ImageGenSettings(
+        apiType: ImageGenApiType.gemini,
+        useSameEndpoint: false,
+        customEndpoint: 'http://${server.address.address}:${server.port}',
+        customApiKey: 'key',
+        geminiGoogleKeyHeader: true,
+      ),
+      llmEndpoint: '',
+      llmApiKey: '',
+    );
+  });
+
+  test('checks an OpenAI-compatible server that needs no key', () async {
+    final server = await startServer((request) async {
+      expect(request.uri.path, '/v1/models');
+      expect(request.headers.value(HttpHeaders.authorizationHeader), isNull);
+      request.response.headers.contentType = ContentType.json;
+      request.response.write('{"data": []}');
+      await request.response.close();
+    });
+    final service = ImageGenConnectionService();
+    addTearDown(service.dispose);
+
+    await service.checkConnection(
+      settings: ImageGenSettings(
+        useSameEndpoint: false,
+        customEndpoint: 'http://${server.address.address}:${server.port}',
+      ),
+      llmEndpoint: '',
+      llmApiKey: '',
+    );
+  });
+
   test('checks a ComfyUI server through /system_stats', () async {
     final server = await startServer((request) async {
       expect(request.uri.path, '/system_stats');

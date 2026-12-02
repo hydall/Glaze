@@ -181,12 +181,19 @@ List<Widget> buildOpenaiConnectionFields(
         onChanged: (v) => onUpdate(s.copyWith(customEndpoint: v)),
       ),
       rows.ImageGenTextFieldItem(
-        label: 'imggen_api_key'.tr(),
+        label: 'imggen_api_key_optional'.tr(),
         value: s.customApiKey,
         obscure: true,
         hint: 'sk-...',
         onChanged: (v) => onUpdate(s.copyWith(customApiKey: v)),
       ),
+      if (s.apiType == ImageGenApiType.gemini)
+        MenuSwitchItem(
+          label: 'imggen_gemini_key_header'.tr(),
+          description: 'imggen_gemini_key_header_desc'.tr(),
+          value: s.geminiGoogleKeyHeader,
+          onChanged: (v) => onUpdate(s.copyWith(geminiGoogleKeyHeader: v)),
+        ),
     ],
   ];
 }
