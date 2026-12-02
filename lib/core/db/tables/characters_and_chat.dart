@@ -104,6 +104,22 @@ class ChatSessions extends Table {
   Set<Column> get primaryKey => {sessionId};
 }
 
+@TableIndex(name: 'idx_chat_session_previews_updated_at', columns: {#updatedAt})
+@TableIndex(name: 'idx_chat_session_previews_character_id', columns: {#characterId})
+class ChatSessionPreviews extends Table {
+  TextColumn get sessionId => text()();
+  TextColumn get characterId => text()();
+  IntColumn get sessionIndex => integer()();
+  IntColumn get updatedAt => integer()();
+  TextColumn get sessionVarsJson => text().nullable()();
+  IntColumn get messageCount => integer().nullable()();
+  IntColumn get firstTimestamp => integer().nullable()();
+  TextColumn get lastMessageJson => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {sessionId};
+}
+
 @DataClassName('PersonaRow')
 class Personas extends Table {
   @override

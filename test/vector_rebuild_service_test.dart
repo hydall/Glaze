@@ -11,7 +11,16 @@ import 'package:glaze_flutter/core/llm/embedding_service.dart';
 import 'package:glaze_flutter/core/llm/lorebook_embedding_service.dart';
 import 'package:glaze_flutter/core/llm/memory_embedding_service.dart';
 import 'package:glaze_flutter/core/llm/vector_rebuild_service.dart';
+import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
+
+class _MetadataFirstChatRepo extends ChatRepo {
+  _MetadataFirstChatRepo(super.database);
+
+  @override
+  Future<List<ChatSession>> getAllSessions() =>
+      throw StateError('Index planning must not decode all chat histories.');
+}
 
 void main() {
   group('vectorRebuildDelayForRate', () {
@@ -38,7 +47,7 @@ void main() {
       final embeddingRepo = EmbeddingRepo(db);
       final embeddingService = EmbeddingService();
       final service = VectorRebuildService(
-        ChatRepo(db),
+        _MetadataFirstChatRepo(db),
         container.read(memoryBookRepoProvider),
         LorebookRepo(db),
         embeddingRepo,

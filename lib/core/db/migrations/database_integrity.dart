@@ -31,6 +31,7 @@ extension _AppDatabaseIntegrityMigrations on AppDatabase {
     await _createRewriteAuditIntegrity();
     await _createSessionCanonIntegrity();
     await _createLlmCallEventImmutabilityTrigger();
+    await _installChatPreviewTriggers();
   }
 
   Future<void> _createLorebookUseManifestImmutabilityTriggers() async {

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
@@ -142,6 +145,55 @@ void main() {
       expect(meta.map((m) => m.sessionIndex), [0, 2]);
       expect(meta.first.messageCount, 4);
       expect(meta.first.lastMessageContent, startsWith('Message 3:'));
+    },
+  );
+
+  test(
+    'same-second edits and direct import replacement refresh the preview',
+    () async {
+      final original = session(longChat(2));
+      await repo.put(original);
+      final streamed = StreamIterator(repo.watchAllSessionMetadata());
+      addTearDown(streamed.cancel);
+      expect(await streamed.moveNext(), isTrue);
+      expect(
+        streamed.current.single.lastMessageContent,
+        startsWith('Message 1:'),
+      );
+
+      await repo.mutateMessage(
+        sessionId: original.id,
+        messageId: 'm1',
+        updatedAt: original.updatedAt,
+        mutate: (message) =>
+            message.copyWith(content: 'Edited in the same second'),
+      );
+      expect(await streamed.moveNext(), isTrue);
+      expect(
+        streamed.current.single.lastMessageContent,
+        'Edited in the same second',
+      );
+
+      await db
+          .into(db.chatSessions)
+          .insert(
+            ChatSessionsCompanion.insert(
+              sessionId: original.id,
+              characterId: original.characterId,
+              sessionIndex: original.sessionIndex,
+              messagesJson: '[{"content":"Restored","timestamp":123}]',
+            ),
+            mode: InsertMode.insertOrReplace,
+          );
+      expect(await streamed.moveNext(), isTrue);
+      expect(streamed.current.single.lastMessageContent, 'Restored');
+      expect(streamed.current.single.messageCount, 1);
+
+      await (db.delete(
+        db.chatSessions,
+      )..where((row) => row.sessionId.equals(original.id))).go();
+      expect(await streamed.moveNext(), isTrue);
+      expect(streamed.current, isEmpty);
     },
   );
 

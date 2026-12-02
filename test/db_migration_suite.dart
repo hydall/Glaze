@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/core/db/app_db.dart';
+import 'package:glaze_flutter/core/db/repositories/chat_repo.dart';
 import 'package:glaze_flutter/core/services/backup/js_backup_importer.dart';
 import 'package:glaze_flutter/core/services/image_storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -81,11 +82,43 @@ void runDbMigrationTests() {
 
       // user_version matches the Drift schema version (app_db.dart schemaVersion).
       // Update this constant whenever a new migration step is added.
-      expect(version, 146);
+      expect(version, 147);
     });
   });
 
   group('Database migrations', () {
+    test('v147 backfills chat previews from a v146 database', () async {
+      final directory = await Directory.systemTemp.createTemp('glaze_preview_');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/glaze.db');
+      final seeded = AppDatabase.forTesting(NativeDatabase(file));
+      try {
+        for (final suffix in ['insert', 'messages', 'header', 'delete']) {
+          await seeded.customStatement('DROP TRIGGER chat_session_preview_$suffix');
+        }
+        await seeded.customStatement('DROP TABLE chat_session_previews');
+        await seeded.into(seeded.chatSessions).insert(
+          ChatSessionsCompanion.insert(
+            sessionId: 'legacy',
+            characterId: 'character',
+            sessionIndex: 0,
+            messagesJson: '[{"content":"Greeting","timestamp":12}]',
+          ),
+        );
+        await seeded.customStatement('PRAGMA user_version = 146');
+      } finally {
+        await seeded.close();
+      }
+
+      final upgraded = AppDatabase.forTesting(NativeDatabase(file));
+      addTearDown(upgraded.close);
+      final preview = (await ChatRepo(upgraded).getAllSessionMetadata()).single;
+      expect(preview.sessionId, 'legacy');
+      expect(preview.lastMessageContent, 'Greeting');
+      expect(preview.originTimestamp, 12);
+      expect(preview.messageCount, 1);
+    });
+
     AppDatabase? database;
 
     AppDatabase currentDatabase() => database ??= _testDb();
@@ -250,7 +283,7 @@ void runDbMigrationTests() {
         final version = await upgraded
             .customSelect('PRAGMA user_version')
             .get();
-        expect(version.first.read<int>('user_version'), 146);
+        expect(version.first.read<int>('user_version'), 147);
         expect(names, contains('variant_group_id'));
         expect(names, contains('hidden'));
       },
@@ -280,7 +313,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test(
@@ -630,7 +663,7 @@ void runDbMigrationTests() {
     test('current schema includes atomic character fact tables', () async {
       final db = currentDatabase();
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
 
       final factColumns = await db
           .customSelect("PRAGMA table_info('character_knowledge_fact_rows')")
@@ -743,7 +776,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test(
@@ -855,7 +888,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v80 adds Responses API toggle defaulting to off', () async {
@@ -895,7 +928,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v81 adds composite embedding source index', () async {
@@ -929,7 +962,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v82 creates rewrite persistence schema and provenance columns', () async {
@@ -1003,7 +1036,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v83 rebuilds interim text revision columns without losing rows', () async {
@@ -1458,7 +1491,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
 
       // Rows and payloads survive; legacy statuses pass through or are
       // normalized fail-closed, and new columns carry neutral defaults.
@@ -1663,7 +1696,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
       final row = await upgraded
           .customSelect(
             'SELECT blocks_json FROM studio_preset_rows WHERE preset_id = ?',
@@ -1779,7 +1812,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
       final check = await upgraded.customSelect('PRAGMA integrity_check').get();
       expect(check.single.read<String>('integrity_check'), 'ok');
     });
@@ -1903,7 +1936,7 @@ void runDbMigrationTests() {
         final version = await upgraded
             .customSelect('PRAGMA user_version')
             .getSingle();
-        expect(version.read<int>('user_version'), 146);
+        expect(version.read<int>('user_version'), 147);
         // v126 rebuilds the effects table and re-arms its immutability trigger.
         final trigger = await upgraded
             .customSelect(
@@ -1945,7 +1978,7 @@ void runDbMigrationTests() {
         final version = await upgraded
             .customSelect('PRAGMA user_version')
             .getSingle();
-        expect(version.read<int>('user_version'), 146);
+        expect(version.read<int>('user_version'), 147);
         // v128 creates the writer calls table and arms its trigger.
         final trigger = await upgraded
             .customSelect(
@@ -2579,7 +2612,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test(
@@ -2677,7 +2710,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v118 defaults prompt post-processing without a preset', () async {
@@ -2807,7 +2840,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v120 adds the ledger debug journal to an older database', () async {
@@ -2893,7 +2926,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v121 adds the session canon timeline foundation', () async {
@@ -2953,7 +2986,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v122 adds the embedding request rate limit', () async {
@@ -2992,7 +3025,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v123 raises only the legacy Studio final history limit', () async {
@@ -3044,7 +3077,7 @@ void runDbMigrationTests() {
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v124 and v125 add LLM capture history and linkage', () async {
@@ -3118,7 +3151,7 @@ void runDbMigrationTests() {
           'idx_llm_call_event_call_attempt',
         ]),
       );
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v125 upgrades an existing v124 request capture table', () async {
@@ -3176,7 +3209,7 @@ void runDbMigrationTests() {
         contains('call_id'),
       );
       expect(eventColumns, isNotEmpty);
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v126 adds immutable reconciliation effects', () async {
@@ -3227,7 +3260,7 @@ void runDbMigrationTests() {
         indexes.map((row) => row.read<String>('name')),
         contains('idx_reconciliation_effect_session_created'),
       );
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test(
@@ -3304,7 +3337,7 @@ INSERT INTO card_evolution_collector_runs VALUES
         );
         // v132 intentionally resets pair-based Collector journals.
         expect(rows, isEmpty);
-        expect(version.read<int>('user_version'), 146);
+        expect(version.read<int>('user_version'), 147);
       },
     );
 
@@ -3393,7 +3426,7 @@ INSERT INTO card_evolution_claims VALUES
         writerIndexes.map((row) => row.read<String>('name')),
         contains('idx_card_evolution_writer_call_session_updated'),
       );
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v129 adds active job and immutable audit guards', () async {
@@ -3470,7 +3503,7 @@ INSERT INTO card_evolution_claims VALUES
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
       await upgraded.customStatement(
         "INSERT INTO ledger_reconciliation_leases VALUES ('session', 'owner', 'normal', 2, 1)",
       );
@@ -3808,7 +3841,7 @@ INSERT INTO card_evolution_claims VALUES
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     for (final fromVersion in const [135, 136]) {
@@ -3851,7 +3884,7 @@ INSERT INTO card_evolution_claims VALUES
           final version = await upgraded
               .customSelect('PRAGMA user_version')
               .getSingle();
-          expect(version.read<int>('user_version'), 146);
+          expect(version.read<int>('user_version'), 147);
         },
       );
     }
@@ -3909,7 +3942,7 @@ INSERT INTO card_evolution_claims VALUES
           final version = await upgraded
               .customSelect('PRAGMA user_version')
               .getSingle();
-          expect(version.read<int>('user_version'), 146);
+          expect(version.read<int>('user_version'), 147);
         },
       );
     }
@@ -3946,7 +3979,7 @@ INSERT INTO card_evolution_claims VALUES
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v143 adds summary blocks and keeps the old summary text', () async {
@@ -3985,7 +4018,7 @@ INSERT INTO card_evolution_claims VALUES
       final version = await upgraded
           .customSelect('PRAGMA user_version')
           .getSingle();
-      expect(version.read<int>('user_version'), 146);
+      expect(version.read<int>('user_version'), 147);
     });
 
     test('v144 moves only a default summary block in place', () async {

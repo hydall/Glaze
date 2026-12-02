@@ -166,11 +166,16 @@ class VectorRebuildService {
     VectorRebuildRequest request,
   ) async {
     final tasks = <_VectorRebuildTask>[];
+    final chatMetadata =
+        request.sources.contains(VectorRebuildSource.memoryBooks) ||
+            request.sources.contains(VectorRebuildSource.rawChat)
+        ? await _chatRepo.getAllSessionMetadata()
+        : null;
 
     if (request.sources.contains(VectorRebuildSource.memoryBooks)) {
-      final sessions = await _chatRepo.getAllSessions();
       final charBySession = {
-        for (final session in sessions) session.id: session.characterId,
+        for (final session in chatMetadata!)
+          session.sessionId: session.characterId,
       };
       final books = await _memoryBookRepo.getAll();
       for (final book in books) {
@@ -243,19 +248,25 @@ class VectorRebuildService {
     }
 
     if (request.sources.contains(VectorRebuildSource.rawChat)) {
-      final sessions = await _chatRepo.getAllSessions();
-      for (final session in sessions) {
-        final eligibleCount = session.messages
-            .where(_isEmbeddableMessage)
-            .length;
-        if (eligibleCount < ChatMessageEmbeddingService.defaultChunkSize) {
+      for (final metadata in chatMetadata!) {
+        const chunkSize = ChatMessageEmbeddingService.defaultChunkSize;
+        if (metadata.messageCount < chunkSize) {
           continue;
         }
         tasks.add(
           _VectorRebuildTask(
             sourceLabel: 'Raw chat',
-            label: 'Session ${session.sessionIndex}',
+            label: 'Session ${metadata.sessionIndex}',
             run: () async {
+              final session = await _chatRepo.getById(metadata.sessionId);
+              if (session == null ||
+                  session.messages
+                          .where(_isEmbeddableMessage)
+                          .take(chunkSize)
+                          .length <
+                      chunkSize) {
+                return const _VectorTaskResult(skipped: 1);
+              }
               if (request._force) {
                 await _embeddingRepo.deleteBySourceId(session.id);
               }
