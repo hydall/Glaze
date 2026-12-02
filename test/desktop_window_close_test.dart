@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/platform/desktop_window.dart';
 
@@ -6,6 +8,39 @@ import 'package:glaze_flutter/core/platform/desktop_window.dart';
 /// still said `foreground`. The close is intercepted now, and the run is
 /// recorded as closed before the window goes.
 void main() {
+  test('prepares the native resources before closing the window', () async {
+    final ready = Completer<void>();
+    final events = <String>[];
+    final handler = DesktopCloseHandler(
+      markClosed: () => events.add('marked'),
+      prepareClose: () {
+        events.add('preparing');
+        return ready.future;
+      },
+      closeWindow: () async => events.add('closed'),
+    );
+
+    handler.onWindowClose();
+    handler.onWindowClose();
+    expect(events, ['marked', 'preparing']);
+
+    ready.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(events, ['marked', 'preparing', 'closed']);
+  });
+
+  test('a preparation error does not stop the window from closing', () async {
+    var closed = false;
+    final handler = DesktopCloseHandler(
+      markClosed: () {},
+      prepareClose: () async => throw StateError('already disposed'),
+      closeWindow: () async => closed = true,
+    );
+    handler.onWindowClose();
+    await Future<void>.delayed(Duration.zero);
+    expect(closed, isTrue);
+  });
+
   test('the run is marked closed before the window is destroyed', () async {
     final order = <String>[];
     final handler = DesktopCloseHandler(
