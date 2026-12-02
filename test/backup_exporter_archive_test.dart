@@ -72,7 +72,9 @@ void main() {
         if (await archive.exists()) await archive.delete();
       });
 
-      final decoded = ZipDecoder().decodeStream(InputFileStream(archive.path));
+      final input = InputFileStream(archive.path);
+      addTearDown(input.close);
+      final decoded = ZipDecoder().decodeStream(input);
       final manifest = decoded.files
           .firstWhere((f) => f.name == 'manifest.json')
           .readBytes()!;

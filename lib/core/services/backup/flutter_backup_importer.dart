@@ -65,11 +65,13 @@ class FlutterBackupImporter extends BackupHelpers {
     void Function(String stage)? onProgress,
   }) async {
     _legacyStudioRuntimeRows.clear();
+    final input = InputFileStream(filePath);
     try {
-      final archive = ZipDecoder().decodeStream(InputFileStream(filePath));
+      final archive = ZipDecoder().decodeStream(input);
       await _importFromZip(archive, onProgress: onProgress);
     } finally {
       _legacyStudioRuntimeRows.clear();
+      await input.close();
     }
   }
 

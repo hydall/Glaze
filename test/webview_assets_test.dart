@@ -12,16 +12,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/features/extensions/services/js_bridge_service.dart';
 
 String _asset(String name) =>
-    File('assets/chat_webview/$name').readAsStringSync();
+    File('assets/chat_webview/$name').readAsStringSync().replaceAll('\r\n', '\n');
 
-String _bridgeAsset(String name) =>
-    File('assets/chat_webview/bridge/$name').readAsStringSync();
+String _bridgeAsset(String name) => _asset('bridge/$name');
 
-String _rendererAsset(String name) =>
-    File('assets/chat_webview/renderer/$name').readAsStringSync();
+String _rendererAsset(String name) => _asset('renderer/$name');
 
-String _formatterAsset(String name) =>
-    File('assets/chat_webview/formatter/$name').readAsStringSync();
+String _formatterAsset(String name) => _asset('formatter/$name');
 
 void main() {
   late String rendererJs;
@@ -3238,7 +3235,7 @@ void main() {
               .listSync(recursive: true)
               .whereType<Directory>()
               .where((d) => d.listSync().any((e) => e is File))
-              .map((d) => '${d.path}/')
+              .map((d) => '${d.path.replaceAll(r'\', '/')}/')
               .toList()
             ..sort();
       for (final dir in dirs) {

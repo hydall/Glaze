@@ -16,8 +16,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/features/chat/widgets/chat_webview_scroll_relay.dart';
 
-String _bridgeAsset(String name) =>
-    File('assets/chat_webview/bridge/$name').readAsStringSync();
+String _bridgeAsset(String name) => File(
+  'assets/chat_webview/bridge/$name',
+).readAsStringSync().replaceAll('\r\n', '\n');
 
 PointerPanZoomUpdateEvent _panUpdate(Offset panDelta, {Offset? position}) {
   return PointerPanZoomUpdateEvent(

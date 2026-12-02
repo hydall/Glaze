@@ -137,7 +137,9 @@ void main() {
         imageStorage,
         includeApiKeys: includeApiKeys,
       ).buildArchive(tempDir);
-      return ZipDecoder().decodeStream(InputFileStream(file.path));
+      final input = InputFileStream(file.path);
+      addTearDown(input.close);
+      return ZipDecoder().decodeStream(input);
     }
 
     Future<Map<String, dynamic>> readJson(Archive a, String name) async =>
