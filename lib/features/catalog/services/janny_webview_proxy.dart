@@ -46,6 +46,8 @@ class JannyWebViewProxy {
   HeadlessInAppWebView? _webView;
   InAppWebViewController? _controller;
   Completer<void>? _starting;
+  Future<void>? _nativeStart;
+  bool _closing = false;
   Completer<void>? _loadStop;
 
   /// Serializes requests so a reload triggered by one can't race another.
@@ -102,6 +104,7 @@ class JannyWebViewProxy {
   }
 
   Future<void> _ensureStarted() {
+    if (_closing) return Future.error(StateError('Catalog is closing'));
     if (_controller != null) return Future<void>.value();
     if (_starting != null) return _starting!.future;
     final c = Completer<void>();
@@ -143,8 +146,14 @@ class JannyWebViewProxy {
         if (c != null && !c.isCompleted) c.complete();
       },
     );
-    await hv.run();
-    _webView = hv;
+    final nativeStart = hv.run();
+    _nativeStart = nativeStart;
+    try {
+      await nativeStart;
+      _webView = hv;
+    } finally {
+      if (identical(_nativeStart, nativeStart)) _nativeStart = null;
+    }
     await created.future;
     await _awaitLoad();
     await _waitForPage();
@@ -264,5 +273,15 @@ class JannyWebViewProxy {
     try {
       await webView?.dispose();
     } catch (_) {}
+  }
+
+  Future<void> closeForAppExit() async {
+    _closing = true;
+    _idleTimer?.cancel();
+    try {
+      await _nativeStart;
+    } finally {
+      await dispose();
+    }
   }
 }

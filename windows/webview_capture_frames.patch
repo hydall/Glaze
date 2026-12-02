@@ -1,0 +1,115 @@
+--- a/custom_platform_view/texture_bridge.h
++++ b/custom_platform_view/texture_bridge.h
+@@ -54,6 +54,9 @@
+     FrameAvailableCallback frame_available_;
+     SurfaceSizeChangedCallback surface_size_changed_;
+     std::atomic<bool> needs_update_ = false;
++    // The pool can reuse the surface as soon as its capture frame is released.
++    winrt::com_ptr<ABI::Windows::Graphics::Capture::IDirect3D11CaptureFrame>
++      last_capture_frame_;
+     winrt::com_ptr<ID3D11Texture2D> last_frame_;
+     std::optional<std::chrono::high_resolution_clock::time_point>
+       last_frame_timestamp_;
+--- a/custom_platform_view/texture_bridge.cc
++++ b/custom_platform_view/texture_bridge.cc
+@@ -11,7 +11,8 @@
+
+ namespace flutter_inappwebview_plugin
+ {
+-  const int kNumBuffers = 1;
++  // One frame can be held for the raster thread while the next is captured.
++  const int kNumBuffers = 2;
+
+   TextureBridge::TextureBridge(GraphicsContext* graphics_context,
+     ABI::Windows::UI::Composition::IVisual* visual)
+@@ -100,6 +101,8 @@
+     if (is_running_) {
+       is_running_ = false;
+       frame_pool_->remove_FrameArrived(on_frame_arrived_token_);
++      last_frame_ = nullptr;
++      last_capture_frame_ = nullptr;
+       auto closable =
+         capture_session_.try_as<ABI::Windows::Foundation::IClosable>();
+       assert(closable);
+@@ -115,24 +118,13 @@
+       return;
+     }
+
+-    bool has_frame = false;
+-
+     winrt::com_ptr<ABI::Windows::Graphics::Capture::IDirect3D11CaptureFrame>
+       frame;
+-    auto hr = frame_pool_->TryGetNextFrame(frame.put());
+-    if (SUCCEEDED(hr) && frame) {
+-      winrt::com_ptr<
+-        ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DSurface>
+-        frame_surface;
+-
+-      if (SUCCEEDED(frame->get_Surface(frame_surface.put()))) {
+-        last_frame_ =
+-          TryGetDXGIInterfaceFromObject<ID3D11Texture2D>(frame_surface);
+-        has_frame = !ShouldDropFrame();
+-      }
+-    }
+-
+-    if (needs_update_) {
++    const auto hr = frame_pool_->TryGetNextFrame(frame.put());
++    if (needs_update_.exchange(false)) {
++      last_frame_ = nullptr;
++      last_capture_frame_ = nullptr;
++      frame = nullptr;
+       ABI::Windows::Graphics::SizeInt32 size;
+       capture_item_->get_Size(&size);
+       frame_pool_->Recreate(
+@@ -140,10 +132,26 @@
+         static_cast<ABI::Windows::Graphics::DirectX::DirectXPixelFormat>(
+           kPixelFormat),
+         kNumBuffers, size);
+-      needs_update_ = false;
++      return;
+     }
+
+-    if (has_frame && frame_available_) {
++    if (FAILED(hr) || !frame) {
++      return;
++    }
++    winrt::com_ptr<
++      ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DSurface>
++      frame_surface;
++    if (FAILED(frame->get_Surface(frame_surface.put()))) {
++      return;
++    }
++    auto texture = TryGetDXGIInterfaceFromObject<ID3D11Texture2D>(frame_surface);
++    if (!texture || ShouldDropFrame()) {
++      return;
++    }
++
++    last_frame_ = std::move(texture);
++    last_capture_frame_ = std::move(frame);
++    if (frame_available_) {
+       frame_available_();
+     }
+   }
+--- a/custom_platform_view/texture_bridge_fallback.cc
++++ b/custom_platform_view/texture_bridge_fallback.cc
+@@ -29,6 +29,9 @@
+
+     bool is_exact_size;
+     EnsureStagingTexture(width, height, is_exact_size);
++    if (!staging_texture_) {
++      return;
++    }
+
+     auto device_context = graphics_context_->d3d_device_context();
+     auto staging_texture = staging_texture_.get();
+@@ -131,6 +134,10 @@
+
+     if (last_frame_) {
+       ProcessFrame(last_frame_);
++      // Map and copy have finished. Reuse our own pixel buffer for any
++      // further Flutter paints until Windows delivers another frame.
++      last_frame_ = nullptr;
++      last_capture_frame_ = nullptr;
+     }
+
+     auto buffer = pixel_buffer_.get();

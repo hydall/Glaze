@@ -314,6 +314,8 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
       }
     });
     final covered = widget.sessionSwitching || !widget.ready;
+    final epoch = widget.lifecycleEpoch;
+    final generation = widget.rebuildGeneration;
     return Stack(
       children: [
         Positioned.fill(child: _background(context)),
@@ -336,6 +338,23 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
                       initialUserScripts: chatWebViewUserScripts(),
                       onWebViewCreated: _onWebViewCreated,
                       onLoadStop: _onLoadStop,
+                      onProcessFailed: (controller, detail) {
+                        if (!mounted ||
+                            generation != widget.rebuildGeneration ||
+                            !_callbackIsActive(epoch)) {
+                          return;
+                        }
+                        final kind = detail.kind;
+                        debugPrint(
+                          '[ChatWebView] WebView2 process failure '
+                          'kind=$kind exitCode=${detail.exitCode}',
+                        );
+                        if (kind == ProcessFailedKind.BROWSER_PROCESS_EXITED ||
+                            kind == ProcessFailedKind.RENDER_PROCESS_EXITED ||
+                            kind == ProcessFailedKind.RENDER_PROCESS_UNRESPONSIVE) {
+                          widget.onPageProcessGone();
+                        }
+                      },
                       // Android 26+. Until this was handled, a killed render
                       // process left a blank page the app kept talking to.
                       onRenderProcessGone: (controller, detail) {

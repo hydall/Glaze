@@ -688,6 +688,8 @@ class JanitorWebViewProxy {
   HeadlessInAppWebView? _webView;
   InAppWebViewController? _controller;
   Completer<void>? _starting;
+  Future<void>? _nativeStart;
+  bool _closing = false;
 
   /// Completes on the next `onLoadStop` for a janitorai.com page. Reset before
   /// every navigation so we can await the document actually being loaded —
@@ -1974,6 +1976,7 @@ class JanitorWebViewProxy {
   }
 
   Future<void> _ensureStarted({void Function(String)? onPhase}) {
+    if (_closing) return Future.error(StateError('Catalog is closing'));
     if (_controller != null) return _waitForAdmission(onPhase: onPhase);
     if (_starting != null) return _starting!.future;
     final c = Completer<void>();
@@ -2032,8 +2035,14 @@ class JanitorWebViewProxy {
         if (c != null && !c.isCompleted) c.complete();
       },
     );
-    await hv.run();
-    _webView = hv;
+    final nativeStart = hv.run();
+    _nativeStart = nativeStart;
+    try {
+      await nativeStart;
+      _webView = hv;
+    } finally {
+      if (identical(_nativeStart, nativeStart)) _nativeStart = null;
+    }
     await created.future;
     await _awaitLoad();
     await _waitForClearance();
@@ -2376,5 +2385,16 @@ class JanitorWebViewProxy {
         () async => webView?.dispose(),
       );
     } catch (_) {}
+  }
+
+  Future<void> closeForAppExit() async {
+    _closing = true;
+    _shutdownTimer?.cancel();
+    try {
+      // Admission can take minutes. Only wait for the native view to exist.
+      await _nativeStart;
+    } finally {
+      await dispose();
+    }
   }
 }

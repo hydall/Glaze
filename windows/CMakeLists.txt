@@ -1,10 +1,12 @@
 # Project-level configuration.
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.18)
 project(Glaze LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "Glaze")
+option(GLAZE_DEFAULT_SOFTWARE_WEBVIEW
+  "Start this Windows build with software WebView2 enabled" OFF)
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -64,7 +66,32 @@ add_subdirectory("runner")
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+# The shared D3D11 texture can hang the application when the chat view is
+# created on affected AMD drivers. Use the plugin's CPU pixel-buffer bridge
+# to hand WebView2 frames to Flutter without opening a shared GPU resource.
+option(FLUTTER_WEBVIEW_WINDOWS_USE_TEXTURE_FALLBACK
+  "Use PixelBuffer textures for Windows WebView2" ON)
 include(flutter/generated_plugins.cmake)
+
+if(FLUTTER_WEBVIEW_WINDOWS_USE_TEXTURE_FALLBACK AND
+   TARGET flutter_inappwebview_windows_plugin)
+  include(webview_capture.cmake)
+  glaze_patch_webview_capture(flutter_inappwebview_windows_plugin webview_source_dir)
+
+  # The fallback and software capture belong together. A WARP device
+  # cannot share the normal GPU texture with Flutter's D3D11 device.
+  set_property(SOURCE "${webview_source_dir}/custom_platform_view/graphics_context.cc"
+    TARGET_DIRECTORY flutter_inappwebview_windows_plugin APPEND PROPERTY
+    COMPILE_OPTIONS "/FI${CMAKE_CURRENT_SOURCE_DIR}/webview_capture_device.h")
+
+  # The fallback's swizzler has a portable path. The plugin's global AVX2
+  # compiler option would exclude older x64 CPUs.
+  get_target_property(webview_compile_options
+    flutter_inappwebview_windows_plugin COMPILE_OPTIONS)
+  list(REMOVE_ITEM webview_compile_options "/arch:AVX2")
+  set_property(TARGET flutter_inappwebview_windows_plugin
+    PROPERTY COMPILE_OPTIONS ${webview_compile_options})
+endif()
 
 
 # === Installation ===

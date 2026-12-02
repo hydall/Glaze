@@ -126,6 +126,11 @@ class JsEngineService {
   /// Process-wide singleton.
   static JsEngineService get instance => _instance ??= JsEngineService._();
 
+  /// Stops an existing shared engine without creating one during shutdown.
+  static Future<void> disposeSharedInstance() async {
+    await _instance?.dispose();
+  }
+
   /// Test seam: replace the singleton with a custom service. Pass `null`
   /// to reset (next [instance] call re-creates the default).
   static void debugSetInstance(JsEngineService? service) {
@@ -167,6 +172,10 @@ class JsEngineService {
       final sdkSource = await rootBundle.loadString(
         'assets/chat_webview/glaze_sdk.js',
       );
+      if (_status == JsEngineStatus.disposed) {
+        completer.complete();
+        return;
+      }
       final controllerCompleter = Completer<JsEngineController>();
       final webView = _factory.create(
         initialFile: 'assets/chat_webview/headless.html',
