@@ -261,16 +261,17 @@ bool providerTakesPlainAppearanceText(ImageGenSettings settings) =>
 /// 0 — references are unsupported and the UI hides the reference sections.
 int providerMaxReferences(ImageGenSettings settings) {
   switch (settings.apiType) {
+    case ImageGenApiType.custom
+        when settings.compatibleProtocol == CustomImageProtocol.openai:
     case ImageGenApiType.openai:
-      return openAiMaxReferences(
-        classifyOpenAiImageModel(settings.customModel),
-      );
+      return openAiMaxReferences(classifyOpenAiImageModel(settings.imageModel));
     case ImageGenApiType.electronhub:
       return openAiMaxReferences(
         classifyOpenAiImageModel(settings.electronhub.model),
       );
+    case ImageGenApiType.custom:
     case ImageGenApiType.gemini:
-      return geminiCapabilities(settings.customModel).maxReferences;
+      return geminiCapabilities(settings.imageModel).maxReferences;
     case ImageGenApiType.openrouter:
       return openRouterCapabilities(settings.openrouter.model).maxReferences;
     case ImageGenApiType.xai:

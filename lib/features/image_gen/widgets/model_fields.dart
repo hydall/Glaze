@@ -230,22 +230,28 @@ List<Widget> buildOpenaiModelFields(
 }) {
   return [
     rows.ImageGenTextFieldItem(
-      label: 'Model',
-      value: s.customModel,
-      hint: 'gpt-image-1.5',
-      onChanged: (v) => onUpdate(s.copyWith(customModel: v)),
-      suffix: rows.ImageGenFetchButton(
-        isFetching: isFetching,
-        onPressed: onFetchModels,
+      label: 'imggen_model'.tr(),
+      value: s.usesCustomProvider ? s.compatibleModel : s.customModel,
+      hint: s.usesCustomProvider ? null : 'gpt-image-1.5',
+      onChanged: (v) => onUpdate(
+        s.usesCustomProvider
+            ? s.copyWith(compatibleModel: v)
+            : s.copyWith(customModel: v),
       ),
+      suffix: s.usesCustomProvider
+          ? null
+          : rows.ImageGenFetchButton(
+              isFetching: isFetching,
+              onPressed: onFetchModels,
+            ),
     ),
     MenuSelectorItem(
-      label: 'Image Size',
+      label: 'imggen_size'.tr(),
       currentValue: s.openaiSize == customImageSizeOption
           ? customImageSizeOption
           : s.openaiSize,
       onTap: () => showOptions<String>(
-        title: 'Image Size',
+        title: 'imggen_size'.tr(),
         items: [...OpenAIConstants.sizes, customImageSizeOption],
         labelBuilder: (v) =>
             v == customImageSizeOption ? 'imggen_size_custom'.tr() : v,
@@ -261,10 +267,10 @@ List<Widget> buildOpenaiModelFields(
         onHeightChanged: (v) => onUpdate(s.copyWith(openaiCustomHeight: v)),
       ),
     MenuSelectorItem(
-      label: 'Quality',
+      label: 'imggen_quality'.tr(),
       currentValue: s.openaiQuality == 'hd' ? 'HD' : 'Standard',
       onTap: () => showOptions<String>(
-        title: 'Quality',
+        title: 'imggen_quality'.tr(),
         items: OpenAIConstants.qualities,
         labelBuilder: (v) => v == 'hd' ? 'HD' : 'Standard',
         isSelected: (v) => s.openaiQuality == v,
@@ -284,16 +290,20 @@ List<Widget> buildGeminiModelFields(
 ) {
   return [
     rows.ImageGenTextFieldItem(
-      label: 'Model',
-      value: s.customModel,
-      hint: 'imagen-3.0-generate-002',
-      onChanged: (v) => onUpdate(s.copyWith(customModel: v)),
+      label: 'imggen_model'.tr(),
+      value: s.usesCustomProvider ? s.compatibleModel : s.customModel,
+      hint: s.usesCustomProvider ? null : 'imagen-3.0-generate-002',
+      onChanged: (v) => onUpdate(
+        s.usesCustomProvider
+            ? s.copyWith(compatibleModel: v)
+            : s.copyWith(customModel: v),
+      ),
     ),
     MenuSelectorItem(
-      label: 'Aspect Ratio',
+      label: 'imggen_aspect_ratio'.tr(),
       currentValue: s.geminiAspectRatio,
       onTap: () => showOptions<String>(
-        title: 'Aspect Ratio',
+        title: 'imggen_aspect_ratio'.tr(),
         items: GeminiConstants.aspectRatios,
         labelBuilder: (v) => v,
         isSelected: (v) => s.geminiAspectRatio == v,
@@ -301,12 +311,12 @@ List<Widget> buildGeminiModelFields(
       ),
     ),
     MenuSelectorItem(
-      label: 'Resolution',
+      label: 'imggen_image_size'.tr(),
       currentValue: s.geminiImageSize == customImageSizeOption
           ? customImageSizeOption
           : s.geminiImageSize,
       onTap: () => showOptions<String>(
-        title: 'Resolution',
+        title: 'imggen_image_size'.tr(),
         items: [...GeminiConstants.imageSizes, customImageSizeOption],
         labelBuilder: (v) =>
             v == customImageSizeOption ? 'imggen_size_custom'.tr() : v,

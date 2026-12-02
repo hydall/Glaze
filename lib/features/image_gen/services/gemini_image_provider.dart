@@ -16,6 +16,7 @@ class GeminiImageProvider {
     required String prompt,
     required String aspectRatio,
     required String? imageSize,
+    bool useGoogleApiKeyHeader = false,
     List<Map<String, String>>? referenceImages,
     CancelToken? cancelToken,
   }) async {
@@ -40,7 +41,11 @@ class GeminiImageProvider {
 
     final json = await _http.post(
       url: url,
-      apiKey: apiKey,
+      apiKey: useGoogleApiKeyHeader ? null : apiKey,
+      extraHeaders: {
+        if (useGoogleApiKeyHeader && apiKey.isNotEmpty)
+          'x-goog-api-key': apiKey,
+      },
       body: {
         'contents': [
           {'role': 'user', 'parts': parts},

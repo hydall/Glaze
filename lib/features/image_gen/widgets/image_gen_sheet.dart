@@ -78,6 +78,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
       _connectionEpoch++;
       _connectionStatus = ApiConnectionStatus.idle;
       _connectionError = '';
+      _modelFetchError = '';
     }
     if (mounted) setState(() {});
   }
@@ -94,6 +95,9 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
       before.useSameEndpoint != after.useSameEndpoint ||
       before.customEndpoint != after.customEndpoint ||
       before.customApiKey != after.customApiKey ||
+      before.compatibleProtocol != after.compatibleProtocol ||
+      before.compatibleEndpoint != after.compatibleEndpoint ||
+      before.compatibleApiKey != after.compatibleApiKey ||
       before.naisteraApiKey != after.naisteraApiKey ||
       before.xai.apiKey != after.xai.apiKey ||
       before.xai.endpoint != after.xai.endpoint ||
@@ -166,7 +170,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
     _showOptions<ImageGenApiType>(
       title: 'imggen_api_type'.tr(),
       items: ImageGenApiType.values,
-      labelBuilder: (t) => t.label,
+      labelBuilder: _providerLabel,
       isSelected: (t) => _settings.apiType == t,
       onSelected: (t) => _update(_settings.copyWith(apiType: t)),
     );
@@ -358,7 +362,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              selected.label,
+              _providerLabel(selected),
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -377,8 +381,14 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
     );
   }
 
+  String _providerLabel(ImageGenApiType type) => type == ImageGenApiType.custom
+      ? 'imggen_custom_provider'.tr()
+      : type.label;
+
   List<Widget> _buildConnectionFields(ImageGenSettings s) {
     switch (s.apiType) {
+      case ImageGenApiType.custom:
+        return buildCustomConnectionFields(s, context, _update);
       case ImageGenApiType.naistera:
         return buildNaisteraConnectionFields(s, _update);
       case ImageGenApiType.routmy:
@@ -453,6 +463,8 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
           onUpdate: _update,
           showOptions: showOptions,
         );
+      case ImageGenApiType.custom
+          when s.compatibleProtocol == CustomImageProtocol.openai:
       case ImageGenApiType.openai:
         return buildOpenaiModelFields(
           s,
@@ -461,6 +473,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
           onUpdate: _update,
           showOptions: showOptions,
         );
+      case ImageGenApiType.custom:
       case ImageGenApiType.gemini:
         return buildGeminiModelFields(s, _update, showOptions);
       case ImageGenApiType.openrouter:
@@ -538,6 +551,8 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
   /// Hub, and loaded checkpoints for a local AUTOMATIC1111 server.
   Future<List<String>> _fetchModelsForProvider(ApiConfig? apiConfig) {
     switch (_settings.apiType) {
+      case ImageGenApiType.custom:
+        return Future.value(const []);
       case ImageGenApiType.openrouter:
         return _connectionService.fetchOpenRouterModels(_settings);
       case ImageGenApiType.electronhub:
@@ -668,10 +683,11 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
 
   Future<void> _onFetchModels() async {
     setState(() => _isFetchingModels = true);
+    final settings = _settings;
     final apiConfig = ref.read(activeApiConfigProvider);
     try {
       final models = await _fetchModelsForProvider(apiConfig);
-      if (!mounted) return;
+      if (!mounted || _hasConnectionChanged(settings, _settings)) return;
       if (models.isEmpty) {
         setState(() => _modelFetchError = 'imggen_no_models'.tr());
         return;
@@ -685,7 +701,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
         onSelected: _applyModel,
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || _hasConnectionChanged(settings, _settings)) return;
       setState(() => _modelFetchError = _describeError(error));
     } finally {
       if (mounted) setState(() => _isFetchingModels = false);

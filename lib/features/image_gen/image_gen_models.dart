@@ -18,6 +18,16 @@ enum ImageGenApiType {
   novelai,
   comfyui,
   tensorart,
+  custom,
+}
+
+enum CustomImageProtocol {
+  openai('OpenAI-compatible'),
+  gemini('Gemini-compatible');
+
+  const CustomImageProtocol(this.label);
+
+  final String label;
 }
 
 extension ImageGenApiTypeLabel on ImageGenApiType {
@@ -34,6 +44,7 @@ extension ImageGenApiTypeLabel on ImageGenApiType {
     ImageGenApiType.novelai => 'NovelAI',
     ImageGenApiType.comfyui => 'ComfyUI',
     ImageGenApiType.tensorart => 'Tensor Art',
+    ImageGenApiType.custom => 'Custom',
   };
 }
 
@@ -423,6 +434,10 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     @Default('') String customEndpoint,
     @Default('') String customApiKey,
     @Default('') String customModel,
+    @Default(CustomImageProtocol.openai) CustomImageProtocol compatibleProtocol,
+    @Default('') String compatibleEndpoint,
+    @Default('') String compatibleApiKey,
+    @Default('') String compatibleModel,
     @Default('1024x1024') String openaiSize,
     @Default('standard') String openaiQuality,
     @Default(1024) int openaiCustomWidth,
@@ -483,6 +498,23 @@ abstract class ImageGenSettings with _$ImageGenSettings {
   }) = _ImageGenSettings;
 
   const ImageGenSettings._();
+
+  bool get usesCustomProvider => apiType == ImageGenApiType.custom;
+
+  String imageEndpoint(String llmEndpoint) => usesCustomProvider
+      ? compatibleEndpoint.trim()
+      : useSameEndpoint
+      ? llmEndpoint
+      : customEndpoint;
+
+  String imageApiKey(String llmApiKey) => usesCustomProvider
+      ? compatibleApiKey.trim()
+      : useSameEndpoint
+      ? llmApiKey
+      : customApiKey;
+
+  String get imageModel =>
+      usesCustomProvider ? compatibleModel.trim() : customModel;
 
   /// Effective critical instruction sent with reference images, or an empty
   /// string when the user switched it off.

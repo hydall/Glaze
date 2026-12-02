@@ -23,6 +23,10 @@ class ImageGenSettingsCodec {
     'customEndpoint': s.customEndpoint,
     'customApiKey': s.customApiKey,
     'customModel': s.customModel,
+    'compatibleProtocol': s.compatibleProtocol.name,
+    'compatibleEndpoint': s.compatibleEndpoint,
+    'compatibleApiKey': s.compatibleApiKey,
+    'compatibleModel': s.compatibleModel,
     'openaiSize': s.openaiSize,
     'openaiQuality': s.openaiQuality,
     'openaiCustomWidth': s.openaiCustomWidth,
@@ -75,6 +79,13 @@ class ImageGenSettingsCodec {
     customEndpoint: m['customEndpoint'] as String? ?? '',
     customApiKey: m['customApiKey'] as String? ?? '',
     customModel: m['customModel'] as String? ?? '',
+    compatibleProtocol:
+        m['compatibleProtocol'] == CustomImageProtocol.gemini.name
+        ? CustomImageProtocol.gemini
+        : CustomImageProtocol.openai,
+    compatibleEndpoint: m['compatibleEndpoint'] as String? ?? '',
+    compatibleApiKey: m['compatibleApiKey'] as String? ?? '',
+    compatibleModel: m['compatibleModel'] as String? ?? '',
     openaiSize: m['openaiSize'] as String? ?? '1024x1024',
     openaiQuality: m['openaiQuality'] as String? ?? 'standard',
     openaiCustomWidth: castInt(m['openaiCustomWidth'], 1024),

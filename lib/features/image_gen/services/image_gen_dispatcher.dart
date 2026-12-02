@@ -40,11 +40,14 @@ class ImageGenDispatcher {
     // Image providers talk to their own endpoints over Dio, so nothing in the
     // transport layer sees them: without this the turn that drew a picture
     // showed every request it made except the one that drew it.
+    final endpoint = settings.imageEndpoint(llmEndpoint);
+    if (settings.usesCustomProvider &&
+        (endpoint.isEmpty || settings.imageModel.isEmpty)) {
+      throw StateError('Image endpoint and model must be configured');
+    }
     LlmRequestCapture.recordAuxiliary(
       stage: captureContext?.stage ?? 'image.generate',
-      endpoint: settings.useSameEndpoint
-          ? llmEndpoint
-          : settings.customEndpoint,
+      endpoint: endpoint,
       model: _captureModel(settings),
       context: captureContext,
       messages: [
@@ -58,6 +61,8 @@ class ImageGenDispatcher {
       },
     );
     switch (settings.apiType) {
+      case ImageGenApiType.custom
+          when settings.compatibleProtocol == CustomImageProtocol.openai:
       case ImageGenApiType.openai:
         return _openai(
           settings,
@@ -85,6 +90,7 @@ class ImageGenDispatcher {
           instructionAspectRatio,
           cancelToken,
         );
+      case ImageGenApiType.custom:
       case ImageGenApiType.gemini:
         return _gemini(
           settings,
@@ -198,15 +204,18 @@ class ImageGenDispatcher {
         ImageGenApiType.naistera => settings.naisteraModel,
         ImageGenApiType.routmy => settings.routmyModel,
         ImageGenApiType.novelai => settings.novelai.model,
-        ImageGenApiType.comfyui => settings.comfyui.model.isEmpty
-            ? settings.apiType.name
-            : settings.comfyui.model,
-        ImageGenApiType.tensorart => settings.tensorart.toolName.isEmpty
-            ? settings.apiType.name
-            : settings.tensorart.toolName,
-        _ => settings.customModel.isEmpty
-            ? settings.apiType.name
-            : settings.customModel,
+        ImageGenApiType.comfyui =>
+          settings.comfyui.model.isEmpty
+              ? settings.apiType.name
+              : settings.comfyui.model,
+        ImageGenApiType.tensorart =>
+          settings.tensorart.toolName.isEmpty
+              ? settings.apiType.name
+              : settings.tensorart.toolName,
+        _ =>
+          settings.imageModel.isEmpty
+              ? settings.apiType.name
+              : settings.imageModel,
       };
 
   Future<Uint8List> _openai(
@@ -218,17 +227,13 @@ class ImageGenDispatcher {
     String? instructionAspectRatio,
     CancelToken? cancelToken,
   ) {
-    final endpoint = settings.useSameEndpoint
-        ? llmEndpoint
-        : settings.customEndpoint;
-    final apiKey = settings.useSameEndpoint ? llmApiKey : settings.customApiKey;
-    final model = settings.customModel.isEmpty
+    final model = settings.imageModel.isEmpty
         ? 'dall-e-3'
-        : settings.customModel;
+        : settings.imageModel;
 
     return OpenaiImageProvider().generate(
-      endpoint: endpoint,
-      apiKey: apiKey,
+      endpoint: settings.imageEndpoint(llmEndpoint),
+      apiKey: settings.imageApiKey(llmApiKey),
       model: model,
       prompt: prompt,
       // The configured size wins; a per-tag aspect ratio maps to the size the
@@ -319,18 +324,15 @@ class ImageGenDispatcher {
     String? instructionImageSize,
     CancelToken? cancelToken,
   ) {
-    final endpoint = settings.useSameEndpoint
-        ? llmEndpoint
-        : settings.customEndpoint;
-    final apiKey = settings.useSameEndpoint ? llmApiKey : settings.customApiKey;
-    final model = settings.customModel.isEmpty
+    final model = settings.imageModel.isEmpty
         ? 'imagen-3.0-generate-002'
-        : settings.customModel;
+        : settings.imageModel;
     final caps = geminiCapabilities(model);
 
     return GeminiImageProvider().generate(
-      endpoint: endpoint,
-      apiKey: apiKey,
+      endpoint: settings.imageEndpoint(llmEndpoint),
+      apiKey: settings.imageApiKey(llmApiKey),
+      useGoogleApiKeyHeader: settings.usesCustomProvider,
       model: model,
       prompt: prompt,
       aspectRatio: _validOverride(
@@ -425,9 +427,7 @@ class ImageGenDispatcher {
     }
 
     final images = _imagesOf(references);
-    return RoutmyImageProvider(
-      baseUrl: settings.routmyMirror.baseUrl,
-    ).generate(
+    return RoutmyImageProvider(baseUrl: settings.routmyMirror.baseUrl).generate(
       apiKey: settings.routmyApiKey,
       model: settings.routmyModel,
       // rout.my sends references without captions — name them in the prompt.

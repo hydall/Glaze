@@ -190,3 +190,37 @@ List<Widget> buildOpenaiConnectionFields(
     ],
   ];
 }
+
+List<Widget> buildCustomConnectionFields(
+  ImageGenSettings settings,
+  BuildContext context,
+  ValueChanged<ImageGenSettings> onUpdate,
+) => [
+  MenuSelectorItem(
+    label: 'imggen_custom_protocol'.tr(),
+    currentValue: settings.compatibleProtocol.label,
+    onTap: () => rows.showImageGenOptions<CustomImageProtocol>(
+      context,
+      title: 'imggen_custom_protocol'.tr(),
+      items: CustomImageProtocol.values,
+      labelBuilder: (protocol) => protocol.label,
+      isSelected: (protocol) => settings.compatibleProtocol == protocol,
+      onSelected: (protocol) =>
+          onUpdate(settings.copyWith(compatibleProtocol: protocol)),
+    ),
+  ),
+  rows.ImageGenTextFieldItem(
+    label: 'imggen_endpoint'.tr(),
+    value: settings.compatibleEndpoint,
+    hint: settings.compatibleProtocol == CustomImageProtocol.gemini
+        ? 'https://example.com/v1beta'
+        : 'https://example.com/v1',
+    onChanged: (v) => onUpdate(settings.copyWith(compatibleEndpoint: v)),
+  ),
+  rows.ImageGenTextFieldItem(
+    label: 'imggen_optional_api_key'.tr(),
+    value: settings.compatibleApiKey,
+    obscure: true,
+    onChanged: (v) => onUpdate(settings.copyWith(compatibleApiKey: v)),
+  ),
+];
