@@ -116,7 +116,7 @@ export function writeShadowContent({
     }
     // The message's document: `:target` re-keyed, the scoped `document.*`
     // lookups installed for later events, and the card's own scripts run.
-    // See renderer/message_document.js and INV-MR1…INV-MR8.
+    // See renderer/message_document.js and INV-MR1…INV-MR9.
     installMessageDocument(root, { allowMessageScripts });
     retryFailedLocalImages(root);
   } catch (e) {

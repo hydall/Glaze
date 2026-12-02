@@ -1790,8 +1790,10 @@ This section is the **whole list** of what a card may rely on inside that
 shadow root. It is finite and written down on purpose: for a while each case
 was found by a user and patched on its own, and the next card always found the
 next hole. Implementation: `assets/chat_webview/renderer/message_document.js`
-(plus `target_toggle.js` for `:target`). Every item has a case in
-`test/webview_js/specs/document_contract.spec.js`.
+(plus `target_toggle.js` for `:target`, and `shadow_style.js` /
+`theme_layout.js` for INV-MR9). Every item has a case in
+`test/webview_js/specs/document_contract.spec.js`; INV-MR9's are in
+`card_layout.spec.js` and `theme_layout.spec.js`.
 
 **Add to this contract rather than shimming one more thing where it happens to
 be needed.**
@@ -1814,11 +1816,20 @@ removed from the message afterwards, and so is the injected one.
 A closed `<script>` / `<style>` is held before the inline-code pass, so the
 backticks of a template literal are never read as inline code.
 
+Only a script the browser would run is run: no `type`, a JavaScript MIME type
+or `module`. A `<script type="text/plain">` (or JSON, or a template) is a
+**data block** — cards keep the text they parse there, out of reach of
+markdown — and it stays in the message untouched. Running it threw a
+SyntaxError, and removing it took the card's data away.
+
 ### INV-MR2: The app's own document is restored exactly
 
 Every shim is an **own property** on `document` / `window`, installed with
 `Object.defineProperty` and removed with `delete`. Nothing on a prototype is
 rewritten, and after a message's code has run, `document` is what it was.
+Where the global already had an own property of that name — `setTimeout`,
+`requestAnimationFrame`, the observers, `onload` — its descriptor is recorded
+and put back after the delete, or the restore would take the real one with it.
 
 App chrome appended while a message's code may be running has to say so:
 `appBody()` (from `message_document.js`) returns the real body, and the
@@ -1915,9 +1926,39 @@ length of its own run: a card that reveals its modal on a timer still finds
 its elements. The wrapped timers are own properties of `window`, removed with
 the rest of the scope (INV-MR2).
 
+The same holds for `requestIdleCallback` and for the callback of a
+`MutationObserver`, `ResizeObserver` or `IntersectionObserver` created while
+the scope is installed. A card that finds its widget from an observer callback
+with `document.querySelector` otherwise searched the app's document, which
+cannot see into the shadow root, and found nothing.
+
 Only for a message whose own code has actually run: a message with no
 `<script>` never needs the scope, so for all but a handful of messages the
 app's document is never touched at all.
+
+### INV-MR9: A message's own CSS out-ranks the app's and the theme's
+
+Three stylesheets meet inside a message's shadow root, and they rank in this
+order, lowest first:
+
+1. `glaze-base` — the app's defaults (`renderer/shadow_style.js`): prose,
+   markdown, code blocks, the image-generation chrome;
+2. `glaze-theme` — the theme's `contentCss` (`renderer/theme_layout.js`),
+   which may restyle any of those defaults;
+3. the message's own `<style>`, outside every layer.
+
+The order is held by cascade layers, not by specificity. A declaration outside
+a layer beats one inside whatever the selectors, so a card's
+`.frame { border-image: … }` is not undone by the app's `.glaze-message img`
+or by an imported Tavo theme's `.glaze-message i` — rules no card can be
+expected to out-specify. Prose the card does not style is still formatted by
+the app and the theme. One rule stays outside the layers, because a card's CSS
+must not undo it: the overlay layer of INV-MR6 is `display: contents`.
+
+An engine without cascade layers (Safari before 15.4) would drop an `@layer`
+block whole, so it gets the sheets unlayered, in the same order; the app's
+element defaults are written with `:where()` so that even there a card's class
+wins over them.
 
 Message scripts are off by default. With the toggle off nothing here runs at
 all: `<script>` elements are dropped before insertion, and the message is still

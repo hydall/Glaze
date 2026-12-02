@@ -12,6 +12,7 @@
 
 import { compile, arrange, sanitizeCss, themeValueEntries } from '../chrome/template.js';
 import { formatDate, formatDateDisplay, formatTime, roleKey } from './message_template.js';
+import { inStyleLayer } from './shadow_style.js';
 
 const STYLE_ID = 'glaze-theme-layout';
 const BASE_CSS = `
@@ -93,7 +94,8 @@ export function applyContentStyle(host) {
     style.id = CONTENT_STYLE_ID;
     shadow.appendChild(style);
   }
-  if (style.textContent !== contentCss) style.textContent = contentCss;
+  const css = inStyleLayer('glaze-theme', contentCss);
+  if (style.textContent !== css) style.textContent = css;
 }
 
 /** The pieces of a rendered section a template may place. */
