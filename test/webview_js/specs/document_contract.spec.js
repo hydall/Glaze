@@ -297,3 +297,38 @@ test('INV-MR8 the app\'s own listeners and timers keep the app\'s document', asy
   expect(shape.app).toEqual({ inEvent: true, inTimer: true });
   expect(shape.card, 'the card\'s own timer still sees the message').toBe('card');
 });
+
+test('INV-MR1 a <script type="text/plain"> is a data block: kept, never run', async ({ page }) => {
+  await render(page, card('data-block-card').text);
+  await page.waitForTimeout(100);
+  const shape = await page.evaluate(() => {
+    const root = window.harness.currentRoot();
+    return {
+      data: root.querySelectorAll('script[type="text/plain"]').length,
+      rows: [...root.querySelectorAll('.dbc-row')].map((r) => r.textContent),
+      errors: window.harness.consoleErrors.slice(),
+    };
+  });
+  expect(shape.data, 'the data block stays where the card reads it').toBe(1);
+  expect(shape.rows).toEqual(['Коля: Кто опять мусор у лифта оставил', 'не я']);
+  expect(shape.errors, 'running the data as JS threw a SyntaxError').toEqual([]);
+});
+
+test('INV-MR8 a card observer callback runs as its message', async ({ page }) => {
+  await render(page, card('observer-lookup-card').text);
+  await expect.poll(() => page.evaluate(() =>
+    window.harness.currentRoot().querySelector('.olc-out').textContent)).toBe('нашёл');
+});
+
+test('INV-MR2 the scope puts back the globals it shims', async ({ page }) => {
+  await render(page, card('observer-lookup-card').text);
+  await page.waitForTimeout(100);
+  const kept = await page.evaluate(() => ({
+    raf: typeof window.requestAnimationFrame,
+    timeout: typeof window.setTimeout,
+    ro: typeof window.ResizeObserver,
+    onload: 'onload' in window,
+    ownTimeout: Object.getOwnPropertyDescriptor(window, 'setTimeout')?.value === setTimeout,
+  }));
+  expect(kept).toEqual({ raf: 'function', timeout: 'function', ro: 'function', onload: true, ownTimeout: true });
+});

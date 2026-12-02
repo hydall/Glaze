@@ -519,4 +519,58 @@ void main() {
       expect(out, equals('CHAR waves'));
     });
   });
+
+  group('RegexService — the replacement is applied as written', () {
+    RegexApplyContext ctx() => const RegexApplyContext();
+
+    PresetRegex card(String replaceString) => PresetRegex.fromJson({
+      'id': 'card',
+      'scriptName': 'Card',
+      'findRegex': r'/\[\[CARD\|T=([^\]]*)\]\]/g',
+      'replaceString': replaceString,
+      'placement': [2],
+      'isEnabled': true,
+    });
+
+    test("a JS string's \\n stays an escape, not a line break", () {
+      const replace =
+          r"<div>$1</div><script>box.textContent=lines.join('\n\n');"
+          r'x.split(/\n|;;/);</script>';
+      final out = applyRegexes('[[CARD|T=hi]]', 2, 2, [card(replace)], ctx());
+      expect(
+        out,
+        r"<div>hi</div><script>box.textContent=lines.join('\n\n');"
+        r'x.split(/\n|;;/);</script>',
+      );
+    });
+
+    test('a CSS escape is not read as a backreference', () {
+      const replace =
+          r'<i class="x">$1</i><style>.x:after{content:"\2715"}</style>';
+      final out = applyRegexes('[[CARD|T=hi]]', 2, 2, [card(replace)], ctx());
+      expect(
+        out,
+        r'<i class="x">hi</i><style>.x:after{content:"\2715"}</style>',
+      );
+    });
+
+    test(r'\u, \t and \\ stay as written', () {
+      const replace = r'<script>/[Ѐ-ӿ]/.test("$1\t\\")</script>';
+      final out = applyRegexes('[[CARD|T=hi]]', 2, 2, [card(replace)], ctx());
+      expect(out, r'<script>/[Ѐ-ӿ]/.test("hi\t\\")</script>');
+    });
+
+    test(r'$1, $<name> and {{match}} still resolve', () {
+      final script = PresetRegex.fromJson({
+        'id': 'refs',
+        'scriptName': 'Refs',
+        'findRegex': r'/\[\[(?<k>[A-Z]+)\|([^\]]*)\]\]/g',
+        'replaceString': r'[$2|$<k>|{{match}}]',
+        'placement': [2],
+        'isEnabled': true,
+      });
+      final out = applyRegexes('[[AB|cd]]', 2, 2, [script], ctx());
+      expect(out, '[cd|AB|[[AB|cd]]]');
+    });
+  });
 }

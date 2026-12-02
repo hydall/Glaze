@@ -155,7 +155,7 @@ String _applySingleScript(
   var processed = text;
 
   var pattern = script.regex;
-  final replacement = _decodeReplacementEscapes(script.replacement);
+  final replacement = script.replacement;
   final macroCtx = _macroContextFor(ctx);
 
   // ST's `filterString`: every trim string is macro-substituted, and the
@@ -210,8 +210,8 @@ String _applySingleScript(
       caseSensitive: parsed.caseSensitive,
     );
 
-    // Always use replaceAllMapped so backreferences ($1, \1, {{match}},
-    // $<name>) are resolved.  Dart's String.replaceAll does NOT interpret
+    // Always use replaceAllMapped so backreferences ($1, {{match}}, $<name>)
+    // are resolved.  Dart's String.replaceAll does NOT interpret
     // $1/$2 in the replacement string — they stay as literal text.
     // Previous code skipped resolution when substituteRegex != 0, but
     // ST scripts routinely combine substituteRegex with capture groups.
@@ -274,8 +274,8 @@ String _substituteFindRegex(String pattern, int mode, RegexApplyContext ctx) {
   return pattern;
 }
 
-/// Resolves backreferences (`$1`, `\1`), `{{match}}`, and named groups
-/// (`$<name>`), trimming [trimStrings] out of every spliced-in match.
+/// Resolves backreferences (`$1`), `{{match}}`, and named groups (`$<name>`),
+/// trimming [trimStrings] out of every spliced-in match.
 ///
 /// Mirrors ST's `runRegexScript`: `{{match}}` is rewritten to `$0` up front and
 /// all references are then resolved in a single pass, so text pulled in from
@@ -307,26 +307,23 @@ String _resolveReplacement(
     r'$0',
   );
 
-  return withMatchMacro.replaceAllMapped(
-    RegExp(r'\$(\d+)|\$<([^>]+)>|\\(\d+)'),
-    (m) {
-      final named = m.group(2);
-      if (named != null) {
-        final regMatch = match;
-        if (regMatch is! RegExpMatch) return '';
-        try {
-          return filtered(regMatch.namedGroup(named));
-        } on ArgumentError {
-          // The pattern has no group by that name — ST yields an empty
-          // string rather than failing the whole replacement.
-          return '';
-        }
+  return withMatchMacro.replaceAllMapped(RegExp(r'\$(\d+)|\$<([^>]+)>'), (m) {
+    final named = m.group(2);
+    if (named != null) {
+      final regMatch = match;
+      if (regMatch is! RegExpMatch) return '';
+      try {
+        return filtered(regMatch.namedGroup(named));
+      } on ArgumentError {
+        // The pattern has no group by that name — ST yields an empty
+        // string rather than failing the whole replacement.
+        return '';
       }
-      final numbered = int.tryParse(m.group(1) ?? m.group(3) ?? '');
-      if (numbered == null) return '';
-      return filtered(groupAt(numbered));
-    },
-  );
+    }
+    final numbered = int.tryParse(m.group(1) ?? '');
+    if (numbered == null) return '';
+    return filtered(groupAt(numbered));
+  });
 }
 
 ({String pattern, bool multiLine, bool dotAll, bool caseSensitive})
@@ -349,83 +346,4 @@ _parseRegexPattern(String raw) {
 
 String _escapeRegex(String s) {
   return RegExp.escape(s);
-}
-
-/// Decodes escape sequences in a "Replace With" template before it is applied,
-/// mirroring SillyTavern's behavior for the replacement field.
-///
-/// - `\uXXXX` and `\u{XXXX}` → the corresponding code point.
-/// - `\n`, `\t`, `\r`, `\\` → newline / tab / carriage return / backslash.
-/// - `\0`..`\9` are left untouched so `_resolveReplacement` can treat them as
-///   capture-group backreferences.
-String _decodeReplacementEscapes(String input) {
-  if (input.isEmpty || !input.contains('\\')) return input;
-
-  final out = StringBuffer();
-  var i = 0;
-  while (i < input.length) {
-    final c = input[i];
-    if (c != '\\' || i == input.length - 1) {
-      out.write(c);
-      i++;
-      continue;
-    }
-
-    final next = input[i + 1];
-
-    if (next == 'u') {
-      var consumed = false;
-      if (i + 2 < input.length && input[i + 2] == '{') {
-        final close = input.indexOf('}', i + 3);
-        if (close != -1) {
-          final code = int.tryParse(input.substring(i + 3, close), radix: 16);
-          if (code != null && code > 0 && code <= 0x10FFFF) {
-            out.write(String.fromCharCodes([code]));
-            i = close + 1;
-            consumed = true;
-          }
-        }
-      } else if (i + 5 < input.length) {
-        final hex = input.substring(i + 2, i + 6);
-        if (RegExp(r'^[0-9a-fA-F]{4}$').hasMatch(hex)) {
-          final code = int.tryParse(hex, radix: 16);
-          if (code != null && code > 0) {
-            out.write(String.fromCharCodes([code]));
-            i += 6;
-            consumed = true;
-          }
-        }
-      }
-      if (consumed) continue;
-      out.write(c);
-      i++;
-      continue;
-    }
-
-    // Digit following a backslash is a capture-group reference, not an escape.
-    if (RegExp(r'[0-9]').hasMatch(next)) {
-      out.write(c);
-      i++;
-      continue;
-    }
-
-    switch (next) {
-      case 'n':
-        out.write('\n');
-        i += 2;
-      case 't':
-        out.write('\t');
-        i += 2;
-      case 'r':
-        out.write('\r');
-        i += 2;
-      case '\\':
-        out.write(r'\');
-        i += 2;
-      default:
-        out.write(c);
-        i++;
-    }
-  }
-  return out.toString();
 }

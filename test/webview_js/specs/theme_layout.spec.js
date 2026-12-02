@@ -524,3 +524,29 @@ test('a theme can style what a message draws inside its shadow root', async ({ p
     return s ? 'present' : 'gone';
   })).toBe('gone');
 });
+
+test("a theme's content CSS restyles prose but not a card's own classes", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.bridge.setThemeLayout(JSON.stringify({
+      message: '<g-part name="content"></g-part>',
+      contentCss: '.glaze-message i { border-width: 0; } .glaze-message div { color: rgb(255, 0, 0); } ' +
+        '.glaze-message pre { background: rgb(1, 2, 3); }',
+    }));
+    window.__set([window.__M('c1', 'assistant',
+      '<style>.fr { display: block; border: 5px solid rgb(9, 9, 9); } .lcd { color: rgb(26, 36, 14); }</style>' +
+      '<div class="card"><i class="fr"></i><div class="lcd">текст</div></div>\n\n```\ncode\n```',
+      { messageIndex: 0 })]);
+  });
+  const c1 = page.locator('[data-message-id="c1"] .message-content');
+  await expect(c1).toHaveCount(1);
+  await expect.poll(() => c1.evaluate((host) => {
+    const r = host.shadowRoot;
+    const pre = r.querySelector('pre');
+    return {
+      frame: getComputedStyle(r.querySelector('.fr')).borderTopWidth,
+      lcd: getComputedStyle(r.querySelector('.lcd')).color,
+      pre: pre ? getComputedStyle(pre).backgroundColor : null,
+    };
+  })).toEqual({ frame: '5px', lcd: 'rgb(26, 36, 14)', pre: 'rgb(1, 2, 3)' });
+});

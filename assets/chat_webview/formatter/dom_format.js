@@ -135,6 +135,9 @@ function formatRun(run, container, context) {
   const document_ = container.ownerDocument || document;
   const kept = [];
   const masked = run.map((node) => {
+    if (node.nodeType === 3 && context.inMarkup && isBlank(node)) {
+      return node.data ? ' ' : '';
+    }
     if (node.nodeType === 3) return escapeText(node.data);
     if (isElement(node)) {
       kept.push(node);
@@ -201,6 +204,7 @@ export function formatContainer(container, { isRoot, allowBlocks }) {
   for (const current of runs) {
     formatRun(current, container, {
       allowBlocks,
+      inMarkup: !isRoot,
       paragraphs: isRoot && !touchesBlockSibling(current),
     });
   }
