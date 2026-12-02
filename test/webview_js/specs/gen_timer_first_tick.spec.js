@@ -191,8 +191,10 @@ test('the clock keeps counting once the reply starts arriving', async ({
   page,
 }) => {
   await boot(page);
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await regenerate(page);
-  await page.waitForTimeout(350);
+  await page.clock.runFor(350);
 
   // The first token replaces the typing indicator with the reply. Re-deriving
   // the bubble from that indicator on every tick lost it here, and the clock
@@ -205,10 +207,10 @@ test('the clock keeps counting once the reply starts arriving', async ({
       }),
     );
   });
-  await page.waitForTimeout(1400);
+  await page.clock.runFor(1400);
   expect(await regenClock(page)).toBe('1s');
 
-  await page.waitForTimeout(1000);
+  await page.clock.runFor(1000);
   expect(await regenClock(page)).toBe('2s');
 });
 
