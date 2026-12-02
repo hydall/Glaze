@@ -71,8 +71,10 @@ measured on a release build).
 - Anything that needs counts, previews or indexes — the chat list, the
   session picker, the next session index, a draft's message-count guard —
   reads `SessionMetadata` (`getAllSessionMetadata`,
-  `watchAllSessionMetadata`, `getMetadataByCharacterId`), which is projected
-  in SQL (`json_array_length`, `json_extract`) in the database isolate.
+  `watchAllSessionMetadata`, `getMetadataByCharacterId`), which reads the
+  compact `chat_session_previews` table. SQLite triggers maintain the preview
+  in the same write as its session. The chat blob remains the source of truth
+  for backup, sync and migration. A header-only write never parses the blob.
   `getByCharacterId` / `getAllSessions` decode every message and are for
   callers that need the messages.
 - A repo method that already holds the session it wrote returns that
@@ -116,7 +118,7 @@ integrity helpers are split into these `app_db.dart` parts:
 All schema changes must update the registration/migration path in
 `app_db.dart`. Bump the schema version and add a guarded `from -> to` migration
 step; never modify existing column types without a migration. The current
-schema is **v131** with **56 registered tables**.
+version is declared in `AppDatabase.schemaVersion`.
 
 Never install indexes or triggers from a versioned step. Add them to
 `_ensureSchemaIntegrity` (`migrations/database_integrity.dart`), which runs

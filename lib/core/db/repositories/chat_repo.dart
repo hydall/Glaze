@@ -97,11 +97,8 @@ class ChatRepo implements SyncChatStore {
     return [for (final row in rows) await _toModelAsync(row)];
   }
 
-  /// What the chat list shows of a session, read in SQL: the count, the
-  /// first message's time and the last message, never the blob itself. A
-  /// long chat is tens of megabytes of JSON, and the whole table is hundreds;
-  /// handing that to Dart to scan for a count froze the app for half a
-  /// second — on every write to any chat, through [watchAllSessionMetadata].
+  /// Read the maintained previews rather than parsing all chat JSON on each
+  /// write. The SQLite triggers update only the changed session.
   static const _sessionMetadataSql = '''
 SELECT
   session_id,
@@ -109,10 +106,10 @@ SELECT
   session_index,
   updated_at,
   session_vars_json,
-  json_array_length(messages_json) AS message_count,
-  json_extract(messages_json, '\$[0].timestamp') AS first_timestamp,
-  json_extract(messages_json, '\$[#-1]') AS last_message_json
-FROM chat_sessions''';
+  message_count,
+  first_timestamp,
+  last_message_json
+FROM chat_session_previews''';
 
   @override
   Future<List<SessionMetadata>> getAllSessionMetadata() async {
@@ -150,7 +147,13 @@ FROM chat_sessions''';
       if (a[i].sessionId != b[i].sessionId ||
           a[i].updatedAt != b[i].updatedAt ||
           a[i].messageCount != b[i].messageCount ||
-          a[i].sessionName != b[i].sessionName) {
+          a[i].sessionName != b[i].sessionName ||
+          a[i].characterId != b[i].characterId ||
+          a[i].sessionIndex != b[i].sessionIndex ||
+          a[i].lastMessageContent != b[i].lastMessageContent ||
+          a[i].lastMessageTimestamp != b[i].lastMessageTimestamp ||
+          a[i].originTimestamp != b[i].originTimestamp ||
+          a[i].originKind != b[i].originKind) {
         return false;
       }
     }
