@@ -9,21 +9,21 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.12.2',
-    date: '2026-12-02',
+    tag: 'v26.12.3',
+    date: '2026-12-07',
     assets: [
-      { name: 'v26.12.2-arm64-v8a.apk', size: 58304910 },
-      { name: 'v26.12.2-armeabi-v7a.apk', size: 57480708 },
-      { name: 'v26.12.2-linux.pkg.tar.zst', size: 26781829 },
-      { name: 'v26.12.2-linux.tar.zst', size: 25662507 },
-      { name: 'v26.12.2-windows-setup.exe', size: 42877506 },
-      { name: 'v26.12.2-windows.zip', size: 30479554 },
-      { name: 'v26.12.2.apk', size: 107647379 },
-      { name: 'v26.12.2.ipa', size: 27043358 },
+      { name: 'v26.12.3-arm64-v8a.apk', size: 58305666 },
+      { name: 'v26.12.3-armeabi-v7a.apk', size: 57514232 },
+      { name: 'v26.12.3-linux.pkg.tar.zst', size: 26808243 },
+      { name: 'v26.12.3-linux.tar.zst', size: 25675595 },
+      { name: 'v26.12.3-windows-setup.exe', size: 42893079 },
+      { name: 'v26.12.3-windows.zip', size: 30495261 },
+      { name: 'v26.12.3.apk', size: 107680903 },
+      { name: 'v26.12.3.ipa', size: 27061166 },
     ],
   },
 
-  devVersion: '26.12.2',
+  devVersion: '26.12.3',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -138,7 +138,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.2.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.3.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -290,7 +290,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.2.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.3.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -603,6 +603,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.3',
+      kind: 'changelog',
+      date: '2026-12-07',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.3',
+      title: { ru: 'Glaze 26.12.3', en: 'Glaze 26.12.3' },
+      lead: {
+        ru: 'Обновление карточки персонажа из файла без потери чатов и памяти и авто-одобрение черновиков памяти, включая уже созданные.',
+        en: 'Updating an existing character card from a file without losing chats or memory, and auto-approving memory drafts, including ones already generated.',
+      },
+    },
+    {
       slug: '26.12.2',
       kind: 'changelog',
       date: '2026-12-02',
@@ -800,9 +813,42 @@ window.GLAZE = {
       ],
     },
     {
+      version: '26.12.3',
+      date: '2026-12-07',
+      status: 'latest',
+      tag: 'v26.12.3',
+      article: '26.12.3',
+      title: { ru: 'Карточки из файла, авто-одобрение', en: 'Cards from file, auto-approve' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              'обновление существующей карточки персонажа из файла кнопкой `Update from file` рядом с экспортом',
+              'подтверждение показывает несовпадение имени и что будет заменено, а чаты, саммари и книги памяти остаются на месте',
+              'аватар заменяется только если в файле есть картинка, а встроенная книга персонажа — только если она есть в файле',
+              'переключатель `Auto-approve drafts` в настройках книги памяти → автоматизация',
+              'готовые черновики сразу становятся активными записями — и при фоновой, и при ручной или пакетной генерации',
+              'при включении переключателя уже созданные черновики со статусом `pending_approval` тоже одобряются',
+              'при включённом векторном поиске одобренные записи сразу индексируются',
+            ],
+            en: [
+              'update an existing character card from a file with `Update from file` next to export',
+              'the confirmation shows a name mismatch and what will be replaced, while chats, summaries and memory books stay intact',
+              'the avatar is replaced only when the file contains an image, and the embedded character book only when the file contains one',
+              '`Auto-approve drafts` switch under Memory Book Settings → Automation',
+              'finished drafts become active entries right away — in background, manual and batch generation',
+              'turning the switch on also approves already generated drafts with `pending_approval` status',
+              'with vector search enabled, approved entries are indexed right away',
+            ],
+          },
+        },
+      ],
+    },
+    {
       version: '26.12.2',
       date: '2026-12-02',
-      status: 'latest',
+      status: 'released',
       tag: 'v26.12.2',
       article: '26.12.2',
       title: { ru: 'Инспектор, ключи и память', en: 'Inspector, keys and memory' },
