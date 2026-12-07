@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/core/models/character.dart';
+import 'package:glaze_flutter/core/models/gallery_entry.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/services/character_card_updater.dart';
 import 'package:glaze_flutter/core/services/character_importer.dart';
@@ -207,4 +208,103 @@ void main() {
       expect(parsed.avatarBytes, isNull);
     },
   );
+
+  test(
+    'mergeUpdatedCharacter keeps local state but drops card keys the file no longer has',
+    () {
+      final existing = makeExisting().copyWith(
+        world: 'My World',
+        extensions: {
+          'catalogUrl': 'https://example.com/alice',
+          'world': 'My World',
+          'glaze_variables': {'mood': 'happy'},
+          'depth_prompt': {'prompt': 'old', 'depth': 4, 'role': 'system'},
+        },
+      );
+      final incoming = makeIncoming().copyWith(
+        extensions: {
+          'glaze_variables': {'mood': 'from file'},
+        },
+      );
+
+      final merged = mergeUpdatedCharacter(existing, incoming);
+
+      expect(merged.world, 'My World');
+      expect(merged.extensions['world'], 'My World');
+      expect(merged.extensions['catalogUrl'], 'https://example.com/alice');
+      expect(merged.extensions['glaze_variables'], {'mood': 'happy'});
+      expect(merged.extensions.containsKey('depth_prompt'), isFalse);
+    },
+  );
+
+  test(
+    'mergeUpdatedCharacter takes the world lorebook from the file when set',
+    () {
+      final existing = makeExisting().copyWith(world: 'Old World');
+      final incoming = makeIncoming().copyWith(
+        world: 'New World',
+        extensions: {'world': 'New World'},
+      );
+
+      final merged = mergeUpdatedCharacter(existing, incoming);
+
+      expect(merged.world, 'New World');
+      expect(merged.extensions['world'], 'New World');
+    },
+  );
+
+  test('updater skips gallery images the character already has', () async {
+    final existing = makeExisting().copyWith(
+      gallery: const [
+        GalleryEntry(
+          id: 'gal_1',
+          characterId: 'char-1',
+          imagePath: 'gallery/char-1/gal_1.png',
+        ),
+      ],
+    );
+    var stored = existing;
+    final added = <String>[];
+
+    final updater = CharacterCardUpdater(
+      saveAvatarBytes: (_, _) async => 'unused.png',
+      mutateCharacter: (_, mutate) async {
+        stored = mutate(stored);
+        return stored;
+      },
+      loadLorebooks: () async => const [],
+      saveLorebook: (_) async {},
+      addGalleryImage: (_, image) async => added.add(image.label),
+      readGalleryFile: (path) async => path == 'gallery/char-1/gal_1.png'
+          ? Uint8List.fromList([1, 2])
+          : null,
+    );
+
+    final result = await updater.apply(
+      existing: existing,
+      parsed: ParsedCharacterCard(
+        character: makeIncoming(),
+        galleryImages: [
+          GalleryImageData(
+            label: 'old',
+            bytes: Uint8List.fromList([1, 2]),
+            ext: 'png',
+          ),
+          GalleryImageData(
+            label: 'new',
+            bytes: Uint8List.fromList([3, 4]),
+            ext: 'png',
+          ),
+          GalleryImageData(
+            label: 'new-again',
+            bytes: Uint8List.fromList([3, 4]),
+            ext: 'png',
+          ),
+        ],
+      ),
+    );
+
+    expect(added, ['new']);
+    expect(result.galleryImageCount, 1);
+  });
 }

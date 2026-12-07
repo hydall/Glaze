@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../models/memory_book.dart';
 import '../db/repositories/embedding_repo.dart';
 import '../utils/cast_helpers.dart';
@@ -13,6 +15,30 @@ class MemoryEmbeddingService {
   final EmbeddingService _embeddingService;
 
   MemoryEmbeddingService(this._repo, this._embeddingService);
+
+  /// Indexes a freshly approved entry when vector search is on. Approval has
+  /// already been written, so a failed embedding request must not undo it: the
+  /// error is logged and the entry is picked up by the next reindex.
+  Future<void> indexApprovedEntry(
+    MemoryEntry entry, {
+    required String charId,
+    required String sessionId,
+    required EmbeddingConfig config,
+    required bool vectorSearchEnabled,
+  }) async {
+    if (!vectorSearchEnabled || entry.content.trim().isEmpty) return;
+    if (config.endpoint.isEmpty) return;
+    try {
+      await indexMemoryEntry(
+        entry,
+        charId: charId,
+        sessionId: sessionId,
+        config: config,
+      );
+    } catch (e) {
+      debugPrint('[Memory] Indexing approved entry ${entry.id} failed: $e');
+    }
+  }
 
   Future<void> indexMemoryEntry(
     MemoryEntry entry, {

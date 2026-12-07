@@ -128,21 +128,28 @@ class MemoryDraftStage {
           );
           if (!ctx.ref.mounted) return;
           final latestSettings = ctx.ref.read(memoryGlobalSettingsProvider);
-          if (latestSettings.autoApproveEnabled &&
-              generated.content.trim().isNotEmpty) {
-            final entry = await repo.completeAndApproveDraft(
-              sessionId: session.id,
-              draftId: draft.id,
-              generated: generated,
-            );
-            if (entry != null) {
-              _publishBookChange();
-              await _autoIndexEntry(
-                entry,
-                sessionId: session.id,
-                settings: latestSettings,
-              );
-            }
+          final entry =
+              latestSettings.autoApproveEnabled &&
+                  generated.content.trim().isNotEmpty
+              ? await repo.completeAndApproveDraft(
+                  sessionId: session.id,
+                  draftId: draft.id,
+                  generated: generated,
+                  expected: draft,
+                )
+              : null;
+          if (entry != null) {
+            _publishBookChange();
+            if (!ctx.ref.mounted) return;
+            await ctx.ref
+                .read(memoryEmbeddingServiceProvider)
+                .indexApprovedEntry(
+                  entry,
+                  charId: ctx.charId,
+                  sessionId: session.id,
+                  config: ctx.ref.read(embeddingConfigProvider),
+                  vectorSearchEnabled: latestSettings.vectorSearchEnabled,
+                );
           } else {
             await repo.mutateDraft(
               sessionId: session.id,
@@ -186,25 +193,5 @@ class MemoryDraftStage {
   void _publishBookChange() {
     if (!ctx.ref.mounted) return;
     ctx.ref.read(memoryBookRevisionProvider.notifier).state++;
-  }
-
-  Future<void> _autoIndexEntry(
-    MemoryEntry entry, {
-    required String sessionId,
-    required MemoryGlobalSettings settings,
-  }) async {
-    if (!ctx.ref.mounted || !settings.vectorSearchEnabled) return;
-    final config = ctx.ref.read(embeddingConfigProvider);
-    if (config.endpoint.isEmpty) return;
-    try {
-      await ctx.ref
-          .read(memoryEmbeddingServiceProvider)
-          .indexMemoryEntry(
-            entry,
-            charId: ctx.charId,
-            sessionId: sessionId,
-            config: config,
-          );
-    } catch (_) {}
   }
 }

@@ -190,23 +190,26 @@ void main() {
     await EasyLocalization.ensureInitialized();
   });
 
-  test('a draft whose every message is hidden is refused, with no request', () async {
-    final harness = await _seed(hideMessage: true);
+  test(
+    'a draft whose every message is hidden is refused, with no request',
+    () async {
+      final harness = await _seed(hideMessage: true);
 
-    await harness.startGeneration();
+      await harness.startGeneration();
 
-    // No translations are loaded: the text is the key, which names the
-    // message by its place in the chat.
-    expect(harness.isRunning, isFalse);
-    expect(harness.generation.isCompleted, isFalse);
-    final draft = await harness.persistedDraft;
-    expect(draft.status, 'needs_regeneration');
-    expect(draft.error, contains('memory_draft_source'));
-    expect(
-      harness.container.read(memoryDraftJobsProvider).lastFailure?.message,
-      contains('memory_draft_source'),
-    );
-  });
+      // No translations are loaded: the text is the key, which names the
+      // message by its place in the chat.
+      expect(harness.isRunning, isFalse);
+      expect(harness.generation.isCompleted, isFalse);
+      final draft = await harness.persistedDraft;
+      expect(draft.status, 'needs_regeneration');
+      expect(draft.error, contains('memory_draft_source'));
+      expect(
+        harness.container.read(memoryDraftJobsProvider).lastFailure?.message,
+        contains('memory_draft_source'),
+      );
+    },
+  );
 
   testWidgets('a generation started from the sheet outlives closing it', (
     tester,
@@ -345,6 +348,37 @@ void main() {
       expect(book.entries.single.content, 'Auto-approved manual memory');
       expect(book.entries.single.keys, ['key1']);
       expect(book.entries.single.revisions.single.reviewer, 'auto');
+    },
+  );
+
+  test(
+    'auto-approve leaves a draft edited during generation for review',
+    () async {
+      final harness = await _seed();
+      await harness.container
+          .read(memoryGlobalSettingsProvider.notifier)
+          .save(const MemoryGlobalSettings(autoApproveEnabled: true));
+
+      final future = harness.startGeneration();
+      await Future<void>.delayed(Duration.zero);
+      await harness.repo.mutateDraft(
+        sessionId: _sessionId,
+        draftId: _draftId,
+        mutate: (current) => current.copyWith(title: 'Edited by reader'),
+      );
+      harness.generation.complete(
+        const MemoryDraft(
+          id: _draftId,
+          content: 'Generated after the edit',
+          updatedAt: 5,
+        ),
+      );
+      await future;
+
+      final book = await harness.repo.getBySessionId(_sessionId);
+      expect(book!.entries, isEmpty);
+      expect(book.pendingDrafts.single.status, 'pending_approval');
+      expect(book.pendingDrafts.single.content, 'Generated after the edit');
     },
   );
 }
