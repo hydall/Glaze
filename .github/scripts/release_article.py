@@ -59,6 +59,22 @@ SKIP_SUBJECT = re.compile(
 PR_NUMBER = re.compile(r"\(#(\d+)\)")
 PR_BODY_CAP = 1500
 
+# Authors whose pull requests are not credited in the article: the maintainer
+# and the coding agents that open pull requests for them. GitHub Apps and
+# other bot accounts are recognised by their account type.
+UNCREDITED_AUTHORS = {
+    "hydall",
+    "claude",
+    "copilot",
+    "copilot-swe-agent",
+    "codex",
+    "chatgpt-codex-connector",
+    "devin-ai-integration",
+    "google-labs-jules",
+    "cursor",
+    "cursoragent",
+}
+
 
 # ── changes ──────────────────────────────────────────────────────────────────
 
@@ -77,27 +93,45 @@ def collect_changes(prev_tag: str | None, tag: str) -> list[dict]:
         entry = {"title": subject}
         numbers = PR_NUMBER.findall(subject)
         if numbers:
-            body = pr_body(numbers[-1])
+            body, author = pr_info(numbers[-1])
             if body:
                 entry["description"] = body
+            if author:
+                entry["contributor"] = author
         changes.append(entry)
     return changes
 
 
-def pr_body(number: str) -> str:
+def pr_info(number: str) -> tuple[str, str]:
+    """(description, contributor) of a pull request. The contributor is the
+    author's login, or "" for the maintainer, a coding agent or a bot."""
     if not os.environ.get("GH_TOKEN"):
-        return ""
+        return "", ""
     res = subprocess.run(
-        ["gh", "pr", "view", number, "--json", "body", "--jq", ".body"],
+        ["gh", "pr", "view", number, "--json", "body,author"],
         capture_output=True, text=True,
     )
     if res.returncode != 0:
-        return ""
-    body = res.stdout.strip()
+        return "", ""
+    try:
+        data = json.loads(res.stdout)
+    except ValueError:
+        return "", ""
+    body = (data.get("body") or "").strip()
     # The PR template's verification section and footers say nothing to users.
     body = re.split(r"\n#+\s*(verification|how it was verified|testing)\b", body, flags=re.I)[0]
     body = re.sub(r"🤖 Generated with.*", "", body, flags=re.S).strip()
-    return body[:PR_BODY_CAP]
+    return body[:PR_BODY_CAP], credited_author(data.get("author") or {})
+
+
+def credited_author(author: dict) -> str:
+    login = str(author.get("login") or "").strip()
+    if not login or author.get("is_bot"):
+        return ""
+    plain = login.lower().removeprefix("app/").removesuffix("[bot]")
+    if login.lower().startswith("app/") or login.lower().endswith("[bot]"):
+        return ""
+    return "" if plain in UNCREDITED_AUTHORS else login
 
 
 # ── model ────────────────────────────────────────────────────────────────────
@@ -130,7 +164,14 @@ numbers, no links.
 refactors, CI, tests, logging-only changes and anything a user cannot notice.
 - Russian is the primary text; English says the same thing. Natural language, no \
 marketing words ("revolutionary", "seamless", "exciting").
-- Only describe what the pull requests say. Never invent features."""
+- Only describe what the pull requests say. Never invent features.
+- A pull request with a "contributor" was made by a community member: every \
+bullet in body that describes it ends with the credit, in Russian \
+` — спасибо [@login](https://github.com/login)` and in English \
+` — thanks to [@login](https://github.com/login)`, with the exact login. Keep \
+such a change in a bullet of its own (or with other changes by the same \
+contributor) so the credit names who made it; these profile links are the only \
+links allowed. Pull requests without a "contributor" get no credit."""
 
 
 def ask_model(changes: list[dict], reference: dict[str, str]) -> dict:
@@ -166,7 +207,11 @@ def ask_model(changes: list[dict], reference: dict[str, str]) -> dict:
             with urllib.request.urlopen(req, timeout=600) as res:
                 data = json.load(res)
             answer = json.loads(data["choices"][0]["message"]["content"])
-            return validate(answer)
+            # The last attempt does not insist on every credit: a contributor
+            # whose only change users cannot notice is rightly left out, and
+            # that must not cost the release its article.
+            credited = contributors(changes) if attempt < 2 else set()
+            return validate(answer, credited)
         except (urllib.error.URLError, KeyError, ValueError, TimeoutError) as e:
             last_error = str(e)
             print(f"release_article: attempt {attempt + 1} failed: {e}", file=sys.stderr)
@@ -174,7 +219,11 @@ def ask_model(changes: list[dict], reference: dict[str, str]) -> dict:
     sys.exit(f"release_article: the model gave no usable answer ({last_error})")
 
 
-def validate(a: dict) -> dict:
+def contributors(changes: list[dict]) -> set[str]:
+    return {c["contributor"] for c in changes if c.get("contributor")}
+
+
+def validate(a: dict, credited: set[str] = frozenset()) -> dict:
     def text(path: str, v, cap: int) -> str:
         if not isinstance(v, str) or not v.strip():
             raise ValueError(f"{path} is empty")
@@ -198,6 +247,13 @@ def validate(a: dict) -> dict:
         body = text(f"body.{lang}", a["body"][lang], 20000)
         if not body.startswith("## ") or re.search(r"^# ", body, re.M):
             raise ValueError(f"body.{lang} must start with a `## ` section and have no `# ` heading")
+        # Every community contributor is credited, in both languages; a
+        # missing login usually means the model dropped the credit, so the
+        # answer is asked for again.
+        missing = sorted(login for login in credited
+                         if f"@{login}".lower() not in body.lower())
+        if missing:
+            raise ValueError(f"body.{lang} does not credit {', '.join('@' + m for m in missing)}")
         out.setdefault("body", {})[lang] = body + "\n"
     return out
 

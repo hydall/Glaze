@@ -174,6 +174,7 @@ class ChatMessageSync {
       // reload from DB.
       final genTimeChanged = o.genTime != n.genTime;
       final tokensChanged = o.tokens != n.tokens;
+      final ttftChanged = o.ttftMs != n.ttftMs;
       // The ledger stamps the game clock onto the message after the turn,
       // post-bubble-render — the same badge-style update path as genTime.
       final timeChanged = o.time != n.time;
@@ -193,6 +194,7 @@ class ChatMessageSync {
           studioOutputsChanged ||
           genTimeChanged ||
           tokensChanged ||
+          ttftChanged ||
           timeChanged;
 
       if (needsUpdate) {

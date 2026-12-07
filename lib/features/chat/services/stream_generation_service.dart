@@ -124,6 +124,7 @@ class StreamGenerationService {
     String? previousReasoning,
     String? previousGenTime,
     int? previousTokens,
+    int? previousTtftMs,
     List<Map<String, dynamic>>? previousSwipesMeta,
     String? guidanceText,
     String guidanceType = 'GENERATION',
@@ -626,6 +627,7 @@ class StreamGenerationService {
               previousReasoning: previousReasoning,
               previousGenTime: previousGenTime,
               previousTokens: previousTokens,
+              previousTtftMs: previousTtftMs,
               previousSwipesMeta: previousSwipesMeta,
               guidanceText: guidanceText,
               guidanceType: guidanceType,
@@ -785,6 +787,11 @@ class StreamGenerationService {
       var requestMessages = apiMessages;
       var round = 1;
       late ChatTransportRequest request;
+      // When the reply's first text token arrived, across every round: the
+      // speed badge counts generation from here, so the wait for the model to
+      // start (and its reasoning, which the token count leaves out) does not
+      // read as slow output.
+      int? replyFirstChunkMs;
       while (true) {
         // Each round is one call of its own in the request inspector.
         final roundContext = captureContext.withAttempt(round);
@@ -865,6 +872,13 @@ class StreamGenerationService {
               firstChunkMs ??= DateTime.now()
                   .difference(startGenTime)
                   .inMilliseconds;
+              // Reasoning is not part of the token count the badge divides,
+              // so the speed clock starts at the first token of the reply.
+              if (delta.isNotEmpty) {
+                replyFirstChunkMs ??= DateTime.now()
+                    .difference(startGenTime)
+                    .inMilliseconds;
+              }
             }
             accumulator.consumeDelta(delta, reasoningDelta: reasoningDelta);
             // Reasoning-only output keeps the typing bubble on screen (the
@@ -968,12 +982,14 @@ class StreamGenerationService {
                   pendingSessionVars: pendingSessionVars,
                   genTime: timeStr,
                   tokens: tokenCount,
+                  ttftMs: replyFirstChunkMs,
                   rawResponse: rawResponseJson ?? text,
                   previousSwipes: previousSwipes,
                   previousSwipeId: previousSwipeId,
                   previousReasoning: previousReasoning,
                   previousGenTime: previousGenTime,
                   previousTokens: previousTokens,
+                  previousTtftMs: previousTtftMs,
                   previousSwipesMeta: previousSwipesMeta,
                   guidanceText: guidanceText,
                   guidanceType: guidanceType,

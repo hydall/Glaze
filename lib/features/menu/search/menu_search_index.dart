@@ -100,7 +100,15 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
       'menu_show_build_watermark',
       'desc_show_build_watermark',
       Icons.bug_report_outlined,
-      const ['watermark', 'version', 'build', 'вотермарка', 'водяной знак', 'версия', 'сборка'],
+      const [
+        'watermark',
+        'version',
+        'build',
+        'вотермарка',
+        'водяной знак',
+        'версия',
+        'сборка',
+      ],
       groupKey: 'settings_group_appearance',
     ),
     if (ScreenOrientation.isConfigurable)
@@ -191,6 +199,14 @@ List<MenuSearchEntry> buildSettingsSearchIndex() {
       'desc_show_token_count',
       Icons.numbers_rounded,
       const ['tokens', 'токены'],
+      groupKey: 'settings_group_chat',
+    ),
+    row(
+      'show_tps',
+      'menu_show_tps',
+      'desc_show_tps',
+      Icons.bolt_rounded,
+      const ['tps', 'speed', 'скорость', 'токены в секунду'],
       groupKey: 'settings_group_chat',
     ),
     row(

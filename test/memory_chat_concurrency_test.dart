@@ -40,6 +40,7 @@ class _ControlledChatGenerationService extends ChatGenerationService {
     String? previousReasoning,
     String? previousGenTime,
     int? previousTokens,
+    int? previousTtftMs,
     List<Map<String, dynamic>>? previousSwipesMeta,
     String? guidanceText,
     String guidanceType = 'GENERATION',

@@ -1,4 +1,5 @@
 import '../models/lorebook.dart';
+import '../utils/id_generator.dart';
 import '../utils/time_helpers.dart';
 
 /// Result of merging an incoming lorebook file onto an existing [Lorebook].
@@ -9,24 +10,29 @@ class LorebookMergeResult {
   final int removedCount;
   final Set<String> removedEntryIds;
 
+  /// Kept entries whose text changed: their embeddings describe the old text.
+  final Set<String> changedEntryIds;
+
   const LorebookMergeResult({
     required this.lorebook,
     required this.matchedCount,
     required this.addedCount,
     required this.removedCount,
     required this.removedEntryIds,
+    this.changedEntryIds = const {},
   });
 }
 
 String _normalizeComment(String comment) => comment.trim().toLowerCase();
 
 String _keysSignature(List<String> keys) {
-  final normalized = keys
-      .map((k) => k.trim().toLowerCase())
-      .where((k) => k.isNotEmpty)
-      .toSet()
-      .toList()
-    ..sort();
+  final normalized =
+      keys
+          .map((k) => k.trim().toLowerCase())
+          .where((k) => k.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
   return normalized.join('\u0000');
 }
 
@@ -137,8 +143,18 @@ LorebookMergeResult mergeUpdatedLorebook(
   final matches = _matchIncomingEntries(existing.entries, incoming.entries);
   final mergedEntries = <LorebookEntry>[];
   final keptExistingIndices = <int>{};
+  final changedEntryIds = <String>{};
   var matchedCount = 0;
   var addedCount = 0;
+
+  // A matched entry keeps the id it already has: embeddings and anything else
+  // keyed on it stay attached to the same entry even when the file numbers its
+  // entries differently. New entries take the file's id unless that id is
+  // already in use here.
+  final usedIds = <String>{
+    for (var i = 0; i < incoming.entries.length; i++)
+      if (matches[i] != null) existing.entries[matches[i]!].id,
+  };
 
   for (var i = 0; i < incoming.entries.length; i++) {
     final inc = incoming.entries[i];
@@ -147,12 +163,20 @@ LorebookMergeResult mergeUpdatedLorebook(
       matchedCount++;
       keptExistingIndices.add(matchIdx);
       final prev = existing.entries[matchIdx];
+      if (prev.content != inc.content) changedEntryIds.add(prev.id);
       mergedEntries.add(
-        preserveEntryEnabled ? inc.copyWith(enabled: prev.enabled) : inc,
+        inc.copyWith(
+          id: prev.id,
+          enabled: preserveEntryEnabled ? prev.enabled : inc.enabled,
+        ),
       );
     } else {
       addedCount++;
-      mergedEntries.add(inc);
+      final id = inc.id.isEmpty || usedIds.contains(inc.id)
+          ? generateId()
+          : inc.id;
+      usedIds.add(id);
+      mergedEntries.add(id == inc.id ? inc : inc.copyWith(id: id));
     }
   }
 
@@ -180,5 +204,6 @@ LorebookMergeResult mergeUpdatedLorebook(
     addedCount: addedCount,
     removedCount: removedCount,
     removedEntryIds: removedEntryIds,
+    changedEntryIds: changedEntryIds,
   );
 }

@@ -395,6 +395,7 @@ class ImageGenProcessor {
           reasoning: message.reasoning,
           genTime: message.genTime,
           tokens: message.tokens,
+          ttftMs: message.ttftMs,
           time: isActiveSwipe ? message.time : storedTime,
           studioOutputs: message.studioOutputs,
         ),

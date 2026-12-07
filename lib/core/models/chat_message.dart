@@ -59,6 +59,11 @@ class AgentSwipe {
   final String? reasoning;
   final String? genTime;
   final int? tokens;
+
+  /// Milliseconds the model took to send its first token, part of [genTime].
+  /// The speed badge divides [tokens] by the time after it. Null when the
+  /// time was not measured from a stream.
+  final int? ttftMs;
   final String? time;
   final List<Map<String, dynamic>> studioOutputs;
   final int? parentSwipeId;
@@ -69,6 +74,7 @@ class AgentSwipe {
     this.reasoning,
     this.genTime,
     this.tokens,
+    this.ttftMs,
     this.time,
     this.studioOutputs = const [],
     this.parentSwipeId,
@@ -80,6 +86,7 @@ class AgentSwipe {
     reasoning: json['reasoning'] as String?,
     genTime: json['genTime'] as String?,
     tokens: json['tokens'] as int?,
+    ttftMs: (json['ttftMs'] as num?)?.toInt(),
     time: json['time'] as String?,
     studioOutputs:
         (json['studioOutputs'] as List?)
@@ -96,6 +103,7 @@ class AgentSwipe {
     'reasoning': reasoning,
     'genTime': genTime,
     'tokens': tokens,
+    'ttftMs': ?ttftMs,
     'time': time,
     'studioOutputs': studioOutputs,
     'parentSwipeId': parentSwipeId,
@@ -107,6 +115,7 @@ class AgentSwipe {
     String? reasoning,
     String? genTime,
     int? tokens,
+    int? ttftMs,
     String? time,
     List<Map<String, dynamic>>? studioOutputs,
     int? parentSwipeId,
@@ -116,6 +125,11 @@ class AgentSwipe {
     reasoning: reasoning ?? this.reasoning,
     genTime: genTime ?? this.genTime,
     tokens: tokens ?? this.tokens,
+    // A new elapsed time without its own first-token delay was not measured
+    // from a stream: the old delay does not belong to it.
+    ttftMs:
+        ttftMs ??
+        (genTime == null || genTime == this.genTime ? this.ttftMs : null),
     time: time ?? this.time,
     studioOutputs: studioOutputs ?? this.studioOutputs,
     parentSwipeId: parentSwipeId ?? this.parentSwipeId,
@@ -134,6 +148,7 @@ class AgentSwipe {
           other.reasoning == reasoning &&
           other.genTime == genTime &&
           other.tokens == tokens &&
+          other.ttftMs == ttftMs &&
           other.time == time &&
           other.parentSwipeId == parentSwipeId &&
           const DeepCollectionEquality().equals(
@@ -148,6 +163,7 @@ class AgentSwipe {
     reasoning,
     genTime,
     tokens,
+    ttftMs,
     time,
     parentSwipeId,
     const DeepCollectionEquality().hash(studioOutputs),
@@ -188,6 +204,12 @@ abstract class ChatMessage with _$ChatMessage {
     @Default(false) bool isError,
     String? genTime,
     int? tokens,
+
+    /// Milliseconds the model took to send its first token, part of
+    /// [genTime]. The speed badge divides [tokens] by the time after it, so a
+    /// slow start does not read as slow generation. Null when the time was not
+    /// measured from a stream; the badge then uses all of [genTime].
+    int? ttftMs,
 
     /// Index in [content] where the newest continuation segment begins, set
     /// when a Continue run folds its output into this message. Preview

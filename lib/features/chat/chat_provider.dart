@@ -1119,6 +1119,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       isTyping: true,
       genTime: null,
       tokens: null,
+      ttftMs: null,
       time: null,
       isError: false,
       swipes: pendingSwipes,
@@ -1166,6 +1167,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       previousReasoning: prevAssistant.reasoning,
       previousGenTime: prevAssistant.genTime,
       previousTokens: prevAssistant.tokens,
+      previousTtftMs: prevAssistant.ttftMs,
       previousSwipesMeta: base.swipesMeta,
     );
   }
@@ -1323,6 +1325,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     String? previousReasoning,
     String? previousGenTime,
     int? previousTokens,
+    int? previousTtftMs,
     List<Map<String, dynamic>>? previousSwipesMeta,
     String? regenTargetId,
     String? continueTargetId,
@@ -1354,6 +1357,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       previousReasoning: previousReasoning,
       previousGenTime: previousGenTime,
       previousTokens: previousTokens,
+      previousTtftMs: previousTtftMs,
       previousSwipesMeta: previousSwipesMeta,
       regenTargetId: regenTargetId,
       continueTargetId: continueTargetId,

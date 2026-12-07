@@ -517,12 +517,12 @@ if (messageData.isEditing) classes.push('editing');
     return wrap;
   }
 
-  _createGenStat(genTime, tokenCount, clockMargin = '2px') {
+  _createGenStat(genTime, tokenCount, clockMargin = '2px', ttftMs = null) {
     const stat = document.createElement('div');
     stat.className = 'gen-stat';
     const hasGen = genTime && genTime !== '0s';
     const hasTokens = tokenCount && tokenCount > 0;
-    const tps = hasGen && hasTokens ? computeTps(genTime, tokenCount) : '';
+    const tps = hasGen && hasTokens ? computeTps(genTime, tokenCount, ttftMs) : '';
     if (hasGen) stat.appendChild(this._buildGenTime(genTime, clockMargin));
     if (hasTokens) stat.appendChild(this._createTokenCount(tokenCount, hasGen));
     if (tps) stat.appendChild(this._createTps(tps, hasGen || hasTokens));
@@ -665,7 +665,7 @@ if (messageData.isEditing) classes.push('editing');
     const hasGen = m.genTime && m.genTime !== '0s';
     const hasTokens = m.tokens && m.tokens > 0 && !m.isTyping;
     if (hasGen || hasTokens) {
-      const stat = this._createGenStat(m.genTime, m.tokens, '2px');
+      const stat = this._createGenStat(m.genTime, m.tokens, '2px', m.ttftMs);
       stat.style.marginRight = 'auto';
       meta.appendChild(stat);
     }
@@ -698,7 +698,7 @@ if (messageData.isEditing) classes.push('editing');
     const hasGen = m.genTime && m.genTime !== '0s';
     const hasTokens = m.tokens && m.tokens > 0 && !m.isTyping;
     if (hasGen || hasTokens) {
-      const stat = this._createGenStat(m.genTime, m.tokens, '4px');
+      const stat = this._createGenStat(m.genTime, m.tokens, '4px', m.ttftMs);
       metaCol.appendChild(stat);
     }
     if (m.isContinuing) metaCol.appendChild(this._createContinuingBadge());
@@ -1102,7 +1102,7 @@ if (messageData.isEditing) classes.push('editing');
 
     const hasGen = msg.genTime && msg.genTime !== '0s';
     const hasTokens = msg.tokens && msg.tokens > 0 && !msg.isTyping;
-    const tps = hasGen && hasTokens ? computeTps(msg.genTime, msg.tokens) : '';
+    const tps = hasGen && hasTokens ? computeTps(msg.genTime, msg.tokens, msg.ttftMs) : '';
     const hasTrigger = (msg.triggeredLorebooks && msg.triggeredLorebooks.length) ||
                        (msg.triggeredMemories && msg.triggeredMemories.length) ||
                        (msg.triggeredRegexes && msg.triggeredRegexes.length);
@@ -1151,13 +1151,13 @@ if (messageData.isEditing) classes.push('editing');
       }
 
       if (!genStatBubble && bubbleMeta && (hasGen || hasTokens)) {
-        const stat = this._createGenStat(msg.genTime, msg.tokens, '2px');
+        const stat = this._createGenStat(msg.genTime, msg.tokens, '2px', msg.ttftMs);
         stat.style.marginRight = 'auto';
         bubbleMeta.appendChild(stat);
       }
 
       if (!genStatFooter && footerMeta && (hasGen || hasTokens)) {
-        const stat = this._createGenStat(msg.genTime, msg.tokens, '4px');
+        const stat = this._createGenStat(msg.genTime, msg.tokens, '4px', msg.ttftMs);
         footerMeta.appendChild(stat);
       }
     }

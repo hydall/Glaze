@@ -38,11 +38,7 @@ void main() {
         ],
       );
 
-      final result = mergeUpdatedLorebook(
-        existing,
-        incoming,
-        updatedAt: 2000,
-      );
+      final result = mergeUpdatedLorebook(existing, incoming, updatedAt: 2000);
 
       expect(result.lorebook.id, 'lb-1');
       expect(result.lorebook.enabled, isFalse);
@@ -216,40 +212,40 @@ void main() {
 
     expect(result.matchedCount, 1);
     expect(result.removedCount, 0);
-    expect(result.removedEntryIds, {'old-id'});
+    expect(result.removedEntryIds, isEmpty);
+    expect(result.lorebook.entries.single.id, 'old-id');
     expect(result.lorebook.entries.single.enabled, isFalse);
   });
 
-  test('overwrites entry enabled states when preserveEntryEnabled is false', () {
-    final existing = makeExisting(
-      entries: const [
-        LorebookEntry(id: '0', comment: 'Alice', enabled: false),
-      ],
-    );
-    final incoming = const Lorebook(
-      id: 'imp',
-      name: 'Fantasy World',
-      entries: [
-        LorebookEntry(id: '0', comment: 'Alice', enabled: true),
-      ],
-    );
+  test(
+    'overwrites entry enabled states when preserveEntryEnabled is false',
+    () {
+      final existing = makeExisting(
+        entries: const [
+          LorebookEntry(id: '0', comment: 'Alice', enabled: false),
+        ],
+      );
+      final incoming = const Lorebook(
+        id: 'imp',
+        name: 'Fantasy World',
+        entries: [LorebookEntry(id: '0', comment: 'Alice', enabled: true)],
+      );
 
-    final result = mergeUpdatedLorebook(
-      existing,
-      incoming,
-      preserveEntryEnabled: false,
-      updatedAt: 2000,
-    );
+      final result = mergeUpdatedLorebook(
+        existing,
+        incoming,
+        preserveEntryEnabled: false,
+        updatedAt: 2000,
+      );
 
-    expect(result.matchedCount, 1);
-    expect(result.lorebook.entries.single.enabled, isTrue);
-  });
+      expect(result.matchedCount, 1);
+      expect(result.lorebook.entries.single.enabled, isTrue);
+    },
+  );
 
   test('matches duplicate comments 1-to-1 without double-claiming', () {
     final existing = makeExisting(
-      entries: const [
-        LorebookEntry(id: 'a', comment: 'Note', enabled: false),
-      ],
+      entries: const [LorebookEntry(id: 'a', comment: 'Note', enabled: false)],
     );
     final incoming = const Lorebook(
       id: 'imp',
@@ -266,5 +262,34 @@ void main() {
     expect(result.addedCount, 1);
     expect(result.lorebook.entries[0].enabled, isFalse);
     expect(result.lorebook.entries[1].enabled, isTrue);
+  });
+
+  test('matched entries keep their ids when the file renumbers them', () {
+    final existing = makeExisting(
+      entries: const [
+        LorebookEntry(id: '0', comment: 'Alice', content: 'A'),
+        LorebookEntry(id: '1', comment: 'Bob', content: 'B'),
+      ],
+    );
+    final incoming = const Lorebook(
+      id: 'imp',
+      name: 'Fantasy World',
+      entries: [
+        LorebookEntry(id: '0', comment: 'Bob', content: 'B'),
+        LorebookEntry(id: '1', comment: 'Alice', content: 'A2'),
+        LorebookEntry(id: '1', comment: 'Charlie', content: 'C'),
+      ],
+    );
+
+    final result = mergeUpdatedLorebook(existing, incoming, updatedAt: 2000);
+    final byComment = {for (final e in result.lorebook.entries) e.comment: e};
+
+    expect(byComment['Alice']!.id, '0');
+    expect(byComment['Bob']!.id, '1');
+    // A new entry whose file id is taken gets a fresh one.
+    expect(byComment['Charlie']!.id, isNot(anyOf('0', '1')));
+    expect(result.lorebook.entries.map((e) => e.id).toSet(), hasLength(3));
+    expect(result.removedEntryIds, isEmpty);
+    expect(result.changedEntryIds, {'0'});
   });
 }

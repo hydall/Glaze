@@ -45,12 +45,14 @@ Future<Lorebook?> updateLorebookFromFile(
     if (filePath != null && filePath.isNotEmpty) {
       imported = await importSTLorebookFromFile(
         filePath,
-        nameOverride: picked.name,
+        // A file without a name of its own keeps the book's name rather
+        // than taking the file's.
+        nameOverride: existing.name,
       );
     } else if (bytes != null && bytes.isNotEmpty) {
       imported = importSTLorebook(
         jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>,
-        nameOverride: picked.name,
+        nameOverride: existing.name,
       );
     } else {
       return null;
@@ -72,15 +74,27 @@ Future<Lorebook?> updateLorebookFromFile(
       preserveEntryEnabled: choice.preserveEntryEnabled,
     );
 
-    await ref.read(lorebooksProvider.notifier).updateLorebook(merged.lorebook);
-
-    if (merged.removedEntryIds.isNotEmpty) {
-      await ref.read(embeddingRepoProvider).deleteBySourceAndEntryIds(
-        'lorebook_entry',
-        existing.id,
-        merged.removedEntryIds.map((entryId) => '${existing.id}_$entryId'),
-      );
+    // Removed entries lose their embeddings; kept entries whose text changed
+    // lose theirs too, so they are indexed again instead of being found by
+    // the old text.
+    final staleEntryIds = {
+      ...merged.removedEntryIds,
+      ...merged.changedEntryIds,
+    };
+    if (staleEntryIds.isNotEmpty) {
+      await ref
+          .read(embeddingRepoProvider)
+          .deleteBySourceAndEntryIds(
+            'lorebook_entry',
+            existing.id,
+            staleEntryIds.map((entryId) => '${existing.id}_$entryId'),
+          );
     }
+
+    // Saved after the embeddings are gone: a failure in between leaves entries
+    // waiting to be indexed again, never a vector describing text that is no
+    // longer there.
+    await ref.read(lorebooksProvider.notifier).updateLorebook(merged.lorebook);
 
     if (context.mounted) {
       GlazeToast.show(context, 'lorebook_update_from_file_done'.tr());
@@ -184,8 +198,7 @@ Future<({bool preserveEntryEnabled})?> _confirmUpdateLorebook(
       BottomSheetItem(
         icon: Icons.check_rounded,
         label: 'lorebook_update_from_file_confirm_action'.tr(),
-        onTap: () =>
-            rootNav.pop((preserveEntryEnabled: preserveEntryEnabled)),
+        onTap: () => rootNav.pop((preserveEntryEnabled: preserveEntryEnabled)),
       ),
       BottomSheetItem(
         icon: Icons.close_rounded,

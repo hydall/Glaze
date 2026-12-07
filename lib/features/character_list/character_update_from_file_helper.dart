@@ -51,12 +51,14 @@ Future<void> updateCharacterFromFile(
     final confirmed = await _confirmUpdateFromFile(context, character, parsed);
     if (!confirmed || !context.mounted) return;
 
+    // Taken before the update runs: the card that opened this can leave the
+    // list while it does, and its `ref` is unusable after that — but the new
+    // avatar still has to replace the cached one.
+    final avatarVersion = ref.read(avatarVersionProvider.notifier);
     final updater = await ref.read(characterCardUpdaterProvider.future);
     final updated = await updater.apply(existing: character, parsed: parsed);
+    if (updated.avatarUpdated) avatarVersion.state++;
     if (!context.mounted) return;
-    if (updated.avatarUpdated) {
-      bumpAvatarVersion(ref);
-    }
     GlazeToast.show(context, 'update_from_file_done'.tr());
   } catch (e) {
     if (context.mounted) {
@@ -79,8 +81,7 @@ Future<bool> _confirmUpdateFromFile(
       : existing.name;
   final incomingName = parsed.character.name;
   final details = <String>[
-    if (incomingName.trim().toLowerCase() !=
-        existing.name.trim().toLowerCase())
+    if (incomingName.trim().toLowerCase() != existing.name.trim().toLowerCase())
       'update_from_file_name_mismatch'.tr(
         namedArgs: {'incoming': incomingName, 'current': currentName},
       ),

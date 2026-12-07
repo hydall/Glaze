@@ -152,7 +152,7 @@ export function messageData(m, identity, name) {
     },
     tokens: m.tokens || 0,
     genTime: m.genTime && m.genTime !== '0s' ? m.genTime : '',
-    tps: computeTps(m.genTime, m.tokens),
+    tps: computeTps(m.genTime, m.tokens, m.ttftMs),
     model: m.modelVersion || '',
     isLast: !!m.isLast,
     isError: !!m.isError,
@@ -191,7 +191,8 @@ function patchData(data, msg) {
   }
   if (has('tokens')) data.tokens = msg.tokens || 0;
   if (has('genTime')) data.genTime = msg.genTime && msg.genTime !== '0s' ? msg.genTime : '';
-  if (has('tokens') || has('genTime')) data.tps = computeTps(data.genTime, data.tokens);
+  // A badge update carries the first-token delay with its time, or none.
+  if (has('tokens') || has('genTime')) data.tps = computeTps(data.genTime, data.tokens, msg.ttftMs);
   if (has('modelVersion')) data.model = msg.modelVersion || '';
   if (has('isLast')) data.isLast = !!msg.isLast;
   if (has('isError')) data.isError = !!msg.isError;

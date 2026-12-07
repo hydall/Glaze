@@ -410,3 +410,49 @@ test('TPS updates live during streaming and reconciles on completion', async ({
   expect(finalBadges.length).toBeGreaterThan(0);
   for (const badge of finalBadges) expect(badge).toBe('30.0 t/s');
 });
+
+test('TPS leaves the wait for the first token out of the time', async ({
+  page,
+}) => {
+  await boot(page);
+  // 120 tokens in 4.0s, of which the first 1.0s was waiting: 40 t/s.
+  await page.evaluate(() => {
+    window.bridge.setMessages(
+      JSON.stringify([
+        JSON.parse(window.__M('a1', 'assistant', 'She set the lamp down.', {
+          genTime: '4.0s',
+          tokens: 120,
+          ttftMs: 1000,
+        })),
+      ]),
+    );
+  });
+  await page.waitForTimeout(60);
+  for (const badge of await tpsBadges(page)) expect(badge).toBe('40.0 t/s');
+
+  // A badge update brings its own delay along — or none, for a time that was
+  // not measured from a stream.
+  await update(page, { isTyping: false, genTime: '4.0s', tokens: 120, ttftMs: 2000 });
+  for (const badge of await tpsBadges(page)) expect(badge).toBe('60.0 t/s');
+  await update(page, { isTyping: false, genTime: '4.0s', tokens: 120 });
+  for (const badge of await tpsBadges(page)) expect(badge).toBe('30.0 t/s');
+});
+
+test('a first-token delay that fills the whole time falls back to all of it', async ({
+  page,
+}) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.bridge.setMessages(
+      JSON.stringify([
+        JSON.parse(window.__M('a1', 'assistant', 'She set the lamp down.', {
+          genTime: '4.0s',
+          tokens: 120,
+          ttftMs: 4000,
+        })),
+      ]),
+    );
+  });
+  await page.waitForTimeout(60);
+  for (const badge of await tpsBadges(page)) expect(badge).toBe('30.0 t/s');
+});
