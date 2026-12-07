@@ -82,6 +82,15 @@ class MemoryCaptureSections {
                 onChanged();
               },
             ),
+            MenuSwitchItem(
+              label: 'memory_books_auto_approve'.tr(),
+              description: 'memory_books_auto_approve_desc'.tr(),
+              value: draft.autoApprove,
+              onChanged: (v) {
+                draft.autoApprove = v;
+                onChanged();
+              },
+            ),
             // "Delay until generation ends" used to sit here. It was saved,
             // synced and summarised, and read by nothing: drafts are created
             // from the post-generation coordinator, which is to say always

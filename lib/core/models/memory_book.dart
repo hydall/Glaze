@@ -120,6 +120,7 @@ abstract class MemoryBookSettings with _$MemoryBookSettings {
     @Default('fast') String memoryMode,
     @Default(true) bool autoCreateEnabled,
     @Default(false) bool autoGenerateEnabled,
+    @Default(false) bool autoApproveEnabled,
     @Default(7) int maxInjectedEntries,
     @Default(true) bool memoryExcerptingEnabled,
     @Default('hybrid') String memoryPackingMode,

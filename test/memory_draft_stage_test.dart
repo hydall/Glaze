@@ -103,10 +103,36 @@ void main() {
       expect(harness.container.read(memoryActiveDraftsProvider), isEmpty);
     },
   );
+
+  test(
+    'auto-approve promotes auto-generated drafts straight into active entries',
+    () async {
+      final harness = await _createHarness(
+        autoGenerate: true,
+        autoApprove: true,
+      );
+      addTearDown(harness.dispose);
+      final lease = harness.stage.reserveAutoGeneration(harness.session);
+
+      await harness.stage.run(harness.session, generationLease: lease);
+
+      final book = await harness.container
+          .read(memoryBookRepoProvider)
+          .getBySessionId('s1');
+      expect(harness.calls(), 1);
+      expect(book!.pendingDrafts, isEmpty);
+      expect(book.entries, hasLength(1));
+      expect(book.entries.single.content, 'Generated memory');
+      expect(book.entries.single.status, 'active');
+      expect(book.entries.single.revisions.single.reviewer, 'auto');
+      expect(harness.container.read(memoryActiveDraftsProvider), isEmpty);
+    },
+  );
 }
 
 Future<_Harness> _createHarness({
   required bool autoGenerate,
+  bool autoApprove = false,
   Object? generationError,
 }) async {
   SharedPreferences.setMockInitialValues({});
@@ -119,6 +145,7 @@ Future<_Harness> _createHarness({
       .save(
         MemoryGlobalSettings(
           autoGenerateEnabled: autoGenerate,
+          autoApproveEnabled: autoApprove,
           autoCreateInterval: 2,
           autoCreateLagMessages: 0,
           batchSize: 1,

@@ -117,6 +117,12 @@ class MemoryBookController {
             : 'memory_books_summary_manual_text'.tr(),
       ),
       MemoryConfigRow(
+        'memory_books_auto_approve'.tr(),
+        s.autoApproveEnabled
+            ? 'memory_books_summary_auto_on'.tr()
+            : 'memory_books_summary_auto_off'.tr(),
+      ),
+      MemoryConfigRow(
         'memory_books_auto_create_interval'.tr(),
         'memory_messages_n'.plural(s.autoCreateInterval),
       ),
@@ -297,6 +303,8 @@ class MemoryBookController {
     double vectorThreshold,
   ) async {
     final currentGlobal = globalSettings;
+    final enabledAutoApprove =
+        !currentGlobal.autoApproveEnabled && newSettings.autoApproveEnabled;
     final newGlobal = _settingsMapper.bookToGlobal(
       newSettings,
       currentGlobal,
@@ -308,6 +316,25 @@ class MemoryBookController {
       await _ref
           .read(memoryBookOpsProvider)
           .updateSettings(_sessionId, newSettings);
+      if (enabledAutoApprove) {
+        await load();
+        final draftsToApprove = _book!.pendingDrafts
+            .where(
+              (d) =>
+                  d.status == 'pending_approval' &&
+                  d.content.trim().isNotEmpty &&
+                  !isDraftGenerating(d.id),
+            )
+            .map((d) => d.id)
+            .toList();
+        for (final draftId in draftsToApprove) {
+          try {
+            await approveDraft(draftId);
+          } on StateError {
+            // Draft changed concurrently while approving; skip and continue.
+          }
+        }
+      }
     }
     return newGlobal;
   }

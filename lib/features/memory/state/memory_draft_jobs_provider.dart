@@ -4,10 +4,12 @@ import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/llm/memory_injection_service.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/memory_book.dart';
 import '../../../core/models/pipeline_settings.dart';
 import '../../../core/state/db_provider.dart';
+import '../../../core/state/lorebook_embedding_provider.dart';
 import '../../../core/state/memory_settings_provider.dart';
 import '../../../core/utils/error_format.dart';
 import '../../chat/chat_provider.dart';
@@ -244,27 +246,47 @@ class MemoryDraftJobsNotifier extends Notifier<MemoryDraftJobsState> {
         cancelToken: token,
       );
       if (!_owns(jobKey, token)) return;
-      await repo.mutateDraft(
-        sessionId: sessionId,
-        draftId: draftId,
-        // The ownership check is inside the transaction as well: a cancel
-        // landing while the write is in flight must not publish the result.
-        mutate: (current) => _owns(jobKey, token)
-            ? current.copyWith(
-                content: generated.content,
-                keys: generated.keys,
-                keyParagraphs: generated.keyParagraphs,
-                ledgerRange: generated.ledgerRange,
-                sourceManifest: generated.sourceManifest,
-                status: 'pending_approval',
-                generatedAt: generated.generatedAt,
-                updatedAt: generated.updatedAt,
-                error: null,
-              )
-            : current,
-      );
-      if (!_owns(jobKey, token)) return;
-      _bumpBookRevision();
+      final latestSettings = ref.read(memoryGlobalSettingsProvider);
+      if (latestSettings.autoApproveEnabled &&
+          generated.content.trim().isNotEmpty) {
+        final entry = await repo.completeAndApproveDraft(
+          sessionId: sessionId,
+          draftId: draftId,
+          generated: generated,
+          shouldApply: () => _owns(jobKey, token),
+        );
+        if (entry != null) {
+          _bumpBookRevision();
+          await _autoIndexEntry(
+            entry,
+            charId: charId,
+            sessionId: sessionId,
+            settings: latestSettings,
+          );
+        }
+      } else {
+        await repo.mutateDraft(
+          sessionId: sessionId,
+          draftId: draftId,
+          // The ownership check is inside the transaction as well: a cancel
+          // landing while the write is in flight must not publish the result.
+          mutate: (current) => _owns(jobKey, token)
+              ? current.copyWith(
+                  content: generated.content,
+                  keys: generated.keys,
+                  keyParagraphs: generated.keyParagraphs,
+                  ledgerRange: generated.ledgerRange,
+                  sourceManifest: generated.sourceManifest,
+                  status: 'pending_approval',
+                  generatedAt: generated.generatedAt,
+                  updatedAt: generated.updatedAt,
+                  error: null,
+                )
+              : current,
+        );
+        if (!_owns(jobKey, token)) return;
+        _bumpBookRevision();
+      }
     } catch (e) {
       if (!_owns(jobKey, token)) return;
       // Normalized here, once, because both surfaces show the same string: the
@@ -384,6 +406,27 @@ class MemoryDraftJobsNotifier extends Notifier<MemoryDraftJobsState> {
 
   void _bumpBookRevision() =>
       ref.read(memoryBookRevisionProvider.notifier).state++;
+
+  Future<void> _autoIndexEntry(
+    MemoryEntry entry, {
+    required String charId,
+    required String sessionId,
+    required MemoryGlobalSettings settings,
+  }) async {
+    if (!settings.vectorSearchEnabled) return;
+    final config = ref.read(embeddingConfigProvider);
+    if (config.endpoint.isEmpty) return;
+    try {
+      await ref
+          .read(memoryEmbeddingServiceProvider)
+          .indexMemoryEntry(
+            entry,
+            charId: charId,
+            sessionId: sessionId,
+            config: config,
+          );
+    } catch (_) {}
+  }
 }
 
 final memoryDraftJobsProvider =
