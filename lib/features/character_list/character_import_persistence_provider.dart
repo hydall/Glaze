@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/character_bulk_import_service.dart';
+import '../../core/services/character_card_updater.dart';
 import '../../core/services/character_import_persistence_coordinator.dart';
 import '../../core/services/character_import_write_buffer.dart';
 import '../../core/state/character_provider.dart';
@@ -61,3 +62,26 @@ final characterBulkImportServiceFactoryProvider =
         );
       };
     });
+
+final characterCardUpdaterProvider = FutureProvider<CharacterCardUpdater>((
+  ref,
+) async {
+  final imageStorage = await ref.watch(imageStorageProvider.future);
+  return CharacterCardUpdater(
+    saveAvatarBytes: imageStorage.saveAvatar,
+    mutateCharacter: (id, mutate) =>
+        ref.read(charactersProvider.notifier).mutate(id, mutate),
+    loadLorebooks: () => ref.read(lorebookRepoProvider).getAll(),
+    saveLorebook: (lorebook) =>
+        ref.read(lorebooksProvider.notifier).put(lorebook),
+    addGalleryImage: (characterId, image) async {
+      final galleryService = await ref.read(galleryServiceProvider.future);
+      await galleryService.addImageBytes(
+        characterId,
+        image.bytes,
+        image.ext,
+        label: image.label,
+      );
+    },
+  );
+});

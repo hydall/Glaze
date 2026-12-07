@@ -26,6 +26,22 @@ class CharacterImportResult {
   });
 }
 
+class ParsedCharacterCard {
+  final Character character;
+  final Uint8List? avatarBytes;
+  final Map<String, dynamic>? characterBookData;
+  final List<GalleryImageData>? galleryImages;
+
+  ParsedCharacterCard({
+    required this.character,
+    this.avatarBytes,
+    this.characterBookData,
+    this.galleryImages,
+  });
+
+  bool get hasAvatar => avatarBytes != null;
+}
+
 class GalleryImageData {
   final String label;
   final Uint8List bytes;
@@ -44,35 +60,59 @@ class CharacterImporter {
   CharacterImporter(this._imageStorage);
 
   Future<CharacterImportResult> importFromFile(String filePath) async {
-    final ext = p.extension(filePath).toLowerCase();
-    final file = File(filePath);
-    final bytes = await file.readAsBytes();
-
-    if (ext == '.png') {
-      return _importPng(bytes);
-    } else if (ext == '.charx' || ext == '.zip') {
-      return _importCharX(bytes);
-    } else {
-      return _importJson(bytes);
-    }
+    final parsed = await parseFromFile(filePath);
+    return _persistParsedAvatar(parsed);
   }
 
   Future<CharacterImportResult> importFromBytes(
     Uint8List bytes,
     String fileName,
   ) async {
+    final parsed = await parseFromBytes(bytes, fileName);
+    return _persistParsedAvatar(parsed);
+  }
+
+  /// Parses a character card file without saving its avatar to disk.
+  Future<ParsedCharacterCard> parseFromFile(String filePath) async {
+    final file = File(filePath);
+    final bytes = await file.readAsBytes();
+    return parseFromBytes(bytes, filePath);
+  }
+
+  /// Parses character card bytes without saving the avatar to disk.
+  Future<ParsedCharacterCard> parseFromBytes(
+    Uint8List bytes,
+    String fileName,
+  ) async {
     final ext = p.extension(fileName).toLowerCase();
 
     if (ext == '.png') {
-      return _importPng(bytes);
+      return _parsePng(bytes);
     } else if (ext == '.charx' || ext == '.zip') {
-      return _importCharX(bytes);
+      return _parseCharX(bytes);
     } else {
-      return _importJson(bytes);
+      return _parseJson(bytes);
     }
   }
 
-  Future<CharacterImportResult> _importPng(Uint8List pngBytes) async {
+  Future<CharacterImportResult> _persistParsedAvatar(
+    ParsedCharacterCard parsed,
+  ) async {
+    final avatarPath = parsed.avatarBytes != null
+        ? await _imageStorage.saveAvatar(
+            parsed.character.id,
+            parsed.avatarBytes!,
+          )
+        : null;
+    return CharacterImportResult(
+      character: parsed.character.copyWith(avatarPath: avatarPath),
+      hadAvatar: parsed.avatarBytes != null,
+      characterBookData: parsed.characterBookData,
+      galleryImages: parsed.galleryImages,
+    );
+  }
+
+  ParsedCharacterCard _parsePng(Uint8List pngBytes) {
     final rawData = extractCharacterDataFromPng(pngBytes);
     if (rawData == null) {
       throw FormatException('No character data found in PNG tEXt chunks');
@@ -80,15 +120,14 @@ class CharacterImporter {
 
     final data = _normalizeCharacterData(rawData);
     _logCharacterBook('png', data);
-    final character = await _saveCharacterWithAvatar(data, pngBytes);
-    return CharacterImportResult(
-      character: character,
-      hadAvatar: true,
+    return ParsedCharacterCard(
+      character: _buildCharacter(data),
+      avatarBytes: pngBytes,
       characterBookData: data['character_book'] as Map<String, dynamic>?,
     );
   }
 
-  Future<CharacterImportResult> _importJson(Uint8List jsonBytes) async {
+  ParsedCharacterCard _parseJson(Uint8List jsonBytes) {
     final jsonString = utf8.decode(jsonBytes);
     final rawJson = jsonDecode(jsonString) as Map<String, dynamic>;
     final data = _normalizeCharacterData(rawJson);
@@ -100,15 +139,14 @@ class CharacterImporter {
       avatarBytes = dataUrlToBytes(avatarSrc);
     }
 
-    final character = await _saveCharacterWithAvatar(data, avatarBytes);
-    return CharacterImportResult(
-      character: character,
-      hadAvatar: avatarBytes != null,
+    return ParsedCharacterCard(
+      character: _buildCharacter(data),
+      avatarBytes: avatarBytes,
       characterBookData: data['character_book'] as Map<String, dynamic>?,
     );
   }
 
-  Future<CharacterImportResult> _importCharX(Uint8List zipBytes) async {
+  ParsedCharacterCard _parseCharX(Uint8List zipBytes) {
     final archive = ZipDecoder().decodeBytes(_charXZipBytes(zipBytes));
 
     String? cardJsonContent;
@@ -205,10 +243,9 @@ class CharacterImporter {
       }
     }
 
-    final character = await _saveCharacterWithAvatar(data, avatarBytes);
-    return CharacterImportResult(
-      character: character,
-      hadAvatar: avatarBytes != null,
+    return ParsedCharacterCard(
+      character: _buildCharacter(data),
+      avatarBytes: avatarBytes,
       characterBookData: data['character_book'] as Map<String, dynamic>?,
       galleryImages: galleryImages.isNotEmpty ? galleryImages : null,
     );
@@ -284,26 +321,11 @@ class CharacterImporter {
     );
   }
 
-  Future<Character> _saveCharacterWithAvatar(
-    Map<String, dynamic> data,
-    Uint8List? avatarBytes,
-  ) async {
+  Character _buildCharacter(Map<String, dynamic> data) {
     final id = generateId();
-    String? avatarPath;
-
-    if (avatarBytes != null) {
-      avatarPath = await _imageStorage.saveAvatar(id, avatarBytes);
-    } else {
-      final avatarSrc = data['avatar'] as String?;
-      if (avatarSrc != null && avatarSrc.isNotEmpty) {
-        avatarPath = await _imageStorage.saveAvatarFromDataUrl(id, avatarSrc);
-      }
-    }
-
     return Character(
       id: id,
       name: (data['name'] as String?) ?? 'Unknown',
-      avatarPath: avatarPath,
       description: data['description'] as String?,
       personality: data['personality'] as String?,
       scenario: data['scenario'] as String?,
