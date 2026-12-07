@@ -223,7 +223,7 @@ A row is one of:
   `userBubbleColor`, `charBubbleColor`, `userBubbleRadius`,
   `charBubbleRadius`, `showUserAvatar`, `showCharAvatar`, `showUserName`,
   `showCharName`, `hideMessageId`, `hideGenerationTime`, `hideTokenCount`,
-  `userQuoteColor`, `charQuoteColor`, `userTextColor`, `charTextColor`,
+  `hideTps`, `userQuoteColor`, `charQuoteColor`, `userTextColor`, `charTextColor`,
   `userItalicColor`, `charItalicColor`, `textBgOpacity`. Without a `label` it
   keeps the app's own.
 - A value of the theme's own: `type` is `color`, `slider` (`min`, `max`,

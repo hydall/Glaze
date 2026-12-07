@@ -78,6 +78,9 @@
             },
             {
               "field": "hideTokenCount"
+            },
+            {
+              "field": "hideTps"
             }
           ]
         },
