@@ -18,6 +18,7 @@ import '../../../shared/widgets/glaze_error_dialog.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../character_detail_screen.dart';
 import '../character_editor_screen.dart';
+import '../character_update_from_file_helper.dart';
 import 'character_hiding_onboarding_sheet.dart';
 import 'character_variations_sheet.dart';
 import '../../../shared/widgets/variation_chip.dart';
@@ -465,6 +466,14 @@ class _CharacterCardState extends ConsumerState<CharacterCard>
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();
             _showExportOptions(context);
+          },
+        ),
+        BottomSheetItem(
+          icon: Icons.upload_file_rounded,
+          label: 'action_update_from_file'.tr(),
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            updateCharacterFromFile(context, ref, character);
           },
         ),
         BottomSheetItem(
