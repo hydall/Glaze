@@ -247,23 +247,28 @@ class MemoryDraftJobsNotifier extends Notifier<MemoryDraftJobsState> {
       );
       if (!_owns(jobKey, token)) return;
       final latestSettings = ref.read(memoryGlobalSettingsProvider);
-      if (latestSettings.autoApproveEnabled &&
-          generated.content.trim().isNotEmpty) {
-        final entry = await repo.completeAndApproveDraft(
-          sessionId: sessionId,
-          draftId: draftId,
-          generated: generated,
-          shouldApply: () => _owns(jobKey, token),
-        );
-        if (entry != null) {
-          _bumpBookRevision();
-          await _autoIndexEntry(
-            entry,
-            charId: charId,
-            sessionId: sessionId,
-            settings: latestSettings,
-          );
-        }
+      final entry =
+          latestSettings.autoApproveEnabled &&
+              generated.content.trim().isNotEmpty
+          ? await repo.completeAndApproveDraft(
+              sessionId: sessionId,
+              draftId: draftId,
+              generated: generated,
+              expected: draft,
+              shouldApply: () => _owns(jobKey, token),
+            )
+          : null;
+      if (entry != null) {
+        _bumpBookRevision();
+        await ref
+            .read(memoryEmbeddingServiceProvider)
+            .indexApprovedEntry(
+              entry,
+              charId: charId,
+              sessionId: sessionId,
+              config: ref.read(embeddingConfigProvider),
+              vectorSearchEnabled: latestSettings.vectorSearchEnabled,
+            );
       } else {
         await repo.mutateDraft(
           sessionId: sessionId,
@@ -406,27 +411,6 @@ class MemoryDraftJobsNotifier extends Notifier<MemoryDraftJobsState> {
 
   void _bumpBookRevision() =>
       ref.read(memoryBookRevisionProvider.notifier).state++;
-
-  Future<void> _autoIndexEntry(
-    MemoryEntry entry, {
-    required String charId,
-    required String sessionId,
-    required MemoryGlobalSettings settings,
-  }) async {
-    if (!settings.vectorSearchEnabled) return;
-    final config = ref.read(embeddingConfigProvider);
-    if (config.endpoint.isEmpty) return;
-    try {
-      await ref
-          .read(memoryEmbeddingServiceProvider)
-          .indexMemoryEntry(
-            entry,
-            charId: charId,
-            sessionId: sessionId,
-            config: config,
-          );
-    } catch (_) {}
-  }
 }
 
 final memoryDraftJobsProvider =

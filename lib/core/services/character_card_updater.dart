@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 
 import '../models/character.dart';
 import '../models/lorebook.dart';
@@ -17,6 +20,15 @@ typedef LoadAllLorebooks = Future<List<Lorebook>> Function();
 typedef SaveUpdatedLorebook = Future<void> Function(Lorebook lorebook);
 typedef AddUpdatedGalleryImage =
     Future<void> Function(String characterId, GalleryImageData image);
+typedef ReadGalleryFile = Future<Uint8List?> Function(String path);
+
+Future<Uint8List?> _readGalleryFile(String path) async {
+  try {
+    return await File(path).readAsBytes();
+  } on FileSystemException {
+    return null;
+  }
+}
 
 class CharacterCardUpdateResult {
   final Character character;
@@ -32,9 +44,22 @@ class CharacterCardUpdateResult {
   });
 }
 
+/// Extension keys kept from the local character when the file has none.
+const _keepWhenMissingExtensionKeys = {'catalogUrl', 'ExtBlocks', 'world'};
+
+/// Extension keys that hold local runtime state; the file never overrides them.
+const _localStateExtensionKeys = {'glaze_variables'};
+
 /// Overwrites card content fields on [existing] from [incoming] while keeping
 /// the character's identity, local organization metadata, and avatar (unless
 /// [newAvatarPath] is supplied).
+///
+/// The file's extensions replace the card's own (depth prompt, talkativeness…)
+/// so a key the new card dropped does not linger. Keys that hold local state
+/// survive: character-scoped variables always keep the local value, and the
+/// catalog link, card blocks, and linked world lorebook are kept when the file
+/// carries none — a card without `extensions.world` must not silently unlink a
+/// lorebook the user attached.
 Character mergeUpdatedCharacter(
   Character existing,
   Character incoming, {
@@ -42,10 +67,20 @@ Character mergeUpdatedCharacter(
   int? updatedAt,
 }) {
   final mergedExtensions = <String, dynamic>{...incoming.extensions};
-  if (existing.extensions.containsKey('catalogUrl') &&
-      !mergedExtensions.containsKey('catalogUrl')) {
-    mergedExtensions['catalogUrl'] = existing.extensions['catalogUrl'];
+  for (final key in _keepWhenMissingExtensionKeys) {
+    if (existing.extensions.containsKey(key) &&
+        !mergedExtensions.containsKey(key)) {
+      mergedExtensions[key] = existing.extensions[key];
+    }
   }
+  for (final key in _localStateExtensionKeys) {
+    if (existing.extensions.containsKey(key)) {
+      mergedExtensions[key] = existing.extensions[key];
+    } else {
+      mergedExtensions.remove(key);
+    }
+  }
+  final incomingWorld = incoming.world?.trim();
 
   return existing.copyWith(
     name: incoming.name,
@@ -67,7 +102,9 @@ Character mergeUpdatedCharacter(
     depthPrompt: incoming.depthPrompt,
     depthPromptDepth: incoming.depthPromptDepth,
     depthPromptRole: incoming.depthPromptRole,
-    world: incoming.world,
+    world: incomingWorld == null || incomingWorld.isEmpty
+        ? existing.world
+        : incoming.world,
     macroName: incoming.macroName,
     updatedAt: updatedAt ?? currentTimestampSeconds(),
   );
@@ -99,6 +136,7 @@ class CharacterCardUpdater {
   final LoadAllLorebooks loadLorebooks;
   final SaveUpdatedLorebook saveLorebook;
   final AddUpdatedGalleryImage addGalleryImage;
+  final ReadGalleryFile readGalleryFile;
   final Lorebook Function(Map<String, dynamic> data, String characterId)
   bookConverter;
 
@@ -108,6 +146,7 @@ class CharacterCardUpdater {
     required this.loadLorebooks,
     required this.saveLorebook,
     required this.addGalleryImage,
+    this.readGalleryFile = _readGalleryFile,
     this.bookConverter = convertCharacterBook,
   });
 
@@ -144,10 +183,17 @@ class CharacterCardUpdater {
       await saveLorebook(updatedLorebook);
     }
 
+    // Updating from the same file twice must not duplicate the gallery: an
+    // image whose bytes already exist in the character's gallery is skipped.
     var galleryCount = 0;
-    for (final image in parsed.galleryImages ?? const <GalleryImageData>[]) {
-      await addGalleryImage(existing.id, image);
-      galleryCount++;
+    final incomingImages = parsed.galleryImages ?? const <GalleryImageData>[];
+    if (incomingImages.isNotEmpty) {
+      final known = await _galleryDigests(updated);
+      for (final image in incomingImages) {
+        if (!known.add(sha256.convert(image.bytes).toString())) continue;
+        await addGalleryImage(existing.id, image);
+        galleryCount++;
+      }
     }
 
     return CharacterCardUpdateResult(
@@ -156,5 +202,14 @@ class CharacterCardUpdater {
       lorebook: updatedLorebook,
       galleryImageCount: galleryCount,
     );
+  }
+
+  Future<Set<String>> _galleryDigests(Character character) async {
+    final digests = <String>{};
+    for (final entry in character.gallery) {
+      final bytes = await readGalleryFile(entry.imagePath);
+      if (bytes != null) digests.add(sha256.convert(bytes).toString());
+    }
+    return digests;
   }
 }

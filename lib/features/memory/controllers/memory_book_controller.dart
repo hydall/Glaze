@@ -373,22 +373,15 @@ class MemoryBookController {
     }
   }
 
-  Future<void> _autoIndexEntry(MemoryEntry entry) async {
-    if (!globalSettings.vectorSearchEnabled) return;
-    if (entry.content.trim().isEmpty) return;
-    final config = _ref.read(embeddingConfigProvider);
-    if (config.endpoint.isEmpty) return;
-    try {
-      await _ref
-          .read(memoryEmbeddingServiceProvider)
-          .indexMemoryEntry(
-            entry,
-            charId: _charId,
-            sessionId: _sessionId,
-            config: config,
-          );
-    } catch (_) {}
-  }
+  Future<void> _autoIndexEntry(MemoryEntry entry) => _ref
+      .read(memoryEmbeddingServiceProvider)
+      .indexApprovedEntry(
+        entry,
+        charId: _charId,
+        sessionId: _sessionId,
+        config: _ref.read(embeddingConfigProvider),
+        vectorSearchEnabled: globalSettings.vectorSearchEnabled,
+      );
 
   Future<void> deleteAllMemoryIndexes() async {
     await _ref.read(memoryEmbeddingServiceProvider).deleteAllMemoryIndexes();

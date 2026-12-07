@@ -34,6 +34,7 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
         memoryMode: global.memoryMode,
         autoCreateEnabled: global.autoCreateEnabled,
         autoGenerateEnabled: global.autoGenerateEnabled,
+        autoApproveEnabled: global.autoApproveEnabled,
         maxInjectedEntries: global.maxInjectedEntries,
         memoryExcerptingEnabled: global.memoryExcerptingEnabled,
         memoryPackingMode: global.memoryPackingMode,
@@ -199,10 +200,15 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
 
   /// Atomically applies [generated] content to [draftId] and promotes it into
   /// an approved [MemoryEntry] in a single transaction.
+  ///
+  /// Returns null without writing anything when the draft is gone or no longer
+  /// matches [expected] (the reader edited it while it was generating): such a
+  /// result has to go through review instead of being approved over the edit.
   Future<MemoryEntry?> completeAndApproveDraft({
     required String sessionId,
     required String draftId,
     required MemoryDraft generated,
+    required MemoryDraft expected,
     bool Function()? shouldApply,
   }) => transaction(() async {
     if (shouldApply != null && !shouldApply()) return null;
@@ -210,6 +216,9 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
     if (book == null) return null;
     final draft = book.pendingDrafts.where((d) => d.id == draftId).firstOrNull;
     if (draft == null) return null;
+    if (jsonEncode(draft.toJson()) != jsonEncode(expected.toJson())) {
+      return null;
+    }
     if (generated.content.trim().isEmpty) return null;
     final entry = _buildApprovedEntry(
       draft.copyWith(
