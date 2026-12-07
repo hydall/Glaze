@@ -30,6 +30,7 @@ import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
 import 'lorebook_connections_sheet.dart';
+import 'lorebook_update_from_file.dart';
 import 'widgets/lorebook_book_settings_section.dart';
 import 'widgets/lorebook_entry_tile.dart';
 import 'widgets/lorebook_option_sheet.dart';
@@ -693,8 +694,50 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
             _showTestDialog();
           },
         ),
+        BottomSheetItem(
+          label: 'action_update_from_file'.tr(),
+          icon: Icons.upload_file_rounded,
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            unawaited(_updateFromFile());
+          },
+        ),
       ],
     );
+  }
+
+  Future<void> _updateFromFile() async {
+    _flushSave();
+    final existing = ref
+        .read(lorebooksProvider)
+        .value
+        ?.where((l) => l.id == widget.lorebookId)
+        .firstOrNull;
+    final trimmedName = _name.trim();
+    final effectiveName =
+        trimmedName.isEmpty ? 'new_lorebook'.tr() : trimmedName;
+    final entriesSnapshot = List<LorebookEntry>.of(_entries);
+    final current = existing != null
+        ? existing.copyWith(
+            name: effectiveName,
+            entries: entriesSnapshot,
+            settings: _settings,
+          )
+        : Lorebook(
+            id: widget.lorebookId,
+            name: effectiveName,
+            entries: entriesSnapshot,
+            settings: _settings,
+            updatedAt: currentTimestampSeconds(),
+          );
+    final updated = await updateLorebookFromFile(context, ref, current);
+    if (updated == null || !mounted) return;
+    setState(() {
+      _name = updated.name;
+      _entries = List<LorebookEntry>.from(updated.entries);
+      _settings = updated.settings;
+    });
+    unawaited(_loadEmbeddingStatuses());
   }
 
   void _showTestDialog() {

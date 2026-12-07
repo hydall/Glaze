@@ -32,6 +32,7 @@ import '../../shared/widgets/sheet_view.dart';
 import 'lorebook_connections_sheet.dart';
 import 'lorebook_editor_screen.dart';
 import 'lorebook_list_controls.dart';
+import 'lorebook_update_from_file.dart';
 import 'widgets/lorebook_global_settings_section.dart';
 
 class LorebookListScreen extends ConsumerStatefulWidget {
@@ -718,6 +719,14 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();
             _exportLorebook(context, lb);
+          },
+        ),
+        BottomSheetItem(
+          label: 'action_update_from_file'.tr(),
+          icon: Icons.upload_file_rounded,
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            unawaited(updateLorebookFromFile(context, ref, lb));
           },
         ),
         BottomSheetItem(
