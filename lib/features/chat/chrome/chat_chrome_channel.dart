@@ -248,6 +248,7 @@ class ChatChromeChannel {
             'statusStudio': null,
             'statusPostGen': null,
             'busy': false,
+            'idle': false,
             'layout': {'fades': false},
             'cmd': {'blur': true, 'cancelDrag': true},
           }),

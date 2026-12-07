@@ -2067,6 +2067,22 @@
   transition: opacity 0.3s;
 }
 
+/* The idle screen's background: the image unblurred and undimmed, faded in
+ * over #bg-layer (see BackgroundLayers.setIdle in bridge/page_theme.js). */
+#bg-idle-layer {
+  position: fixed;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  z-index: -2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+#bg-idle-layer.visible {
+  opacity: 1;
+}
+
 #bg-noise-layer {
   position: fixed;
   inset: 0;
@@ -2300,3 +2316,22 @@
 .slide-digit-leave-from,
 .slide-digit-fast-enter-to,
 .slide-digit-fast-leave-from { transform: translateY(0); opacity: 1; }
+
+/* ============================================================
+ * Idle screen (bridge/idle_screen.js)
+ * Everything but the message being generated fades out; the chrome is
+ * faded by its own channel. `glaze-idle-fx` stays on <body> through the fade
+ * back in, so the transition only overrides the rows' own while it runs.
+ * ============================================================ */
+body.glaze-idle-fx #chat-container > *,
+body.glaze-idle-fx #overlay-blur-layer {
+  transition: opacity 0.8s ease !important;
+}
+body.glaze-idle #chat-container > *:not(.glaze-idle-keep),
+body.glaze-idle #overlay-blur-layer {
+  opacity: 0 !important;
+}
+/* Taps go to the window, where the idle screen takes the waking one. */
+body.glaze-idle #chat-container {
+  pointer-events: none;
+}

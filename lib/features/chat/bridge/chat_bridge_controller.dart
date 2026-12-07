@@ -325,6 +325,10 @@ class ChatBridgeController {
   /// off. Fired at most once per WebView load so the app can offer to enable
   /// execution.
   void Function()? onMessageScriptBlocked;
+
+  /// The reader touched, typed or scrolled in the page — restarts the chat's
+  /// idle-screen timer. Throttled by the page while the chat is awake.
+  void Function()? onUserActivity;
   void Function(String url)? onLinkClick;
   void Function(String url)? onImageClick;
   void Function(String src)? onImgDownload;
@@ -682,6 +686,8 @@ class ChatBridgeController {
         onImgCancel?.call();
       case 'onMessageScriptBlocked':
         onMessageScriptBlocked?.call();
+      case 'onUserActivity':
+        onUserActivity?.call();
     }
   }
 
@@ -985,6 +991,12 @@ class ChatBridgeController {
       theme.setThemeLayout(layoutJson);
   Future<void> setPerformanceMode(bool enabled) =>
       theme.setPerformanceMode(enabled);
+
+  /// Turns the idle screen on or off in the page: everything but the message
+  /// being generated fades out and the background loses its blur and dim.
+  /// The chrome is faded separately, through its own channel.
+  Future<void> setIdleScreen(bool idle) =>
+      evalJs('window.bridge?.setIdleScreen($idle)');
 
   // Identity
   Future<void> setIdentity({

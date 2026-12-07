@@ -41,6 +41,7 @@ void main() {
       'lorebookBuildChunkTokens': int,
       'useStandardRandomizer': bool,
       'hideContextCard': bool,
+      'chatIdleScreenSeconds': int,
     };
 
     test('AppSettings defaults match SharedPrefs fallbacks', () {
@@ -93,6 +94,9 @@ void main() {
           case int:
             if (entry.key == 'lorebookBuildChunkTokens') {
               expect(defaults.lorebookBuildChunkTokens, 24000);
+            } else if (entry.key == 'chatIdleScreenSeconds') {
+              // Off until the reader picks a delay.
+              expect(defaults.chatIdleScreenSeconds, 0);
             }
           // ignore: type_literal_in_constant_pattern
           case double:

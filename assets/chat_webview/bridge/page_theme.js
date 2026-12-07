@@ -73,6 +73,40 @@ export class BackgroundLayers {
     this._bgBlurToken = null;
     this._bgBlurCache = null;
     this._noiseCache = new Map();
+    // The image as set, before any blur — what the idle screen shows.
+    this._url = null;
+    this._idle = false;
+  }
+
+  /* The idle screen (bridge/idle_screen.js): the background loses its blur
+   * and dim. A sharp, undimmed copy fades in over #bg-layer (dim included)
+   * rather than the blur being animated away: the blur is baked into the
+   * layer's image, and the overlay keeps the change to one opacity fade. */
+  setIdle(on) {
+    this._idle = !!on;
+    this._syncIdleLayer();
+  }
+
+  _syncIdleLayer() {
+    let layer = document.getElementById('bg-idle-layer');
+    const bg = document.getElementById('bg-layer');
+    const url = this._url;
+    if (!url || !bg) {
+      if (layer) layer.remove();
+      return;
+    }
+    if (!layer) {
+      if (!this._idle) return;
+      layer = document.createElement('div');
+      layer.id = 'bg-idle-layer';
+      bg.after(layer);
+    }
+    if (layer.dataset.url !== url) {
+      layer.dataset.url = url;
+      layer.style.backgroundImage = `url("${url}")`;
+    }
+    void layer.offsetWidth; // commit the current opacity so the fade runs
+    layer.classList.toggle('visible', this._idle);
   }
 
   setImage(url, blur) {
@@ -89,7 +123,9 @@ export class BackgroundLayers {
     // strips under the Flutter glass and the bubbles' element-blur would
     // silently go flat whenever bg blur is enabled.
     let bg = document.getElementById('bg-layer');
+    this._url = url || null;
     if (!url) {
+      this._syncIdleLayer();
       this._bgBlurToken = null;
       if (bg) {
         bg.style.display = 'none';
@@ -103,6 +139,7 @@ export class BackgroundLayers {
       document.body.insertBefore(bg, document.body.firstChild);
     }
     bg.style.display = 'block';
+    this._syncIdleLayer();
     // The layer stays fully opaque: darkening is the `--bg-dim` overlay in
     // #bg-layer::after. Fading the layer itself would let the transparent
     // WebView show the Flutter background painted behind it.

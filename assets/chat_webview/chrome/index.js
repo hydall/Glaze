@@ -500,6 +500,19 @@ function applyLayout(l) {
   placeBottom();
 }
 
+/* ---------- Idle screen ---------- */
+
+/**
+ * The chat's idle screen (bridge/idle_screen.js): the whole chrome fades out
+ * and back. The page swallows the tap that wakes it, so the chrome needs no
+ * hit-test changes of its own; a field keeps its focus (Flutter never idles
+ * the chat while the composer has it).
+ */
+function applyIdle(idle) {
+  css(rootEl, 'transition', 'opacity 0.8s ease');
+  css(rootEl, 'opacity', idle ? '0' : '');
+}
+
 /* ---------- API ---------- */
 
 function handle(msg) {
@@ -519,6 +532,7 @@ function handle(msg) {
     if (key in msg) cards.apply(key, msg[key]);
   }
   if ('busy' in msg) busy.apply(msg.busy);
+  if ('idle' in msg) applyIdle(!!msg.idle);
   if (msg.text) composer.setText(S.stringFn(msg.text.v == null ? '' : msg.text.v), msg.text.rev);
   if (msg.guidanceText) {
     composer.setGuidanceText(S.stringFn(msg.guidanceText.v == null ? '' : msg.guidanceText.v), msg.guidanceText.rev);

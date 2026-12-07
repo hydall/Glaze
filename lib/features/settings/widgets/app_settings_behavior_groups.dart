@@ -144,6 +144,17 @@ class ChatGroup extends SettingsGroup {
           onChanged: (v) =>
               notifierOf(ref).save(settings.copyWith(hideContextCard: !v)),
         ),
+        highlightIf(
+          'chat_idle_screen',
+          highlightId,
+          MenuItem(
+            icon: Icons.bedtime_outlined,
+            label: 'menu_chat_idle_screen'.tr(),
+            subtitle: 'desc_chat_idle_screen'.tr(),
+            value: chatIdleScreenLabel(settings.chatIdleScreenSeconds),
+            onTap: () => showChatIdleScreenPicker(context, ref, settings),
+          ),
+        ),
         toggle(
           id: 'allow_message_scripts',
           label: 'menu_allow_message_scripts'.tr(),
@@ -164,9 +175,8 @@ class ChatGroup extends SettingsGroup {
           label: 'menu_confirm_message_delete'.tr(),
           description: 'desc_confirm_message_delete'.tr(),
           value: settings.confirmMessageDelete,
-          onChanged: (v) => notifierOf(
-            ref,
-          ).save(settings.copyWith(confirmMessageDelete: v)),
+          onChanged: (v) =>
+              notifierOf(ref).save(settings.copyWith(confirmMessageDelete: v)),
         ),
       ],
     );

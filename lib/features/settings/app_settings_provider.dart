@@ -248,6 +248,12 @@ abstract class AppSettings with _$AppSettings {
     /// memory + lorebook panel). Stored as "hide" like the other chat-surface
     /// switches, so an absent preference keeps the card on.
     @Default(false) bool hideContextCard,
+
+    /// Seconds without input in an open chat before its idle screen comes up:
+    /// everything but the message being generated fades out and the
+    /// background loses its blur and dim, until the next tap. 0 is off, the
+    /// default.
+    @Default(0) int chatIdleScreenSeconds,
   }) = _AppSettings;
 }
 
@@ -289,6 +295,7 @@ abstract final class AppSettingsPreferences {
     'lorebookBuildChunkTokens',
     'useStandardRandomizer',
     'hideContextCard',
+    'chatIdleScreenSeconds',
   };
 
   static AppSettings read(SharedPreferences prefs) {
@@ -379,6 +386,9 @@ abstract final class AppSettingsPreferences {
           defaults.useStandardRandomizer,
       hideContextCard:
           _coerceBool(prefs.get('hideContextCard')) ?? defaults.hideContextCard,
+      chatIdleScreenSeconds:
+          _coerceInt(prefs.get('chatIdleScreenSeconds')) ??
+          defaults.chatIdleScreenSeconds,
     );
   }
 
@@ -418,6 +428,7 @@ abstract final class AppSettingsPreferences {
       'lorebookBuildChunkTokens': normalized.lorebookBuildChunkTokens,
       'useStandardRandomizer': normalized.useStandardRandomizer,
       'hideContextCard': normalized.hideContextCard,
+      'chatIdleScreenSeconds': normalized.chatIdleScreenSeconds,
     };
   }
 
@@ -541,6 +552,7 @@ abstract final class AppSettingsPreferences {
     lorebookBuildChunkTokens: values['lorebookBuildChunkTokens'] as int,
     useStandardRandomizer: values['useStandardRandomizer'] as bool,
     hideContextCard: values['hideContextCard'] as bool,
+    chatIdleScreenSeconds: values['chatIdleScreenSeconds'] as int,
   );
 }
 

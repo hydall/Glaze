@@ -39,6 +39,7 @@ import {
   normalizeLayout,
   setChatFont,
 } from './page_theme.js';
+import { IdleScreen } from './idle_screen.js';
 
 /* Id of the virtual typing placeholder. It is not a persisted message: Flutter
  * owns one constant id for it and the page keeps it pinned to the tail, so a
@@ -159,6 +160,11 @@ export class Bridge {
     this._repinAnimating = false;
     this._repinRaf = 0;
     this._bottomInsetApplied = false;
+    this._idleScreen = new IdleScreen({
+      send: (name, args) => this._sendToFlutter(name, args),
+      isBusy: () => !!(this.isGenerating || this.isSendPending),
+      background: this._background,
+    });
     this._setupScrollListener();
     this._setupViewportShrinkListener();
     this._setupDocumentScrollLock();
@@ -241,10 +247,16 @@ export class Bridge {
     });
   }
 
+  /* The idle screen, on or off — Flutter runs its timer. See idle_screen.js. */
+  setIdleScreen(on) {
+    this._idleScreen.setIdle(on);
+  }
+
   setGenerating(value) {
     const wasGenerating = this.isGenerating;
     this.isGenerating = !!value;
     this._syncGenerationTimer();
+    this._idleScreen.refresh();
     // A cancelled generation trims its empty placeholder, so the list can
     // shrink right here — possibly below the scroll range a hidden header
     // needs to be scrolled back into view. See _ensureHeaderReachable().
@@ -258,6 +270,7 @@ export class Bridge {
   setSendPending(value) {
     this.isSendPending = !!value;
     this._syncGenerationTimer();
+    this._idleScreen.refresh();
   }
 
   setPostGenRunning(value) {

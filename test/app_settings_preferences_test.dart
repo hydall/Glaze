@@ -32,6 +32,7 @@ void main() {
       lorebookBuildPromptJs: 'script prompt',
       useStandardRandomizer: true,
       hideContextCard: true,
+      chatIdleScreenSeconds: 45,
     );
     final prefs = await SharedPreferences.getInstance();
 

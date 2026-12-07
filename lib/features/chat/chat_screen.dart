@@ -66,6 +66,7 @@ import '../settings/app_settings_provider.dart';
 import 'chat_drawer_controller.dart'
     show ChatDrawerController, kKeyboardHeightPref;
 import 'chat_provider.dart';
+import 'controllers/chat_idle_controller.dart';
 import 'controllers/chat_message_selection_controller.dart';
 import 'chat_search_delegate.dart';
 import 'chat_state.dart';
@@ -74,6 +75,8 @@ import 'state/chat_drawer_editing_provider.dart';
 import 'state/lorebook_coverage_provider.dart';
 import 'state/memory_activity_provider.dart';
 import 'state/studio_history_rotation_provider.dart';
+import 'bridge/chat_bridge_controller.dart';
+import 'bridge/chat_bridge_registry.dart';
 import 'bridge/chat_webview_environment.dart'
     show chatWebViewResolveLocalFileUrl;
 import 'chrome/chat_chrome_channel.dart';
@@ -899,6 +902,16 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
   bool _showingHistoryRotation = false;
   final GlobalKey<ChatWebViewWidgetState> _webViewStateKey = GlobalKey();
 
+  /// The idle screen's timer — see [ChatIdleController].
+  late final ChatIdleController _idle = ChatIdleController(
+    onChanged: _onIdleChanged,
+    isBlocked: _idleBlocked,
+  );
+
+  /// The bridge whose page last heard from [_idle], so the activity hook is
+  /// moved to a new page and a page left idle is woken on the way out.
+  ChatBridgeController? _idleBridge;
+
   /// Content already auto-translated per arriving message id, so a settled
   /// turn is not translated again by a later rebuild — but a rewrite is.
   final Map<String, String> _autoTranslatedMessages = {};
@@ -1080,6 +1093,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
           _webViewStateKey.currentContext;
     }
     widget.chrome.layout.addListener(_onChromeLayout);
+    _setUpIdleScreen();
     _removeScrollIntents = widget.chrome.onAll({
       'scrollDown': (_) => unawaited(_scrollToBottom()),
       'scrollUp': (_) => unawaited(_scrollToTop()),
@@ -1092,6 +1106,57 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
         (_) => unawaited(_scrollToTargetMessage(targetId)),
       );
     }
+  }
+
+  void _setUpIdleScreen() {
+    // The chrome channel is new for this chat, but the page it drives is kept
+    // alive across chats: say it is awake rather than leave it as the last
+    // chat left it.
+    widget.chrome.set('idle', false);
+    ref.listenManual<int>(
+      appSettingsProvider.select((s) => s.value?.chatIdleScreenSeconds ?? 0),
+      (_, seconds) => _idle.configure(Duration(seconds: seconds)),
+      fireImmediately: true,
+    );
+    ref.listenManual<ChatBridgeController?>(
+      chatBridgeRegistryProvider(widget.charId),
+      (_, bridge) => _attachIdleBridge(bridge),
+      fireImmediately: true,
+    );
+  }
+
+  void _attachIdleBridge(ChatBridgeController? bridge) {
+    if (identical(bridge, _idleBridge)) return;
+    final previous = _idleBridge;
+    if (previous != null && previous.onUserActivity == _idle.activity) {
+      previous.onUserActivity = null;
+    }
+    _idleBridge = bridge;
+    if (bridge == null) return;
+    bridge.onUserActivity = _idle.activity;
+    // A new page starts awake; so does the timer.
+    _idle.wake();
+  }
+
+  /// The reader is busy with something the idle screen would hide.
+  bool _idleBlocked() {
+    if (!mounted) return true;
+    if (ModalRoute.of(context)?.isCurrent == false) return true;
+    if (widget.drawerCtrl.inputFocus.hasFocus) return true;
+    if (widget.drawerCtrl.drawerOpen || widget.drawerCtrl.switchingToDrawer) {
+      return true;
+    }
+    if (widget.keyboardHeight > 0) return true;
+    if (widget.search.showSearch) return true;
+    if (_selectionCtrl.isSelectionMode) return true;
+    if (ref.read(editingMessageIdProvider(widget.charId)) != null) return true;
+    return false;
+  }
+
+  void _onIdleChanged(bool idle) {
+    if (!mounted) return;
+    widget.chrome.set('idle', idle);
+    unawaited(_idleBridge?.setIdleScreen(idle) ?? Future<void>.value());
   }
 
   void _onChromeLayout() {
@@ -1549,6 +1614,15 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
     _translations.cancelAll();
     widget.chrome.layout.removeListener(_onChromeLayout);
     _removeScrollIntents?.call();
+    final idleBridge = _idleBridge;
+    if (idleBridge != null) {
+      if (idleBridge.onUserActivity == _idle.activity) {
+        idleBridge.onUserActivity = null;
+      }
+      // The WebView outlives this chat; the next one must not open faded.
+      if (_idle.idle) unawaited(idleBridge.setIdleScreen(false));
+    }
+    _idle.dispose();
     super.dispose();
   }
 
@@ -1932,738 +2006,757 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
         }
 
         final column = ChatColumnScope.maybeOf(context);
-        return Stack(
-          children: [
-            // The box height feeds the WebView's inset split (see
-            // [_webViewBoxHeight]); re-measure whenever it changes (rotation,
-            // desktop window resize). The keyboard never triggers this — the
-            // scaffold keeps the body full-size while it is up.
-            Positioned.fill(
-              child: NotificationListener<SizeChangedLayoutNotification>(
-                onNotification: (n) {
-                  WidgetsBinding.instance.addPostFrameCallback(
-                    (_) => _checkHeight(),
-                  );
-                  return true;
-                },
-                child: SizeChangedLayoutNotifier(
-                  key: _webViewBoxKey,
-                  child: NotificationListener<UserScrollNotification>(
-                    onNotification: (notification) {
-                      // Do NOT drive the header from Flutter scroll notifications.
-                      // The chat list is an InAppWebView platform view whose internal
-                      // scroll never bubbles here — the only notifications this can
-                      // catch are from stray Flutter scrollables inside the subtree
-                      // (panels, overlays, dropdowns). Forwarding those flipped
-                      // `_isHeaderHidden` out of band while JS still believed the
-                      // opposite, and since JS only emits header events on
-                      // transitions (edge-triggered) it never corrected the desync,
-                      // leaving the header frozen. JS `onHeaderScroll` is the single
-                      // source of truth (see ScrollCallbacks.onHeaderScroll below).
-                      return false;
-                    },
-                    child: RepaintBoundary(
-                      child: ChatWebViewWidget(
-                        key: _webViewStateKey,
-                        messages: widget.state.visibleMessages,
-                        charId: widget.charId,
-                        isGenerating: widget.state.isGenerating,
-                        isGeneratingImage: widget.state.isGeneratingImage,
-                        isPostGenRunning: widget.state.isPostGenRunning,
-                        isSendPending: widget.state.isSendPending,
-                        regenTargetId: widget.state.regenTargetId,
-                        continuationTargetId: widget.state.continuationTargetId,
-                        bottomInset: webViewBottomInset,
-                        viewportHeight: _webViewBoxHeight,
-                        nonScrollingInset: nonScrollingInset,
-                        topInset: effectiveTopInset,
-                        chromeChannel: widget.chrome,
-                        charName: character?.name,
-                        charColor: character?.color,
-                        personaName: effectivePersona?.name,
-                        greetingTotal: greetingTotal,
-                        chatLayout: preset.chatLayout,
-                        themeLayout: switch (preset.messageLayoutPayload) {
-                          null => null,
-                          final layout => jsonEncode(layout),
-                        },
-                        themeSyncKey: _chatWebViewThemeSyncKey(
-                          preset,
-                          preset.chatLayout,
-                          Theme.of(context).brightness,
-                          preset.avatarRoundness,
-                        ),
-                        elementOpacity: preset.elementOpacity,
-                        elementBlur: preset.elementBlur,
-                        uiFontWeight: preset.uiFontWeight,
-                        userMessageFontWeight: preset.userMessageFontWeight,
-                        charMessageFontWeight: preset.charMessageFontWeight,
-                        userBubbleRadius: preset.userBubbleRadius,
-                        charBubbleRadius: preset.charBubbleRadius,
-                        userBubbleGradient: preset.userBubbleGradientParsed,
-                        charBubbleGradient: preset.charBubbleGradientParsed,
-                        textBgOpacity: preset.textBgOpacity,
-                        showUserAvatar: preset.showUserAvatar,
-                        showCharAvatar: preset.showCharAvatar,
-                        showUserName: preset.showUserName,
-                        showCharName: preset.showCharName,
-                        avatarRoundness: preset.avatarRoundness,
-                        charAvatarPath: character?.avatarPath,
-                        personaAvatarPath: effectivePersona?.avatarPath,
-                        bgImagePath: bgPath,
-                        bgBlur: bgBlur,
-                        bgNoiseOpacity: preset.bgNoiseOpacity,
-                        bgNoiseIntensity: preset.bgNoiseIntensity,
-                        bgDim: preset.bgDim.clamp(0.0, 1.0),
-                        chatBgMode: preset.chatBgMode,
-                        chatBgColor: preset.chatBgColorParsed,
-                        chatFontName: fontStyle.fontFamily,
-                        chatFontDataUrl: fontDataUrl,
-                        chatFontSize: fontStyle.fontSize,
-                        chatLetterSpacing: fontStyle.letterSpacing,
-                        chatColumnWidth: column?.columnWidth ?? 0,
-                        memoryEntries: memBook.value?.entries ?? [],
-                        memoryDrafts: memBook.value?.pendingDrafts ?? [],
-                        sessionId: widget.state.session?.id,
-                        visibleStartIndex: widget.state.visibleStartIndex,
-                        batterySaver: appSettings?.batterySaver ?? false,
-                        hideMessageId:
-                            preset.hideMessageId ??
-                            (appSettings?.hideMessageId ?? false),
-                        hideGenerationTime:
-                            preset.hideGenerationTime ??
-                            (appSettings?.hideGenerationTime ?? false),
-                        hideTokenCount:
-                            preset.hideTokenCount ??
-                            (appSettings?.hideTokenCount ?? false),
-                        hideTps:
-                            preset.hideTps ?? (appSettings?.hideTps ?? false),
-                        disableSwipeRegeneration:
-                            appSettings?.disableSwipeRegeneration ?? false,
-                        disableStreamAutoScroll:
-                            appSettings?.disableStreamAutoScroll ?? false,
-                        studioEnabled:
-                            ref
-                                .watch(
-                                  sessionStudioEnabledProvider(
-                                    widget.state.session?.id ?? '',
-                                  ),
-                                )
-                                .value ??
-                            false,
-                        translationEnabled: ref.watch(
-                          pipelineSettingsProvider.select(
-                            (p) => p.translation.enabled,
+        // Input Flutter sees over the chat — taps outside the WebView and the
+        // desktop wheel, which reaches the page through the scroll relay
+        // rather than as page events — keeps the idle screen away too.
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => _idle.activity(),
+          onPointerSignal: (_) => _idle.activity(),
+          onPointerPanZoomStart: (_) => _idle.activity(),
+          child: Stack(
+            children: [
+              // The box height feeds the WebView's inset split (see
+              // [_webViewBoxHeight]); re-measure whenever it changes (rotation,
+              // desktop window resize). The keyboard never triggers this — the
+              // scaffold keeps the body full-size while it is up.
+              Positioned.fill(
+                child: NotificationListener<SizeChangedLayoutNotification>(
+                  onNotification: (n) {
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _checkHeight(),
+                    );
+                    return true;
+                  },
+                  child: SizeChangedLayoutNotifier(
+                    key: _webViewBoxKey,
+                    child: NotificationListener<UserScrollNotification>(
+                      onNotification: (notification) {
+                        // Do NOT drive the header from Flutter scroll notifications.
+                        // The chat list is an InAppWebView platform view whose internal
+                        // scroll never bubbles here — the only notifications this can
+                        // catch are from stray Flutter scrollables inside the subtree
+                        // (panels, overlays, dropdowns). Forwarding those flipped
+                        // `_isHeaderHidden` out of band while JS still believed the
+                        // opposite, and since JS only emits header events on
+                        // transitions (edge-triggered) it never corrected the desync,
+                        // leaving the header frozen. JS `onHeaderScroll` is the single
+                        // source of truth (see ScrollCallbacks.onHeaderScroll below).
+                        return false;
+                      },
+                      child: RepaintBoundary(
+                        child: ChatWebViewWidget(
+                          key: _webViewStateKey,
+                          messages: widget.state.visibleMessages,
+                          charId: widget.charId,
+                          isGenerating: widget.state.isGenerating,
+                          isGeneratingImage: widget.state.isGeneratingImage,
+                          isPostGenRunning: widget.state.isPostGenRunning,
+                          isSendPending: widget.state.isSendPending,
+                          regenTargetId: widget.state.regenTargetId,
+                          continuationTargetId:
+                              widget.state.continuationTargetId,
+                          bottomInset: webViewBottomInset,
+                          viewportHeight: _webViewBoxHeight,
+                          nonScrollingInset: nonScrollingInset,
+                          topInset: effectiveTopInset,
+                          chromeChannel: widget.chrome,
+                          charName: character?.name,
+                          charColor: character?.color,
+                          personaName: effectivePersona?.name,
+                          greetingTotal: greetingTotal,
+                          chatLayout: preset.chatLayout,
+                          themeLayout: switch (preset.messageLayoutPayload) {
+                            null => null,
+                            final layout => jsonEncode(layout),
+                          },
+                          themeSyncKey: _chatWebViewThemeSyncKey(
+                            preset,
+                            preset.chatLayout,
+                            Theme.of(context).brightness,
+                            preset.avatarRoundness,
                           ),
-                        ),
-                        messageActions: MessageActionsCallbacks(
-                          onMessageContext:
-                              (index, messageId, isUser, isSystem, content) {
-                                showMessageContextMenu(
+                          elementOpacity: preset.elementOpacity,
+                          elementBlur: preset.elementBlur,
+                          uiFontWeight: preset.uiFontWeight,
+                          userMessageFontWeight: preset.userMessageFontWeight,
+                          charMessageFontWeight: preset.charMessageFontWeight,
+                          userBubbleRadius: preset.userBubbleRadius,
+                          charBubbleRadius: preset.charBubbleRadius,
+                          userBubbleGradient: preset.userBubbleGradientParsed,
+                          charBubbleGradient: preset.charBubbleGradientParsed,
+                          textBgOpacity: preset.textBgOpacity,
+                          showUserAvatar: preset.showUserAvatar,
+                          showCharAvatar: preset.showCharAvatar,
+                          showUserName: preset.showUserName,
+                          showCharName: preset.showCharName,
+                          avatarRoundness: preset.avatarRoundness,
+                          charAvatarPath: character?.avatarPath,
+                          personaAvatarPath: effectivePersona?.avatarPath,
+                          bgImagePath: bgPath,
+                          bgBlur: bgBlur,
+                          bgNoiseOpacity: preset.bgNoiseOpacity,
+                          bgNoiseIntensity: preset.bgNoiseIntensity,
+                          bgDim: preset.bgDim.clamp(0.0, 1.0),
+                          chatBgMode: preset.chatBgMode,
+                          chatBgColor: preset.chatBgColorParsed,
+                          chatFontName: fontStyle.fontFamily,
+                          chatFontDataUrl: fontDataUrl,
+                          chatFontSize: fontStyle.fontSize,
+                          chatLetterSpacing: fontStyle.letterSpacing,
+                          chatColumnWidth: column?.columnWidth ?? 0,
+                          memoryEntries: memBook.value?.entries ?? [],
+                          memoryDrafts: memBook.value?.pendingDrafts ?? [],
+                          sessionId: widget.state.session?.id,
+                          visibleStartIndex: widget.state.visibleStartIndex,
+                          batterySaver: appSettings?.batterySaver ?? false,
+                          hideMessageId:
+                              preset.hideMessageId ??
+                              (appSettings?.hideMessageId ?? false),
+                          hideGenerationTime:
+                              preset.hideGenerationTime ??
+                              (appSettings?.hideGenerationTime ?? false),
+                          hideTokenCount:
+                              preset.hideTokenCount ??
+                              (appSettings?.hideTokenCount ?? false),
+                          hideTps:
+                              preset.hideTps ?? (appSettings?.hideTps ?? false),
+                          disableSwipeRegeneration:
+                              appSettings?.disableSwipeRegeneration ?? false,
+                          disableStreamAutoScroll:
+                              appSettings?.disableStreamAutoScroll ?? false,
+                          studioEnabled:
+                              ref
+                                  .watch(
+                                    sessionStudioEnabledProvider(
+                                      widget.state.session?.id ?? '',
+                                    ),
+                                  )
+                                  .value ??
+                              false,
+                          translationEnabled: ref.watch(
+                            pipelineSettingsProvider.select(
+                              (p) => p.translation.enabled,
+                            ),
+                          ),
+                          messageActions: MessageActionsCallbacks(
+                            onMessageContext:
+                                (index, messageId, isUser, isSystem, content) {
+                                  showMessageContextMenu(
+                                    context: context,
+                                    ref: ref,
+                                    charId: widget.charId,
+                                    sessionId: widget.state.session?.id,
+                                    content: content,
+                                    messageIndex: index,
+                                    messageId: messageId,
+                                    isUser: isUser,
+                                    isTyping:
+                                        widget.state.isGenerating &&
+                                        index ==
+                                            widget.state.messages.length - 1,
+                                    isError: false,
+                                    isLast:
+                                        index ==
+                                        widget.state.messages.length - 1,
+                                    isGenerating: widget.state.isGenerating,
+                                    isHidden:
+                                        widget.state.messages[index].isHidden,
+                                    canDeleteSwipe:
+                                        !isUser &&
+                                        widget
+                                                .state
+                                                .messages[index]
+                                                .swipes
+                                                .length >
+                                            1,
+                                    canDeleteAgentSwipe:
+                                        !isUser &&
+                                        widget
+                                                .state
+                                                .messages[index]
+                                                .agentSwipes
+                                                .length >
+                                            1,
+                                    beforeRegenerate: _maybeSeedGameTime,
+                                  );
+                                },
+                            onSwipe: (id, direction) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              final dir = direction == 'right' ? 1 : -1;
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .changeSwipe(idx, dir, fromSwipe: true);
+                            },
+                            onAgentSwipe: (id, direction) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              final dir = direction == 'right' ? 1 : -1;
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .changeAgentSwipe(idx, dir, fromSwipe: true);
+                            },
+                            onChangeGreeting: (id, dir) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .setGreeting(idx, dir);
+                            },
+                            onOpenVariants: (id, kind) {
+                              unawaited(
+                                showVariantPickerSheet(
                                   context: context,
                                   ref: ref,
                                   charId: widget.charId,
-                                  sessionId: widget.state.session?.id,
-                                  content: content,
-                                  messageIndex: index,
-                                  messageId: messageId,
-                                  isUser: isUser,
-                                  isTyping:
-                                      widget.state.isGenerating &&
-                                      index == widget.state.messages.length - 1,
-                                  isError: false,
-                                  isLast:
-                                      index == widget.state.messages.length - 1,
-                                  isGenerating: widget.state.isGenerating,
-                                  isHidden:
-                                      widget.state.messages[index].isHidden,
-                                  canDeleteSwipe:
-                                      !isUser &&
-                                      widget
-                                              .state
-                                              .messages[index]
-                                              .swipes
-                                              .length >
-                                          1,
-                                  canDeleteAgentSwipe:
-                                      !isUser &&
-                                      widget
-                                              .state
-                                              .messages[index]
-                                              .agentSwipes
-                                              .length >
-                                          1,
-                                  beforeRegenerate: _maybeSeedGameTime,
-                                );
-                              },
-                          onSwipe: (id, direction) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            final dir = direction == 'right' ? 1 : -1;
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .changeSwipe(idx, dir, fromSwipe: true);
-                          },
-                          onAgentSwipe: (id, direction) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            final dir = direction == 'right' ? 1 : -1;
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .changeAgentSwipe(idx, dir, fromSwipe: true);
-                          },
-                          onChangeGreeting: (id, dir) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .setGreeting(idx, dir);
-                          },
-                          onOpenVariants: (id, kind) {
-                            unawaited(
-                              showVariantPickerSheet(
-                                context: context,
-                                ref: ref,
-                                charId: widget.charId,
-                                messageId: id,
-                                kind: kind,
-                              ),
-                            );
-                          },
-                          onRegenerate: (id, mode) async {
-                            if (!await _maybeSeedGameTime()) return;
-                            await ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .regenerateLastAssistant();
-                          },
-                          onRerunCleaner: (id) {
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .rerunCleaner(id);
-                          },
-                          onTranslateMessage: _onTranslateMessage,
-                          onToggleHidden: (id) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx >= 0) {
-                              ref
-                                  .read(chatProvider(widget.charId).notifier)
-                                  .toggleMessageHidden(idx);
-                            }
-                          },
-                          onToggleImageHidden: (id) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx >= 0) {
-                              ref
-                                  .read(chatProvider(widget.charId).notifier)
-                                  .toggleImageHidden(idx);
-                            }
-                          },
-                          onMemoryClick: (id) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            final msg = widget.state.messages[idx];
-                            if (msg.triggeredMemories.isNotEmpty) {
-                              _showTriggeredItemsSheet(
-                                context,
-                                memories: msg.triggeredMemories,
+                                  messageId: id,
+                                  kind: kind,
+                                ),
                               );
-                            }
-                          },
-                          onGuidedSwipe: (id, guidanceText) async {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            final msg = widget.state.messages[idx];
-                            final isLastAssistant =
-                                msg.role == 'assistant' &&
-                                idx == widget.state.messages.length - 1;
-                            if (isLastAssistant) {
+                            },
+                            onRegenerate: (id, mode) async {
                               if (!await _maybeSeedGameTime()) return;
                               await ref
                                   .read(chatProvider(widget.charId).notifier)
-                                  .regenerateLastAssistant(
-                                    guidanceText: guidanceText,
-                                  );
-                            }
-                          },
-                          onInjectClick: (id) {
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            if (idx < 0) return;
-                            final msg = widget.state.messages[idx];
-                            _showTriggeredItemsSheet(
-                              context,
-                              lorebooks: msg.triggeredLorebooks,
-                              memories: msg.triggeredMemories,
-                              regexes:
-                                  _webViewStateKey.currentState
-                                      ?.triggeredRegexesFor(id) ??
-                                  const [],
-                            );
-                          },
-                          onOutputLimitClick: (_) =>
-                              showOutputLimitSheet(context),
-                        ),
-                        editActions: EditActionsCallbacks(
-                          onEditSave: (id, text) async {
-                            // Every way the edit can fail to land is said to
-                            // the reader: a refusal that only closed the
-                            // editor looked like a save that lost the text.
-                            final idx = widget.state.messages.indexWhere(
-                              (m) => m.id == id,
-                            );
-                            MessageEditOutcome outcome;
-                            String? notice;
-                            if (idx < 0) {
-                              debugPrint(
-                                '[edit] save refused: $id not in chat',
-                              );
-                              outcome = MessageEditOutcome.gone;
-                            } else if (text.isEmpty) {
-                              // The page found no text to send: an emptied
-                              // editor, or none left in the row.
-                              debugPrint(
-                                '[edit] save refused: no text for $id',
-                              );
-                              outcome = MessageEditOutcome.unchanged;
-                              notice = 'edit_refused_empty';
-                            } else {
-                              outcome = await ref
+                                  .regenerateLastAssistant();
+                            },
+                            onRerunCleaner: (id) {
+                              ref
                                   .read(chatProvider(widget.charId).notifier)
-                                  .editMessage(
-                                    idx,
-                                    text,
-                                    tagStart: '<think>',
-                                    tagEnd: '</think>',
+                                  .rerunCleaner(id);
+                            },
+                            onTranslateMessage: _onTranslateMessage,
+                            onToggleHidden: (id) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx >= 0) {
+                                ref
+                                    .read(chatProvider(widget.charId).notifier)
+                                    .toggleMessageHidden(idx);
+                              }
+                            },
+                            onToggleImageHidden: (id) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx >= 0) {
+                                ref
+                                    .read(chatProvider(widget.charId).notifier)
+                                    .toggleImageHidden(idx);
+                              }
+                            },
+                            onMemoryClick: (id) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              final msg = widget.state.messages[idx];
+                              if (msg.triggeredMemories.isNotEmpty) {
+                                _showTriggeredItemsSheet(
+                                  context,
+                                  memories: msg.triggeredMemories,
+                                );
+                              }
+                            },
+                            onGuidedSwipe: (id, guidanceText) async {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              final msg = widget.state.messages[idx];
+                              final isLastAssistant =
+                                  msg.role == 'assistant' &&
+                                  idx == widget.state.messages.length - 1;
+                              if (isLastAssistant) {
+                                if (!await _maybeSeedGameTime()) return;
+                                await ref
+                                    .read(chatProvider(widget.charId).notifier)
+                                    .regenerateLastAssistant(
+                                      guidanceText: guidanceText,
+                                    );
+                              }
+                            },
+                            onInjectClick: (id) {
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              if (idx < 0) return;
+                              final msg = widget.state.messages[idx];
+                              _showTriggeredItemsSheet(
+                                context,
+                                lorebooks: msg.triggeredLorebooks,
+                                memories: msg.triggeredMemories,
+                                regexes:
+                                    _webViewStateKey.currentState
+                                        ?.triggeredRegexesFor(id) ??
+                                    const [],
+                              );
+                            },
+                            onOutputLimitClick: (_) =>
+                                showOutputLimitSheet(context),
+                          ),
+                          editActions: EditActionsCallbacks(
+                            onEditSave: (id, text) async {
+                              // Every way the edit can fail to land is said to
+                              // the reader: a refusal that only closed the
+                              // editor looked like a save that lost the text.
+                              final idx = widget.state.messages.indexWhere(
+                                (m) => m.id == id,
+                              );
+                              MessageEditOutcome outcome;
+                              String? notice;
+                              if (idx < 0) {
+                                debugPrint(
+                                  '[edit] save refused: $id not in chat',
+                                );
+                                outcome = MessageEditOutcome.gone;
+                              } else if (text.isEmpty) {
+                                // The page found no text to send: an emptied
+                                // editor, or none left in the row.
+                                debugPrint(
+                                  '[edit] save refused: no text for $id',
+                                );
+                                outcome = MessageEditOutcome.unchanged;
+                                notice = 'edit_refused_empty';
+                              } else {
+                                outcome = await ref
+                                    .read(chatProvider(widget.charId).notifier)
+                                    .editMessage(
+                                      idx,
+                                      text,
+                                      tagStart: '<think>',
+                                      tagEnd: '</think>',
+                                    );
+                              }
+                              if (!mounted ||
+                                  !context.mounted ||
+                                  ref.read(
+                                        editingMessageIdProvider(widget.charId),
+                                      ) !=
+                                      id) {
+                                return;
+                              }
+                              switch (outcome) {
+                                case MessageEditOutcome.busy:
+                                  // The editor stays open with the text in it.
+                                  GlazeToast.show(
+                                    context,
+                                    'edit_refused_busy'.tr(),
+                                    isWarning: true,
+                                    duration: 4000,
                                   );
-                            }
-                            if (!mounted ||
-                                !context.mounted ||
-                                ref.read(
-                                      editingMessageIdProvider(widget.charId),
-                                    ) !=
-                                    id) {
-                              return;
-                            }
-                            switch (outcome) {
-                              case MessageEditOutcome.busy:
-                                // The editor stays open with the text in it.
+                                  return;
+                                case MessageEditOutcome.gone:
+                                  notice = 'edit_refused_gone';
+                                case MessageEditOutcome.saved:
+                                case MessageEditOutcome.unchanged:
+                                  break;
+                              }
+                              if (notice != null) {
                                 GlazeToast.show(
                                   context,
-                                  'edit_refused_busy'.tr(),
+                                  notice.tr(),
                                   isWarning: true,
                                   duration: 4000,
                                 );
-                                return;
-                              case MessageEditOutcome.gone:
-                                notice = 'edit_refused_gone';
-                              case MessageEditOutcome.saved:
-                              case MessageEditOutcome.unchanged:
-                                break;
-                            }
-                            if (notice != null) {
-                              GlazeToast.show(
-                                context,
-                                notice.tr(),
-                                isWarning: true,
-                                duration: 4000,
+                              }
+                              ref
+                                      .read(
+                                        editingMessageIdProvider(
+                                          widget.charId,
+                                        ).notifier,
+                                      )
+                                      .state =
+                                  null;
+                            },
+                            onEditCancel: (id) {
+                              ref
+                                      .read(
+                                        editingMessageIdProvider(
+                                          widget.charId,
+                                        ).notifier,
+                                      )
+                                      .state =
+                                  null;
+                            },
+                            onEditFocusChange: (id, focused) {
+                              if (!focused) return;
+                              final activeEditingId = ref.read(
+                                editingMessageIdProvider(widget.charId),
                               );
-                            }
-                            ref
-                                    .read(
-                                      editingMessageIdProvider(
-                                        widget.charId,
-                                      ).notifier,
-                                    )
-                                    .state =
-                                null;
-                          },
-                          onEditCancel: (id) {
-                            ref
-                                    .read(
-                                      editingMessageIdProvider(
-                                        widget.charId,
-                                      ).notifier,
-                                    )
-                                    .state =
-                                null;
-                          },
-                          onEditFocusChange: (id, focused) {
-                            if (!focused) return;
-                            final activeEditingId = ref.read(
-                              editingMessageIdProvider(widget.charId),
-                            );
-                            if (activeEditingId == id &&
-                                widget.drawerCtrl.inputFocus.hasFocus) {
-                              widget.drawerCtrl.inputFocus.unfocus();
-                            }
-                          },
+                              if (activeEditingId == id &&
+                                  widget.drawerCtrl.inputFocus.hasFocus) {
+                                widget.drawerCtrl.inputFocus.unfocus();
+                              }
+                            },
+                          ),
+                          imageGenActions: ImageGenCallbacks(
+                            onImgRetry: (instruction, messageId, blockIndex) {
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .retryImageGenerationForMessage(
+                                    messageId,
+                                    failedOnly: true,
+                                    blockIndex: blockIndex,
+                                  );
+                            },
+                            onImgEnableRetry:
+                                (instruction, messageId, blockIndex) async {
+                                  await ref
+                                      .read(imageGenSettingsProvider.notifier)
+                                      .updateEnabled(true);
+                                  if (!mounted) return;
+                                  await ref
+                                      .read(
+                                        chatProvider(widget.charId).notifier,
+                                      )
+                                      .retryImageGenerationForMessage(
+                                        messageId,
+                                        failedOnly: true,
+                                        blockIndex: blockIndex,
+                                      );
+                                },
+                            onImgFind: (instruction, messageId, blockIndex) {
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .findImageOnDisk(
+                                    messageId,
+                                    instruction,
+                                    blockIndex: blockIndex,
+                                  );
+                            },
+                            onImgRegen: (instruction, messageId, blockIndex) {
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .retryImageGenerationForMessage(
+                                    messageId,
+                                    blockIndex: blockIndex,
+                                  );
+                            },
+                            onImgCancel: () {
+                              ref
+                                  .read(chatProvider(widget.charId).notifier)
+                                  .cancelImageGeneration();
+                            },
+                            onImgDownload: _downloadImage,
+                            onImgVariant:
+                                (messageId, blockIndex, variantIndex) {
+                                  ref
+                                      .read(
+                                        chatProvider(widget.charId).notifier,
+                                      )
+                                      .selectImageVariant(
+                                        messageId,
+                                        blockIndex,
+                                        variantIndex,
+                                      );
+                                },
+                            onImgOptions: _showImageOptionsSheet,
+                          ),
+                          scrollActions: ScrollCallbacks(
+                            onHeaderScroll: (hidden) {
+                              if (widget.onScrollDirection == null) return;
+                              widget.onScrollDirection!(
+                                hidden
+                                    ? ScrollDirection.reverse
+                                    : ScrollDirection.forward,
+                              );
+                            },
+                            onScrollToBottomVisibility: (visible) {
+                              if (!mounted || _showScrollToBottom == visible) {
+                                return;
+                              }
+                              setState(() => _showScrollToBottom = visible);
+                            },
+                            onScrollToTopVisibility: (visible) {
+                              if (!mounted || _showScrollToTop == visible) {
+                                return;
+                              }
+                              setState(() => _showScrollToTop = visible);
+                            },
+                          ),
+                          miscActions: MiscCallbacks(
+                            onStop: () {
+                              final notifier = ref.read(
+                                chatProvider(widget.charId).notifier,
+                              );
+                              if (widget.state.isGeneratingImage &&
+                                  !widget.state.isGenerating) {
+                                notifier.cancelImageGeneration();
+                              } else {
+                                notifier.abortGeneration();
+                              }
+                            },
+                            onSelectionAction: (action, text) {
+                              if (action == 'copy') {
+                                Clipboard.setData(ClipboardData(text: text));
+                              }
+                            },
+                            onSelectionChange: (ids) {
+                              if (mounted) {
+                                setState(() {
+                                  _selectionCtrl.updateSelection(ids);
+                                });
+                              }
+                            },
+                            onImageClick: (imageUrl) {
+                              _showImageViewer(context, imageUrl);
+                            },
+                          ),
+                          isSelectionMode: _selectionCtrl.isSelectionMode,
+                          searchQuery: widget.search.searchQuery,
+                          // As the page numbers them: over the window it holds.
+                          searchCurrentIndex: widget.search.pageMatchIndex(
+                            widget.state.visibleStartIndex,
+                          ),
+                          searchActiveIndex: widget.search.searchCurrentIndex,
+                          searchRevision: widget.search.searchRevision,
                         ),
-                        imageGenActions: ImageGenCallbacks(
-                          onImgRetry: (instruction, messageId, blockIndex) {
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .retryImageGenerationForMessage(
-                                  messageId,
-                                  failedOnly: true,
-                                  blockIndex: blockIndex,
-                                );
-                          },
-                          onImgEnableRetry:
-                              (instruction, messageId, blockIndex) async {
-                                await ref
-                                    .read(imageGenSettingsProvider.notifier)
-                                    .updateEnabled(true);
-                                if (!mounted) return;
-                                await ref
-                                    .read(chatProvider(widget.charId).notifier)
-                                    .retryImageGenerationForMessage(
-                                      messageId,
-                                      failedOnly: true,
-                                      blockIndex: blockIndex,
-                                    );
-                              },
-                          onImgFind: (instruction, messageId, blockIndex) {
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .findImageOnDisk(
-                                  messageId,
-                                  instruction,
-                                  blockIndex: blockIndex,
-                                );
-                          },
-                          onImgRegen: (instruction, messageId, blockIndex) {
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .retryImageGenerationForMessage(
-                                  messageId,
-                                  blockIndex: blockIndex,
-                                );
-                          },
-                          onImgCancel: () {
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .cancelImageGeneration();
-                          },
-                          onImgDownload: _downloadImage,
-                          onImgVariant: (messageId, blockIndex, variantIndex) {
-                            ref
-                                .read(chatProvider(widget.charId).notifier)
-                                .selectImageVariant(
-                                  messageId,
-                                  blockIndex,
-                                  variantIndex,
-                                );
-                          },
-                          onImgOptions: _showImageOptionsSheet,
-                        ),
-                        scrollActions: ScrollCallbacks(
-                          onHeaderScroll: (hidden) {
-                            if (widget.onScrollDirection == null) return;
-                            widget.onScrollDirection!(
-                              hidden
-                                  ? ScrollDirection.reverse
-                                  : ScrollDirection.forward,
-                            );
-                          },
-                          onScrollToBottomVisibility: (visible) {
-                            if (!mounted || _showScrollToBottom == visible) {
-                              return;
-                            }
-                            setState(() => _showScrollToBottom = visible);
-                          },
-                          onScrollToTopVisibility: (visible) {
-                            if (!mounted || _showScrollToTop == visible) {
-                              return;
-                            }
-                            setState(() => _showScrollToTop = visible);
-                          },
-                        ),
-                        miscActions: MiscCallbacks(
-                          onStop: () {
-                            final notifier = ref.read(
-                              chatProvider(widget.charId).notifier,
-                            );
-                            if (widget.state.isGeneratingImage &&
-                                !widget.state.isGenerating) {
-                              notifier.cancelImageGeneration();
-                            } else {
-                              notifier.abortGeneration();
-                            }
-                          },
-                          onSelectionAction: (action, text) {
-                            if (action == 'copy') {
-                              Clipboard.setData(ClipboardData(text: text));
-                            }
-                          },
-                          onSelectionChange: (ids) {
-                            if (mounted) {
-                              setState(() {
-                                _selectionCtrl.updateSelection(ids);
-                              });
-                            }
-                          },
-                          onImageClick: (imageUrl) {
-                            _showImageViewer(context, imageUrl);
-                          },
-                        ),
-                        isSelectionMode: _selectionCtrl.isSelectionMode,
-                        searchQuery: widget.search.searchQuery,
-                        // As the page numbers them: over the window it holds.
-                        searchCurrentIndex: widget.search.pageMatchIndex(
-                          widget.state.visibleStartIndex,
-                        ),
-                        searchActiveIndex: widget.search.searchCurrentIndex,
-                        searchRevision: widget.search.searchRevision,
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            // The scroll buttons, the context card and the status cards are
-            // drawn by the page too (chrome/scroll.js, chrome/cards.js), in its
-            // own stacking order: under the header and the composer. These
-            // widgets keep the cards' logic and lay out nothing; positioned at
-            // a point so their empty boxes never size the Stack.
-            Positioned(
-              left: 0,
-              top: 0,
-              child: Stack(
-                children: [
-                  if (showContextCard)
-                    ContextCoverageCard(
+              // The scroll buttons, the context card and the status cards are
+              // drawn by the page too (chrome/scroll.js, chrome/cards.js), in its
+              // own stacking order: under the header and the composer. These
+              // widgets keep the cards' logic and lay out nothing; positioned at
+              // a point so their empty boxes never size the Stack.
+              Positioned(
+                left: 0,
+                top: 0,
+                child: Stack(
+                  children: [
+                    if (showContextCard)
+                      ContextCoverageCard(
+                        channel: widget.chrome,
+                        charId: widget.charId,
+                        memory: hasMemoryActivity ? memoryActivity : null,
+                        expanded: _contextCardExpanded,
+                        hidden: widget.isHeaderHidden,
+                        sessionId: widget.state.session?.id,
+                        onToggle: () {
+                          setState(() {
+                            _contextCardExpanded = !_contextCardExpanded;
+                          });
+                        },
+                      ),
+                    PostCleanerStatusCard(channel: widget.chrome),
+                    StudioStatusCard(channel: widget.chrome),
+                    PostGenStatusCard(
                       channel: widget.chrome,
-                      charId: widget.charId,
-                      memory: hasMemoryActivity ? memoryActivity : null,
-                      expanded: _contextCardExpanded,
-                      hidden: widget.isHeaderHidden,
                       sessionId: widget.state.session?.id,
-                      onToggle: () {
+                    ),
+                  ],
+                ),
+              ),
+              // The composer and the drawer are drawn by the page; these keep
+              // their logic, and what Flutter lays over them (guide anchors, the
+              // desktop drop targets). In page coordinates: the WebView's box.
+              Positioned.fill(
+                child: Builder(
+                  builder: (context) {
+                    final allSelectedHidden = _selectionCtrl.allSelectedHidden(
+                      widget.state.messages,
+                    );
+                    final canDeleteSelected = _selectionCtrl.canDeleteSelection(
+                      widget.state.messages,
+                    );
+                    return ChatComposerHost(
+                      key: ValueKey(widget.state.session?.id),
+                      channel: widget.chrome,
+                      composerFocus: widget.drawerCtrl.inputFocus,
+                      charId: widget.charId,
+                      initialDraft: widget.state.session?.draft ?? '',
+                      onDraftChanged: (text) {
+                        ref
+                            .read(chatProvider(widget.charId).notifier)
+                            .saveDraft(text);
+                      },
+                      showSearchControls: widget.search.showSearch,
+                      searchMatchCount: widget.search.matchCount,
+                      searchCurrentIndex: widget.search.searchCurrentIndex,
+                      onSearchNext: widget.search.onSearchNext,
+                      onSearchPrev: widget.search.onSearchPrev,
+                      isEditingMessage: isEditingMessage,
+                      isSelectionMode: _selectionCtrl.isSelectionMode,
+                      selectedCount: _selectionCtrl.selectedMessageIds.length,
+                      allSelectedHidden: allSelectedHidden,
+                      canDeleteSelected: canDeleteSelected,
+                      onCancelSelection: () {
                         setState(() {
-                          _contextCardExpanded = !_contextCardExpanded;
+                          _selectionCtrl.clearSelection();
                         });
                       },
-                    ),
-                  PostCleanerStatusCard(channel: widget.chrome),
-                  StudioStatusCard(channel: widget.chrome),
-                  PostGenStatusCard(
-                    channel: widget.chrome,
-                    sessionId: widget.state.session?.id,
-                  ),
-                ],
-              ),
-            ),
-            // The composer and the drawer are drawn by the page; these keep
-            // their logic, and what Flutter lays over them (guide anchors, the
-            // desktop drop targets). In page coordinates: the WebView's box.
-            Positioned.fill(
-              child: Builder(
-                builder: (context) {
-                  final allSelectedHidden = _selectionCtrl.allSelectedHidden(
-                    widget.state.messages,
-                  );
-                  final canDeleteSelected = _selectionCtrl.canDeleteSelection(
-                    widget.state.messages,
-                  );
-                  return ChatComposerHost(
-                    key: ValueKey(widget.state.session?.id),
-                    channel: widget.chrome,
-                    composerFocus: widget.drawerCtrl.inputFocus,
-                    charId: widget.charId,
-                    initialDraft: widget.state.session?.draft ?? '',
-                    onDraftChanged: (text) {
-                      ref
-                          .read(chatProvider(widget.charId).notifier)
-                          .saveDraft(text);
-                    },
-                    showSearchControls: widget.search.showSearch,
-                    searchMatchCount: widget.search.matchCount,
-                    searchCurrentIndex: widget.search.searchCurrentIndex,
-                    onSearchNext: widget.search.onSearchNext,
-                    onSearchPrev: widget.search.onSearchPrev,
-                    isEditingMessage: isEditingMessage,
-                    isSelectionMode: _selectionCtrl.isSelectionMode,
-                    selectedCount: _selectionCtrl.selectedMessageIds.length,
-                    allSelectedHidden: allSelectedHidden,
-                    canDeleteSelected: canDeleteSelected,
-                    onCancelSelection: () {
-                      setState(() {
-                        _selectionCtrl.clearSelection();
-                      });
-                    },
-                    // The WebView owns the selection set, so the range
-                    // buttons ask it to extend (or clear) the run; the
-                    // resulting onSelectionChange updates the toolbar.
-                    onSelectAbove: () {
-                      _webViewStateKey.currentState?.selectMessagesAbove();
-                    },
-                    onSelectBelow: () {
-                      _webViewStateKey.currentState?.selectMessagesBelow();
-                    },
-                    onHideSelected: () async {
-                      // hideSelected drops the selection synchronously;
-                      // rebuild before awaiting so the toolbar closes on the
-                      // frame of the tap.
-                      final pending = _selectionCtrl.hideSelected(
-                        ref,
-                        widget.charId,
-                        widget.state.messages,
-                      );
-                      setState(() {});
-                      await pending;
-                    },
-                    onDeleteSelected: () async {
-                      if (!await confirmMessageDeletion(
-                        context,
-                        ref,
-                        sessionId: widget.state.session?.id,
-                      )) {
-                        return;
-                      }
-                      if (!mounted || !context.mounted) return;
-                      // deleteSelected drops the selection synchronously;
-                      // rebuild before awaiting so the toolbar closes with
-                      // the messages instead of after the DB cleanup.
-                      final pending = _selectionCtrl.deleteSelected(
-                        ref,
-                        widget.charId,
-                        widget.state.messages,
-                      );
-                      if (mounted) setState(() {});
-                      await pending;
-                      if (mounted) setState(() {});
-                    },
-                    isDrawerOpen:
-                        widget.drawerCtrl.drawerOpen ||
-                        widget.drawerCtrl.switchingToDrawer,
-                    virtualKeyboardSend: widget.virtualKeyboardSend,
-                    enterToSend: widget.enterToSend,
-                    canSend: () =>
-                        _ensurePersonaSelected() &&
-                        _ensureApiSelected() &&
-                        _ensureContextFits(),
-                    onSend: (text) async {
-                      if (text.trim().isEmpty) return false;
-                      if (!await _maybeSeedGameTime()) return false;
-                      // The follow is armed by the sync dispatcher on the
-                      // rising edge of the send window, which is the
-                      // dispatch that appends the bubble.
-                      return ref
-                          .read(chatProvider(widget.charId).notifier)
-                          .trySendMessage(text);
-                    },
-                    onSendWithGuidance: (text, guidance) async {
-                      if (text.trim().isEmpty) return false;
-                      if (!await _maybeSeedGameTime()) return false;
-                      return ref
-                          .read(chatProvider(widget.charId).notifier)
-                          .trySendMessage(text, guidanceText: guidance);
-                    },
-                    onSendWithImages:
-                        (text, guidanceText, imageDataUrls) async {
-                          if (!await _maybeSeedGameTime()) return false;
-                          return ref
-                              .read(chatProvider(widget.charId).notifier)
-                              .trySendMessage(
-                                text,
-                                guidanceText: guidanceText,
-                                imageDataUrls: imageDataUrls,
-                              );
-                        },
-                    // The send window counts: the button turns into Stop on
-                    // the tap of Send, not once the message is written and the
-                    // reply starts, and Stop there calls the send off.
-                    isGenerating:
-                        widget.state.isGenerating ||
-                        widget.state.isSendPending,
-                    isGeneratingImage: widget.state.isGeneratingImage,
-                    isPostGenRunning: widget.state.isPostGenRunning,
-                    // Always wired: the composer offers Stop only while
-                    // something runs, including a send it is still handing
-                    // over, before any of these flags is up.
-                    onStop: () {
-                      final notifier = ref.read(
-                        chatProvider(widget.charId).notifier,
-                      );
-                      if (widget.state.isGeneratingImage &&
-                          !widget.state.isGenerating) {
-                        notifier.cancelImageGeneration();
-                      } else {
-                        notifier.abortGeneration();
-                      }
-                    },
-                    // On desktop the drawer lives in the right sidebar and the
-                    // bottom drawer is never rendered — the button would only
-                    // animate an empty gap open, so it is left out.
-                    onMagicDrawer: isDesktopLayout(context)
-                        ? null
-                        : () {
-                            // Edit mode never survives a close: it drives the
-                            // drawer's badges *and* the composer row's, and a
-                            // flag left standing would greet the next open
-                            // with arrows nobody asked for.
-                            if (!widget.drawerCtrl.drawerOpen) {
-                              ref
-                                      .read(chatDrawerEditingProvider.notifier)
-                                      .state =
-                                  false;
-                            }
-                            widget.drawerCtrl.toggleDrawer(context);
+                      // The WebView owns the selection set, so the range
+                      // buttons ask it to extend (or clear) the run; the
+                      // resulting onSelectionChange updates the toolbar.
+                      onSelectAbove: () {
+                        _webViewStateKey.currentState?.selectMessagesAbove();
+                      },
+                      onSelectBelow: () {
+                        _webViewStateKey.currentState?.selectMessagesBelow();
+                      },
+                      onHideSelected: () async {
+                        // hideSelected drops the selection synchronously;
+                        // rebuild before awaiting so the toolbar closes on the
+                        // frame of the tap.
+                        final pending = _selectionCtrl.hideSelected(
+                          ref,
+                          widget.charId,
+                          widget.state.messages,
+                        );
+                        setState(() {});
+                        await pending;
+                      },
+                      onDeleteSelected: () async {
+                        if (!await confirmMessageDeletion(
+                          context,
+                          ref,
+                          sessionId: widget.state.session?.id,
+                        )) {
+                          return;
+                        }
+                        if (!mounted || !context.mounted) return;
+                        // deleteSelected drops the selection synchronously;
+                        // rebuild before awaiting so the toolbar closes with
+                        // the messages instead of after the DB cleanup.
+                        final pending = _selectionCtrl.deleteSelected(
+                          ref,
+                          widget.charId,
+                          widget.state.messages,
+                        );
+                        if (mounted) setState(() {});
+                        await pending;
+                        if (mounted) setState(() {});
+                      },
+                      isDrawerOpen:
+                          widget.drawerCtrl.drawerOpen ||
+                          widget.drawerCtrl.switchingToDrawer,
+                      virtualKeyboardSend: widget.virtualKeyboardSend,
+                      enterToSend: widget.enterToSend,
+                      canSend: () =>
+                          _ensurePersonaSelected() &&
+                          _ensureApiSelected() &&
+                          _ensureContextFits(),
+                      onSend: (text) async {
+                        if (text.trim().isEmpty) return false;
+                        if (!await _maybeSeedGameTime()) return false;
+                        // The follow is armed by the sync dispatcher on the
+                        // rising edge of the send window, which is the
+                        // dispatch that appends the bubble.
+                        return ref
+                            .read(chatProvider(widget.charId).notifier)
+                            .trySendMessage(text);
+                      },
+                      onSendWithGuidance: (text, guidance) async {
+                        if (text.trim().isEmpty) return false;
+                        if (!await _maybeSeedGameTime()) return false;
+                        return ref
+                            .read(chatProvider(widget.charId).notifier)
+                            .trySendMessage(text, guidanceText: guidance);
+                      },
+                      onSendWithImages:
+                          (text, guidanceText, imageDataUrls) async {
+                            if (!await _maybeSeedGameTime()) return false;
+                            return ref
+                                .read(chatProvider(widget.charId).notifier)
+                                .trySendMessage(
+                                  text,
+                                  guidanceText: guidanceText,
+                                  imageDataUrls: imageDataUrls,
+                                );
                           },
-                    beforeGeneration: _beforeQuickReply,
-                    onImpersonate: (guidance) => ref
-                        .read(chatProvider(widget.charId).notifier)
-                        .impersonate(guidanceText: guidance),
-                  );
-                },
-              ),
-            ),
-            // Positioned so the zero-sized host never decides the Stack's
-            // size: a lone non-positioned child makes the whole chat body
-            // collapse to 0x0 (and take the WebView with it) the moment the
-            // drawer opens.
-            if (renderDrawer)
-              Positioned.fill(
-                child: ChatDrawerHost(
-                  channel: widget.chrome,
-                  charId: widget.charId,
-                  beforeGeneration: _beforeQuickReply,
-                  onClose: () => widget.drawerCtrl.closeDrawer(),
-                  disableEffects:
-                      batterySaver && widget.drawerCtrl.isDrawerAnimating,
-                  onScrollToMessage: (id) => _scrollToTargetMessage(id),
+                      // The send window counts: the button turns into Stop on
+                      // the tap of Send, not once the message is written and the
+                      // reply starts, and Stop there calls the send off.
+                      isGenerating:
+                          widget.state.isGenerating ||
+                          widget.state.isSendPending,
+                      isGeneratingImage: widget.state.isGeneratingImage,
+                      isPostGenRunning: widget.state.isPostGenRunning,
+                      // Always wired: the composer offers Stop only while
+                      // something runs, including a send it is still handing
+                      // over, before any of these flags is up.
+                      onStop: () {
+                        final notifier = ref.read(
+                          chatProvider(widget.charId).notifier,
+                        );
+                        if (widget.state.isGeneratingImage &&
+                            !widget.state.isGenerating) {
+                          notifier.cancelImageGeneration();
+                        } else {
+                          notifier.abortGeneration();
+                        }
+                      },
+                      // On desktop the drawer lives in the right sidebar and the
+                      // bottom drawer is never rendered — the button would only
+                      // animate an empty gap open, so it is left out.
+                      onMagicDrawer: isDesktopLayout(context)
+                          ? null
+                          : () {
+                              // Edit mode never survives a close: it drives the
+                              // drawer's badges *and* the composer row's, and a
+                              // flag left standing would greet the next open
+                              // with arrows nobody asked for.
+                              if (!widget.drawerCtrl.drawerOpen) {
+                                ref
+                                        .read(
+                                          chatDrawerEditingProvider.notifier,
+                                        )
+                                        .state =
+                                    false;
+                              }
+                              widget.drawerCtrl.toggleDrawer(context);
+                            },
+                      beforeGeneration: _beforeQuickReply,
+                      onImpersonate: (guidance) => ref
+                          .read(chatProvider(widget.charId).notifier)
+                          .impersonate(guidanceText: guidance),
+                    );
+                  },
                 ),
               ),
-            // Guide tours point at the header through these.
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ValueListenableBuilder<ChromeLayoutReport>(
-                  valueListenable: widget.chrome.layout,
-                  builder: (context, layout, _) => Stack(
-                    children: [
-                      chromeAnchor(GuideIds.chatHeader, layout.headerBlock),
-                      chromeAnchor(GuideIds.chatSearch, layout.searchButton),
-                    ],
+              // Positioned so the zero-sized host never decides the Stack's
+              // size: a lone non-positioned child makes the whole chat body
+              // collapse to 0x0 (and take the WebView with it) the moment the
+              // drawer opens.
+              if (renderDrawer)
+                Positioned.fill(
+                  child: ChatDrawerHost(
+                    channel: widget.chrome,
+                    charId: widget.charId,
+                    beforeGeneration: _beforeQuickReply,
+                    onClose: () => widget.drawerCtrl.closeDrawer(),
+                    disableEffects:
+                        batterySaver && widget.drawerCtrl.isDrawerAnimating,
+                    onScrollToMessage: (id) => _scrollToTargetMessage(id),
+                  ),
+                ),
+              // Guide tours point at the header through these.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ValueListenableBuilder<ChromeLayoutReport>(
+                    valueListenable: widget.chrome.layout,
+                    builder: (context, layout, _) => Stack(
+                      children: [
+                        chromeAnchor(GuideIds.chatHeader, layout.headerBlock),
+                        chromeAnchor(GuideIds.chatSearch, layout.searchButton),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );

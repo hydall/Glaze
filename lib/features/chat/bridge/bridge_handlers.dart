@@ -56,6 +56,7 @@ const Map<String, HandlerSpec> bridgeHandlers = {
   'onScrollToBottomVisibility': HandlerSpec(HandlerKind.boolArg),
   'onScrollToTopVisibility': HandlerSpec(HandlerKind.boolArg),
   'onMessageScriptBlocked': HandlerSpec(HandlerKind.noArgs),
+  'onUserActivity': HandlerSpec(HandlerKind.noArgs),
   'onLinkClick': HandlerSpec(HandlerKind.stringArg),
   'onImageClick': HandlerSpec(HandlerKind.stringArg),
   'onImgDownload': HandlerSpec(HandlerKind.stringArg),
