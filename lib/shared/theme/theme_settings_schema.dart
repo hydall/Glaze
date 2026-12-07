@@ -267,6 +267,7 @@ const kThemeSettingFields = <String>{
   'hideMessageId',
   'hideGenerationTime',
   'hideTokenCount',
+  'hideTps',
   'userQuoteColor',
   'charQuoteColor',
   'userTextColor',

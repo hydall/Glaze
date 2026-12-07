@@ -1019,14 +1019,19 @@
 .gen-time-wrapper { display: inline-block; }
 .gen-time { transition: opacity 0.15s; }
 .token-count-inline { display: inline-flex; align-items: center; }
+.tps-inline { display: inline-flex; align-items: center; font-variant-numeric: tabular-nums; }
 
 /* Message visibility settings (toggled via Bridge.setMessageSettings) */
 .hide-message-id .msg-index { display: none !important; }
 .hide-gen-time .gen-stat > svg:first-child,
 .hide-gen-time .gen-stat .gen-time-wrapper { display: none !important; }
 .hide-token-count .gen-stat .token-count-inline { display: none !important; }
-/* Hide the entire gen-stat container when both gen-time AND token-count are hidden */
-.hide-gen-time.hide-token-count .gen-stat { display: none !important; }
+.hide-tps .gen-stat .tps-inline { display: none !important; }
+/* Drop leading gaps when preceding stat items are hidden via settings */
+.hide-gen-time .gen-stat .token-count-inline { margin-left: 0 !important; }
+.hide-gen-time.hide-token-count .gen-stat .tps-inline { margin-left: 0 !important; }
+/* Hide the entire gen-stat container when gen-time, token-count, AND tps are hidden */
+.hide-gen-time.hide-token-count.hide-tps .gen-stat { display: none !important; }
 /* The "Re-run cleaner" button drives the Studio-only POST-cleaner; hide it when
    Studio is disabled for the session (pressing it would be a silent no-op). */
 .hide-rerun-cleaner .msg-rerun-cleaner { display: none !important; }

@@ -12,6 +12,7 @@ void main() {
       hideMessageId: true,
       hideGenerationTime: true,
       hideTokenCount: true,
+      hideTps: true,
       groupDialogs: true,
       batterySaver: false,
       batterySaverMode: BatterySaverMode.off,

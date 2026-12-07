@@ -7,6 +7,7 @@ import { writeShadowContent } from './markdown.js';
 import { sanitizeMessageHtml } from '../bridge/html_sanitizer.js';
 import { rewriteTargetSelectors } from './target_toggle.js';
 import {
+  computeTps,
   defaultName,
   formatDate,
   formatDateDisplay,
@@ -521,8 +522,10 @@ if (messageData.isEditing) classes.push('editing');
     stat.className = 'gen-stat';
     const hasGen = genTime && genTime !== '0s';
     const hasTokens = tokenCount && tokenCount > 0;
+    const tps = hasGen && hasTokens ? computeTps(genTime, tokenCount) : '';
     if (hasGen) stat.appendChild(this._buildGenTime(genTime, clockMargin));
     if (hasTokens) stat.appendChild(this._createTokenCount(tokenCount, hasGen));
+    if (tps) stat.appendChild(this._createTps(tps, hasGen || hasTokens));
     return stat;
   }
 
@@ -570,7 +573,48 @@ if (messageData.isEditing) classes.push('editing');
       existing.textContent = `${tokenCount}t`;
       return;
     }
-    stat.appendChild(this._createTokenCount(tokenCount, hasGen));
+    const tpsEl = stat.querySelector('.tps-inline');
+    const tc = this._createTokenCount(tokenCount, hasGen);
+    if (tpsEl) stat.insertBefore(tc, tpsEl);
+    else stat.appendChild(tc);
+  }
+
+  /* Bolt icon + `N.N t/s` throughput badge. */
+  _createTps(tpsText, hasPreceding) {
+    const el = document.createElement('div');
+    el.className = 'tps-inline';
+    if (hasPreceding) el.style.marginLeft = '6px';
+    const bolt = document.createElement('span');
+    bolt.innerHTML = ICON.bolt;
+    bolt.firstChild.style.cssText = 'width:12px;height:12px;fill:currentColor;margin-right:2px;';
+    el.appendChild(bolt.firstChild);
+    const t = document.createElement('span');
+    t.textContent = tpsText;
+    el.appendChild(t);
+    return el;
+  }
+
+  /* Make `stat` show `tpsText`, creating or updating `.tps-inline` in place. */
+  _reconcileTps(stat, tpsText, hasPreceding) {
+    if (!stat || !tpsText) return;
+    const existing = stat.querySelector('.tps-inline');
+    if (existing) {
+      existing.style.marginLeft = hasPreceding ? '6px' : '';
+      const label = existing.querySelector('span:last-child');
+      if (label) label.textContent = tpsText;
+      return;
+    }
+    stat.appendChild(this._createTps(tpsText, hasPreceding));
+  }
+
+  /* Drops `.tps-inline` from the gen-stat row in `meta`, and the row itself
+     when nothing else is left in it. */
+  _removeTps(meta) {
+    const stat = meta?.querySelector('.gen-stat:not(.msg-index)');
+    const tpsEl = stat?.querySelector('.tps-inline');
+    if (!tpsEl) return;
+    tpsEl.remove();
+    if (!stat.firstElementChild) stat.remove();
   }
 
   /* Same contract for the elapsed-time badge: a gen-stat that was built from
@@ -601,6 +645,8 @@ if (messageData.isEditing) classes.push('editing');
     wrapper.remove();
     const tokens = stat.querySelector('.token-count-inline');
     if (tokens) tokens.style.marginLeft = '';
+    const tps = stat.querySelector('.tps-inline');
+    if (tps && !tokens) tps.style.marginLeft = '';
     if (!stat.firstElementChild) stat.remove();
   }
 
@@ -1056,6 +1102,7 @@ if (messageData.isEditing) classes.push('editing');
 
     const hasGen = msg.genTime && msg.genTime !== '0s';
     const hasTokens = msg.tokens && msg.tokens > 0 && !msg.isTyping;
+    const tps = hasGen && hasTokens ? computeTps(msg.genTime, msg.tokens) : '';
     const hasTrigger = (msg.triggeredLorebooks && msg.triggeredLorebooks.length) ||
                        (msg.triggeredMemories && msg.triggeredMemories.length) ||
                        (msg.triggeredRegexes && msg.triggeredRegexes.length);
@@ -1096,6 +1143,11 @@ if (messageData.isEditing) classes.push('editing');
         // find nothing and the badge would never come back.
         this._reconcileTokenCount(genStatBubble, msg.tokens, hasGen);
         this._reconcileTokenCount(genStatFooter, msg.tokens, hasGen);
+      }
+
+      if (tps) {
+        this._reconcileTps(genStatBubble, tps, hasGen || hasTokens);
+        this._reconcileTps(genStatFooter, tps, hasGen || hasTokens);
       }
 
       if (!genStatBubble && bubbleMeta && (hasGen || hasTokens)) {
@@ -1140,6 +1192,15 @@ if (messageData.isEditing) classes.push('editing');
       // drop any stale count left over from a sibling variation so the old
       // value isn't shown during the generation animation.
       sectionEl.querySelectorAll('.token-count-inline').forEach((el) => el.remove());
+    }
+
+    if (
+      !tps &&
+      !msg.isTyping &&
+      (msg.role !== undefined || msg.genTime !== undefined || msg.tokens !== undefined)
+    ) {
+      this._removeTps(bubbleMeta);
+      this._removeTps(footerMeta);
     }
 
     if (hasTrigger) {

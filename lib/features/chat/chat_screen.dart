@@ -2036,6 +2036,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                         hideTokenCount:
                             preset.hideTokenCount ??
                             (appSettings?.hideTokenCount ?? false),
+                        hideTps:
+                            preset.hideTps ?? (appSettings?.hideTps ?? false),
                         disableSwipeRegeneration:
                             appSettings?.disableSwipeRegeneration ?? false,
                         disableStreamAutoScroll:

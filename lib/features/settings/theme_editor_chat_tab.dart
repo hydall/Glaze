@@ -544,6 +544,17 @@ class _ChatRows {
                 onUpdate((p) => p.copyWith(hideTokenCount: !show)),
           ),
         ];
+      case 'hideTps':
+        return [
+          _MetaOverrideRow(
+            label: label ?? 'menu_show_tps'.tr(),
+            overridden: preset.hideTps != null,
+            shown: !(preset.hideTps ?? app.hideTps),
+            onOverrideChanged: (on) =>
+                onUpdate((p) => p.copyWith(hideTps: on ? app.hideTps : null)),
+            onChanged: (show) => onUpdate((p) => p.copyWith(hideTps: !show)),
+          ),
+        ];
       case 'userQuoteColor':
         return [
           _textColor(
