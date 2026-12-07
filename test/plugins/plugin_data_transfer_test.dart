@@ -204,4 +204,63 @@ void main() {
       'notes': '[mine]',
     });
   });
+
+  test(
+    'clear removes storage, variables and files while keeping audit logs and other plugins untouched',
+    () async {
+      await seed('a.b', 'mine');
+      await seed('c.d', 'theirs');
+      await variables.update('a.b', 'shared', null, (r) => r['common'] = 'ok');
+      final history = File('${store.dataDir('a.b')}/history.json');
+      final network = File('${store.dataDir('a.b')}/network.json');
+      await history.writeAsString('{"requests":{}}');
+      await network.writeAsString('{"hosts":{}}');
+
+      await transfer.clear('a.b');
+
+      final f = PluginFileStore(dataDir: store.dataDir('a.b'));
+      expect(await f.readStorage(), isEmpty);
+      expect(await variables.read('a.b', 'global', null), isEmpty);
+      expect(await variables.read('a.b', 'chat', 's1'), isEmpty);
+      expect(
+        await variables.read('a.b', 'message', 's1', messageId: 'm1'),
+        isEmpty,
+      );
+      expect(
+        f.resolve('a.png', scope: 'global', sessionId: null).file.existsSync(),
+        isFalse,
+      );
+      expect(
+        f.resolve('c.txt', scope: 'chat', sessionId: 's1').file.existsSync(),
+        isFalse,
+      );
+      expect(
+        f.resolve('x.bin', scope: 'tmp', sessionId: null).file.existsSync(),
+        isFalse,
+      );
+
+      expect(history.existsSync(), isTrue);
+      expect(network.existsSync(), isTrue);
+      expect(await variables.read('a.b', 'shared', null), {'common': 'ok'});
+
+      final other = PluginFileStore(dataDir: store.dataDir('c.d'));
+      expect(await other.readStorage(), {'notes': '[theirs]'});
+      expect(await variables.read('c.d', 'global', null), {'tag': 'theirs'});
+      expect(await variables.read('c.d', 'chat', 's1'), {'mood': 'theirs'});
+      expect(
+        other
+            .resolve('a.png', scope: 'global', sessionId: null)
+            .file
+            .existsSync(),
+        isTrue,
+      );
+    },
+  );
+
+  test('clear succeeds when a plugin has no stored data yet', () async {
+    await transfer.clear('fresh.plugin');
+    final f = PluginFileStore(dataDir: store.dataDir('fresh.plugin'));
+    expect(await f.readStorage(), isEmpty);
+    expect(await variables.read('fresh.plugin', 'global', null), isEmpty);
+  });
 }

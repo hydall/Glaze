@@ -208,6 +208,16 @@ void _showPluginMenu(
         },
       ),
       BottomSheetItem(
+        label: 'plugins_data_clear'.tr(),
+        hint: 'plugins_data_clear_hint'.tr(),
+        icon: Icons.delete_sweep_outlined,
+        isDestructive: true,
+        onTap: () {
+          Navigator.of(context, rootNavigator: true).pop();
+          clearPluginData(context, ref, plugin);
+        },
+      ),
+      BottomSheetItem(
         label: 'plugins_uninstall'.tr(),
         icon: Icons.delete_outline_rounded,
         isDestructive: true,

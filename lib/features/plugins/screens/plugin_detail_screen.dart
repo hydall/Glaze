@@ -570,6 +570,12 @@ class _PluginDetailScreenState extends ConsumerState<PluginDetailScreen> {
                 subtitle: 'plugins_data_import_hint'.tr(),
                 onTap: () => importPluginData(context, ref, plugin),
               ),
+              MenuItem(
+                icon: Icons.delete_sweep_outlined,
+                label: 'plugins_data_clear'.tr(),
+                subtitle: 'plugins_data_clear_hint'.tr(),
+                onTap: () => clearPluginData(context, ref, plugin),
+              ),
             ],
           ),
         ],
@@ -1043,6 +1049,40 @@ Future<void> importPluginData(
       'plugins_data_import_failed'.tr(namedArgs: {'error': reason}),
       isError: true,
       showCopyButton: e is! PluginDataException,
+    );
+  }
+}
+
+/// Asks before resetting [plugin]'s settings to defaults and deleting its
+/// saved data, variables and files. Permissions stay as they are.
+Future<void> clearPluginData(
+  BuildContext context,
+  WidgetRef ref,
+  InstalledPlugin plugin,
+) async {
+  final proceed = await GlazeBottomSheet.show<bool>(
+    context,
+    title: 'plugins_data_clear'.tr(),
+    bigInfo: BottomSheetBigInfo(
+      icon: Icons.delete_sweep_outlined,
+      description: 'plugins_data_clear_confirm'.tr(),
+      buttonText: 'plugins_data_clear_button'.tr(),
+      buttonIcon: Icons.delete_sweep_outlined,
+      onButtonTap: () => Navigator.of(context, rootNavigator: true).pop(true),
+    ),
+  );
+  if (proceed != true || !context.mounted) return;
+  try {
+    await ref.read(pluginLibraryProvider.notifier).clearData(plugin.id);
+    if (!context.mounted) return;
+    GlazeToast.show(context, 'plugins_data_cleared'.tr());
+  } catch (e) {
+    if (!context.mounted) return;
+    GlazeToast.show(
+      context,
+      'plugins_data_clear_failed'.tr(namedArgs: {'error': '$e'}),
+      isError: true,
+      showCopyButton: true,
     );
   }
 }

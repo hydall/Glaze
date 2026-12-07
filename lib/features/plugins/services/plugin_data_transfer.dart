@@ -171,6 +171,19 @@ class PluginDataTransfer {
     return PluginDataImport(config: config, skippedChats: skipped);
   }
 
+  /// Clears everything [id] keeps on its own: `localStorage`, variables
+  /// (global and per chat) and files (`global`, `chat` and `tmp`). Audit
+  /// logs (`history.json`, `network.json`) and permissions stay untouched.
+  Future<void> clear(String id) async {
+    await _files(id).updateStorage((s) => s.clear());
+    await variables.update(id, 'global', null, (root) => root.clear());
+    await variables.forgetPlugin(id);
+    final root = _filesDir(id);
+    if (await root.exists()) {
+      await root.delete(recursive: true);
+    }
+  }
+
   PluginFileStore _files(String id) =>
       PluginFileStore(dataDir: store.dataDir(id));
 

@@ -59,7 +59,7 @@ class InstalledPlugin {
   /// and that were read off its scripts instead.
   final Set<String> foundInCode;
 
-  /// Bumped when the plugin's data is replaced from a file, so its running
+  /// Bumped when the plugin's data is replaced or cleared, so its running
   /// frames start over on the new data. Not saved.
   final int dataRevision;
 
