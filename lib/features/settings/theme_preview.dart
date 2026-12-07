@@ -251,6 +251,7 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
         'hideGenerationTime':
             preset.hideGenerationTime ?? app.hideGenerationTime,
         'hideTokenCount': preset.hideTokenCount ?? app.hideTokenCount,
+        'hideTps': preset.hideTps ?? app.hideTps,
         'studioEnabled': false,
       },
       'layout': preset.messageLayoutPayload,

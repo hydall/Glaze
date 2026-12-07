@@ -43,6 +43,7 @@ class ChatWebViewInitInput {
     required this.hideMessageId,
     required this.hideGenerationTime,
     required this.hideTokenCount,
+    this.hideTps = false,
     required this.disableSwipeRegeneration,
     required this.studioEnabled,
     this.translationEnabled = false,
@@ -86,6 +87,7 @@ class ChatWebViewInitInput {
   final bool hideMessageId;
   final bool hideGenerationTime;
   final bool hideTokenCount;
+  final bool hideTps;
   final bool disableSwipeRegeneration;
   final bool studioEnabled;
   final bool translationEnabled;
@@ -195,6 +197,7 @@ class ChatWebViewInitializer {
       hideMessageId: input.hideMessageId,
       hideGenerationTime: input.hideGenerationTime,
       hideTokenCount: input.hideTokenCount,
+      hideTps: input.hideTps,
       disableSwipeRegeneration: input.disableSwipeRegeneration,
       studioEnabled: input.studioEnabled,
       translationEnabled: input.translationEnabled,

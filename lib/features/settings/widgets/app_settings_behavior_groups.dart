@@ -129,6 +129,14 @@ class ChatGroup extends SettingsGroup {
               notifierOf(ref).save(settings.copyWith(hideTokenCount: !v)),
         ),
         toggle(
+          id: 'show_tps',
+          label: 'menu_show_tps'.tr(),
+          description: 'desc_show_tps'.tr(),
+          value: !settings.hideTps,
+          onChanged: (v) =>
+              notifierOf(ref).save(settings.copyWith(hideTps: !v)),
+        ),
+        toggle(
           id: 'show_context_card',
           label: 'menu_show_context_card'.tr(),
           description: 'desc_show_context_card'.tr(),

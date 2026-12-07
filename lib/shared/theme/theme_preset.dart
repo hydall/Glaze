@@ -78,6 +78,7 @@ abstract class ThemePreset with _$ThemePreset {
     bool? hideMessageId,
     bool? hideGenerationTime,
     bool? hideTokenCount,
+    bool? hideTps,
     @Default(0.03) double noiseOpacity,
     @Default(0.8) double noiseIntensity,
     @Default(0.03) double bgNoiseOpacity,

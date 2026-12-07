@@ -12,6 +12,7 @@ void main() {
       'hideMessageId': bool,
       'hideGenerationTime': bool,
       'hideTokenCount': bool,
+      'hideTps': bool,
       'dialogGrouping': bool,
       'batterySaver': bool,
       'batterySaverMode': String,
@@ -239,6 +240,7 @@ void main() {
         'hideMessageId',
         'hideGenerationTime',
         'hideTokenCount',
+        'hideTps',
         'dialogGrouping',
         'batterySaver',
         'batterySaverMode',
@@ -312,6 +314,8 @@ bool _getBoolDefault(AppSettings s, String key) {
       return s.hideGenerationTime;
     case 'hideTokenCount':
       return s.hideTokenCount;
+    case 'hideTps':
+      return s.hideTps;
     case 'dialogGrouping':
       return s.groupDialogs;
     case 'batterySaver':

@@ -159,6 +159,7 @@ class ChatWebViewWidget extends ConsumerStatefulWidget {
   final bool hideMessageId;
   final bool hideGenerationTime;
   final bool hideTokenCount;
+  final bool hideTps;
   final bool disableSwipeRegeneration;
 
   /// Whether Studio is enabled for the current session. Gates the Studio-only
@@ -245,6 +246,7 @@ class ChatWebViewWidget extends ConsumerStatefulWidget {
     this.hideMessageId = false,
     this.hideGenerationTime = false,
     this.hideTokenCount = false,
+    this.hideTps = false,
     this.disableSwipeRegeneration = false,
     this.studioEnabled = false,
     this.translationEnabled = false,
@@ -553,6 +555,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
           hideMessageId: widget.hideMessageId,
           hideGenerationTime: widget.hideGenerationTime,
           hideTokenCount: widget.hideTokenCount,
+          hideTps: widget.hideTps,
           disableSwipeRegeneration: widget.disableSwipeRegeneration,
           studioEnabled: widget.studioEnabled,
           translationEnabled: widget.translationEnabled,
@@ -1234,6 +1237,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       hideMessageId: w.hideMessageId,
       hideGenerationTime: w.hideGenerationTime,
       hideTokenCount: w.hideTokenCount,
+      hideTps: w.hideTps,
       disableSwipeRegeneration: w.disableSwipeRegeneration,
       studioEnabled: w.studioEnabled,
       translationEnabled: w.translationEnabled,

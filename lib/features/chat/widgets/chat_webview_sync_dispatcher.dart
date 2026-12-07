@@ -435,6 +435,7 @@ class ChatWebViewSyncDispatcher {
         current.hideMessageId != old.hideMessageId ||
         current.hideGenerationTime != old.hideGenerationTime ||
         current.hideTokenCount != old.hideTokenCount ||
+        current.hideTps != old.hideTps ||
         current.disableSwipeRegeneration != old.disableSwipeRegeneration ||
         current.studioEnabled != old.studioEnabled ||
         current.translationEnabled != old.translationEnabled ||
@@ -444,6 +445,7 @@ class ChatWebViewSyncDispatcher {
         hideMessageId: current.hideMessageId,
         hideGenerationTime: current.hideGenerationTime,
         hideTokenCount: current.hideTokenCount,
+        hideTps: current.hideTps,
         disableSwipeRegeneration: current.disableSwipeRegeneration,
         studioEnabled: current.studioEnabled,
         translationEnabled: current.translationEnabled,
@@ -772,6 +774,7 @@ class ChatWebViewWidgetFields {
     required this.hideMessageId,
     required this.hideGenerationTime,
     required this.hideTokenCount,
+    this.hideTps = false,
     required this.disableSwipeRegeneration,
     required this.studioEnabled,
     this.translationEnabled = false,
@@ -858,6 +861,7 @@ class ChatWebViewWidgetFields {
   final bool hideMessageId;
   final bool hideGenerationTime;
   final bool hideTokenCount;
+  final bool hideTps;
   final bool disableSwipeRegeneration;
   final bool studioEnabled;
   final bool translationEnabled;

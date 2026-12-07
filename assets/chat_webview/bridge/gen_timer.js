@@ -1,5 +1,7 @@
 ﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
 
+import { formatTpsValue } from '../renderer/message_template.js';
+
 /* How fast, and for how long, a freshly started clock hunts for the bubble it
  * belongs to. The send window starts the clock and the typing bubble is
  * appended later in that same dispatch, so the first paint has nothing to write
@@ -16,6 +18,13 @@ export class GenTimer {
     this._primeTicksLeft = 0;
     this._start = null;
     this._boundId = null;
+    this._baselineChars = null;
+  }
+
+  _measureChars(el) {
+    if (!el || !el.dataset) return 0;
+    return (el.dataset.rawText ? el.dataset.rawText.length : 0)
+      + (el.dataset.reasoning ? el.dataset.reasoning.length : 0);
   }
 
   _format(startTime) {
@@ -50,6 +59,7 @@ export class GenTimer {
    * the first paint. Returns whether the bubble was there to write on — the
    * clock can start a frame or two before it is appended. */
   _tick() {
+    const elapsedSeconds = (Date.now() - this._start) / 1000;
     const timeStr = this._format(this._start);
     const streamingEl = this._findBubble();
     if (!streamingEl) return false;
@@ -79,6 +89,10 @@ export class GenTimer {
       }
     }
 
+    const stat = wrapper?.closest('.gen-stat')
+      || streamingEl.querySelector('.gen-stat:not(.msg-index)');
+    this._updateLiveTps(streamingEl, stat, elapsedSeconds);
+
     if (wrapper && wrapper.rollingNumber) {
       wrapper.rollingNumber.setValue(timeStr);
       return true;
@@ -89,6 +103,26 @@ export class GenTimer {
       return true;
     }
     return false;
+  }
+
+  _updateLiveTps(streamingEl, stat, elapsedSeconds) {
+    if (!stat) return;
+    const currentChars = this._measureChars(streamingEl);
+    if (this._baselineChars === null) {
+      this._baselineChars = currentChars;
+    } else if (currentChars < this._baselineChars) {
+      // Regenerate cleared the previous message text after the timer bound.
+      this._baselineChars = 0;
+    }
+    const deltaChars = Math.max(0, currentChars - this._baselineChars);
+    if (deltaChars <= 0 || elapsedSeconds < 0.2) {
+      // Drop any stale TPS left from a previous variation while waiting for TTFT.
+      stat.querySelector('.tps-inline')?.remove();
+      return;
+    }
+    const estTokens = Math.ceil(deltaChars / 4);
+    const tpsText = formatTpsValue(estTokens / elapsedSeconds);
+    if (tpsText) this.renderer._reconcileTps(stat, tpsText, true);
   }
 
   /* The bubble this run's clock is counting for.
@@ -112,7 +146,12 @@ export class GenTimer {
     }
     const found = document.querySelector('[data-message-id="__streaming__"]')
       || document.querySelector('.message-section.char .msg-body .typing-container')?.closest('.message-section');
-    if (found) this._boundId = found.dataset.messageId || null;
+    if (found) {
+      this._boundId = found.dataset.messageId || null;
+      if (this._baselineChars === null) {
+        this._baselineChars = this._measureChars(found);
+      }
+    }
     return found || null;
   }
 
@@ -143,5 +182,6 @@ export class GenTimer {
     }
     this._start = null;
     this._boundId = null;
+    this._baselineChars = null;
   }
 }

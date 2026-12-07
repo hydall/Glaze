@@ -56,6 +56,7 @@ const kDefaultChatSettings = <String, Object>{
             {'field': 'hideMessageId'},
             {'field': 'hideGenerationTime'},
             {'field': 'hideTokenCount'},
+            {'field': 'hideTps'},
           ],
         },
         {

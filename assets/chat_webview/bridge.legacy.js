@@ -1503,6 +1503,7 @@ class Bridge {
     container.classList.toggle('hide-message-id', !!s.hideMessageId);
     container.classList.toggle('hide-gen-time', !!s.hideGenerationTime);
     container.classList.toggle('hide-token-count', !!s.hideTokenCount);
+    container.classList.toggle('hide-tps', !!s.hideTps);
   }
 
   /* ---------- Inline edit (toggle into .msg-body) ---------- */

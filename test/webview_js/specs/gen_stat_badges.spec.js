@@ -251,3 +251,162 @@ test('the clock leads the row it is rebuilt into', async ({ page }) => {
     expect(row.indexOf('time')).toBeLessThan(row.indexOf('tokens'));
   }
 });
+
+const tpsBadges = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.tps-inline')].map((el) =>
+      el.textContent.trim(),
+    ),
+  );
+
+test('a finished reply shows its TPS badge after the token count', async ({
+  page,
+}) => {
+  await boot(page);
+  await finishedReply(page, { genTime: '4.0s', tokens: 120 });
+
+  const badges = await tpsBadges(page);
+  expect(badges.length).toBeGreaterThan(0);
+  for (const badge of badges) expect(badge).toBe('30.0 t/s');
+
+  const order = await page.evaluate(() =>
+    [...document.querySelectorAll('.gen-stat:not(.msg-index)')].map((stat) =>
+      [...stat.children].map((c) =>
+        c.classList.contains('gen-time-wrapper')
+          ? 'time'
+          : c.classList.contains('token-count-inline')
+            ? 'tokens'
+            : c.classList.contains('tps-inline')
+              ? 'tps'
+              : 'icon',
+      ),
+    ),
+  );
+  expect(order.length).toBeGreaterThan(0);
+  for (const row of order) {
+    expect(row.indexOf('time')).toBeLessThan(row.indexOf('tokens'));
+    expect(row.indexOf('tokens')).toBeLessThan(row.indexOf('tps'));
+  }
+});
+
+test('a clock-less or errored reply drops its TPS badge', async ({ page }) => {
+  await boot(page);
+  await finishedReply(page, { genTime: '4.0s', tokens: 120 });
+  await update(page, { isTyping: false, tokens: 120 });
+  expect(await tpsBadges(page)).toEqual([]);
+
+  await finishedReply(page, { genTime: '4.0s', tokens: 120 });
+  await update(page, {
+    text: 'Server error',
+    isTyping: false,
+    isError: true,
+  });
+  expect(await tpsBadges(page)).toEqual([]);
+});
+
+test('hideTps hides only the TPS badge and preserves gen-stat when others stay on', async ({
+  page,
+}) => {
+  await boot(page);
+  await finishedReply(page, { genTime: '4.0s', tokens: 120 });
+
+  await page.evaluate(() => {
+    window.bridge.setMessageSettings(
+      JSON.stringify({
+        batterySaver: false,
+        hideMessageId: false,
+        hideGenerationTime: false,
+        hideTokenCount: false,
+        hideTps: true,
+        disableSwipeRegeneration: false,
+        studioEnabled: false,
+      }),
+    );
+  });
+  const tpsHidden = await page.evaluate(() => {
+    const tps = document.querySelector('.msg-meta .tps-inline');
+    const tokens = document.querySelector('.msg-meta .token-count-inline');
+    return {
+      tpsDisplay: getComputedStyle(tps).display,
+      tokensDisplay: getComputedStyle(tokens).display,
+    };
+  });
+  expect(tpsHidden.tpsDisplay).toBe('none');
+  expect(tpsHidden.tokensDisplay).not.toBe('none');
+
+  // Hiding time + tokens while keeping TPS on must keep `.gen-stat` visible.
+  await page.evaluate(() => {
+    window.bridge.setMessageSettings(
+      JSON.stringify({
+        batterySaver: false,
+        hideMessageId: false,
+        hideGenerationTime: true,
+        hideTokenCount: true,
+        hideTps: false,
+        disableSwipeRegeneration: false,
+        studioEnabled: false,
+      }),
+    );
+  });
+  const onlyTpsVisible = await page.evaluate(() => {
+    const stat = document.querySelector('.msg-meta .gen-stat');
+    const tps = document.querySelector('.msg-meta .tps-inline');
+    return {
+      statDisplay: getComputedStyle(stat).display,
+      tpsDisplay: getComputedStyle(tps).display,
+    };
+  });
+  expect(onlyTpsVisible.statDisplay).not.toBe('none');
+  expect(onlyTpsVisible.tpsDisplay).not.toBe('none');
+});
+
+test('TPS updates live during streaming and reconciles on completion', async ({
+  page,
+}) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.bridge.setMessages(JSON.stringify([]));
+    window.bridge.appendMessage(
+      window.__M('__streaming__', 'assistant', '', {
+        isTyping: true,
+        isGenerating: true,
+      }),
+    );
+    window.bridge.setGenerating(true);
+  });
+  await page.waitForTimeout(250);
+  await page.evaluate(() => {
+    window.bridge.updateMessage(
+      window.__M(
+        '__streaming__',
+        'assistant',
+        'A steady stream of roleplay prose arriving chunk by chunk from the model.',
+        { isTyping: true, isGenerating: true },
+      ),
+    );
+  });
+  await page.waitForFunction(() => {
+    const el = document.querySelector('[data-message-id="__streaming__"] .tps-inline');
+    return el && /\d+\.\d t\/s/.test(el.textContent.trim());
+  });
+  const live = await page.evaluate(() =>
+    document.querySelector('[data-message-id="__streaming__"] .tps-inline').textContent.trim(),
+  );
+  expect(live).toMatch(/^\d+\.\d t\/s$/);
+
+  await page.evaluate(() => {
+    window.bridge.setGenerating(false);
+    window.bridge.updateMessage(
+      window.__M(
+        '__streaming__',
+        'assistant',
+        'A steady stream of roleplay prose arriving chunk by chunk from the model.',
+        { isTyping: false, isGenerating: false, genTime: '2.0s', tokens: 60 },
+      ),
+    );
+  });
+  await page.waitForTimeout(80);
+  const finalBadges = await tpsBadges(page);
+  expect(finalBadges.length).toBeGreaterThan(0);
+  for (const badge of finalBadges) expect(badge).toBe('30.0 t/s');
+});

@@ -11,7 +11,7 @@
 // piece back where it was.
 
 import { compile, arrange, sanitizeCss, themeValueEntries } from '../chrome/template.js';
-import { formatDate, formatDateDisplay, formatTime, roleKey } from './message_template.js';
+import { computeTps, formatDate, formatDateDisplay, formatTime, roleKey } from './message_template.js';
 import { inStyleLayer } from './shadow_style.js';
 
 const STYLE_ID = 'glaze-theme-layout';
@@ -152,6 +152,7 @@ export function messageData(m, identity, name) {
     },
     tokens: m.tokens || 0,
     genTime: m.genTime && m.genTime !== '0s' ? m.genTime : '',
+    tps: computeTps(m.genTime, m.tokens),
     model: m.modelVersion || '',
     isLast: !!m.isLast,
     isError: !!m.isError,
@@ -190,6 +191,7 @@ function patchData(data, msg) {
   }
   if (has('tokens')) data.tokens = msg.tokens || 0;
   if (has('genTime')) data.genTime = msg.genTime && msg.genTime !== '0s' ? msg.genTime : '';
+  if (has('tokens') || has('genTime')) data.tps = computeTps(data.genTime, data.tokens);
   if (has('modelVersion')) data.model = msg.modelVersion || '';
   if (has('isLast')) data.isLast = !!msg.isLast;
   if (has('isError')) data.isError = !!msg.isError;

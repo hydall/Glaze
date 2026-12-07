@@ -139,6 +139,7 @@ abstract class AppSettings with _$AppSettings {
     @Default(false) bool hideMessageId,
     @Default(false) bool hideGenerationTime,
     @Default(false) bool hideTokenCount,
+    @Default(false) bool hideTps,
     @Default(true) bool groupDialogs,
 
     /// The resolved answer the whole app reads: whether the reduced UI is on
@@ -259,6 +260,7 @@ abstract final class AppSettingsPreferences {
     'hideMessageId',
     'hideGenerationTime',
     'hideTokenCount',
+    'hideTps',
     'dialogGrouping',
     'batterySaver',
     'batterySaverMode',
@@ -302,6 +304,7 @@ abstract final class AppSettingsPreferences {
           defaults.hideGenerationTime,
       hideTokenCount:
           _coerceBool(prefs.get('hideTokenCount')) ?? defaults.hideTokenCount,
+      hideTps: _coerceBool(prefs.get('hideTps')) ?? defaults.hideTps,
       groupDialogs:
           _coerceBool(prefs.get('dialogGrouping')) ?? defaults.groupDialogs,
       batterySaverMode: _batterySaverMode(prefs),
@@ -386,6 +389,7 @@ abstract final class AppSettingsPreferences {
       'hideMessageId': normalized.hideMessageId,
       'hideGenerationTime': normalized.hideGenerationTime,
       'hideTokenCount': normalized.hideTokenCount,
+      'hideTps': normalized.hideTps,
       'dialogGrouping': normalized.groupDialogs,
       'batterySaver': normalized.batterySaver,
       'batterySaverMode': normalized.batterySaverMode.name,
@@ -504,6 +508,7 @@ abstract final class AppSettingsPreferences {
     hideMessageId: values['hideMessageId'] as bool,
     hideGenerationTime: values['hideGenerationTime'] as bool,
     hideTokenCount: values['hideTokenCount'] as bool,
+    hideTps: values['hideTps'] as bool,
     groupDialogs: values['dialogGrouping'] as bool,
     batterySaver: values['batterySaver'] as bool,
     batterySaverMode:
