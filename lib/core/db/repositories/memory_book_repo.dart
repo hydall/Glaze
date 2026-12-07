@@ -184,23 +184,8 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
       throw StateError('Memory draft changed. Reload it before approval.');
     }
     if (draft.content.trim().isEmpty) return null;
-    final entry = MemoryEntryRevisions.initialize(
-      MemoryEntry(
-        id: draft.id.replaceAll('draft_', 'mem_'),
-        title: draft.title,
-        content: draft.content,
-        keys: draft.keys,
-        keyParagraphs: draft.keyParagraphs,
-        ledgerRange: draft.ledgerRange,
-        vectorSearch: draft.vectorSearch,
-        messageIds: draft.messageIds,
-        messageRange: draft.messageRange,
-        sourceManifest: draft.sourceManifest,
-        sourceSwipeId: draft.sourceSwipeId,
-        sourceAgentSwipeId: draft.sourceAgentSwipeId,
-        source: draft.source,
-        createdAt: DateTime.now().millisecondsSinceEpoch,
-      ),
+    final entry = _buildApprovedEntry(
+      draft,
       reason: 'approved_generation',
       reviewer: 'user',
     );
@@ -211,6 +196,64 @@ class MemoryBookRepo extends DatabaseAccessor<AppDatabase>
     await put(updated);
     return getBySessionId(sessionId);
   });
+
+  /// Atomically applies [generated] content to [draftId] and promotes it into
+  /// an approved [MemoryEntry] in a single transaction.
+  Future<MemoryEntry?> completeAndApproveDraft({
+    required String sessionId,
+    required String draftId,
+    required MemoryDraft generated,
+    bool Function()? shouldApply,
+  }) => transaction(() async {
+    if (shouldApply != null && !shouldApply()) return null;
+    final book = await getBySessionId(sessionId);
+    if (book == null) return null;
+    final draft = book.pendingDrafts.where((d) => d.id == draftId).firstOrNull;
+    if (draft == null) return null;
+    if (generated.content.trim().isEmpty) return null;
+    final entry = _buildApprovedEntry(
+      draft.copyWith(
+        content: generated.content,
+        keys: generated.keys,
+        keyParagraphs: generated.keyParagraphs,
+        ledgerRange: generated.ledgerRange,
+        sourceManifest: generated.sourceManifest,
+      ),
+      reason: 'auto_approved_generation',
+      reviewer: 'auto',
+    );
+    final updated = book.copyWith(
+      entries: [...book.entries.where((e) => e.id != entry.id), entry],
+      pendingDrafts: book.pendingDrafts.where((d) => d.id != draftId).toList(),
+    );
+    await put(updated);
+    return entry;
+  });
+
+  MemoryEntry _buildApprovedEntry(
+    MemoryDraft draft, {
+    required String reason,
+    required String reviewer,
+  }) => MemoryEntryRevisions.initialize(
+    MemoryEntry(
+      id: draft.id.replaceAll('draft_', 'mem_'),
+      title: draft.title,
+      content: draft.content,
+      keys: draft.keys,
+      keyParagraphs: draft.keyParagraphs,
+      ledgerRange: draft.ledgerRange,
+      vectorSearch: draft.vectorSearch,
+      messageIds: draft.messageIds,
+      messageRange: draft.messageRange,
+      sourceManifest: draft.sourceManifest,
+      sourceSwipeId: draft.sourceSwipeId,
+      sourceAgentSwipeId: draft.sourceAgentSwipeId,
+      source: draft.source,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    ),
+    reason: reason,
+    reviewer: reviewer,
+  );
 
   /// Repairs prompt selections after the complete set of available presets
   /// changes. Only the settings JSON of affected existing books is updated.

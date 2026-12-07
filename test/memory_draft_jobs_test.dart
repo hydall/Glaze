@@ -14,6 +14,7 @@ import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/memory_book.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/lorebook_embedding_provider.dart';
+import 'package:glaze_flutter/core/state/memory_settings_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_provider.dart';
 import 'package:glaze_flutter/features/chat/chat_session_service.dart';
 import 'package:glaze_flutter/features/chat/widgets/memory/memory_draft_card.dart';
@@ -317,4 +318,33 @@ void main() {
       const MemoryDraft(id: _draftId, content: 'x', updatedAt: 5),
     );
   });
+
+  test(
+    'manual generation auto-approves finished draft when autoApproveEnabled is on',
+    () async {
+      final harness = await _seed();
+      await harness.container
+          .read(memoryGlobalSettingsProvider.notifier)
+          .save(const MemoryGlobalSettings(autoApproveEnabled: true));
+
+      final future = harness.startGeneration();
+      await Future<void>.delayed(Duration.zero);
+      harness.generation.complete(
+        const MemoryDraft(
+          id: _draftId,
+          content: 'Auto-approved manual memory',
+          keys: ['key1'],
+          updatedAt: 5,
+        ),
+      );
+      await future;
+
+      final book = await harness.repo.getBySessionId(_sessionId);
+      expect(book!.pendingDrafts, isEmpty);
+      expect(book.entries, hasLength(1));
+      expect(book.entries.single.content, 'Auto-approved manual memory');
+      expect(book.entries.single.keys, ['key1']);
+      expect(book.entries.single.revisions.single.reviewer, 'auto');
+    },
+  );
 }

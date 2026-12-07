@@ -19,6 +19,7 @@ class MemorySettingsDraft {
   String memoryMode;
   bool autoCreate;
   bool autoGenerate;
+  bool autoApprove;
   bool useDelayedAutomation;
   int autoCreateInterval;
   int autoCreateLagMessages;
@@ -68,6 +69,7 @@ class MemorySettingsDraft {
     required this.memoryMode,
     required this.autoCreate,
     required this.autoGenerate,
+    required this.autoApprove,
     required this.useDelayedAutomation,
     required this.autoCreateInterval,
     required this.autoCreateLagMessages,
@@ -119,6 +121,7 @@ class MemorySettingsDraft {
       memoryMode: normalizeMemoryMode(s.memoryMode),
       autoCreate: s.autoCreateEnabled,
       autoGenerate: s.autoGenerateEnabled,
+      autoApprove: s.autoApproveEnabled,
       useDelayedAutomation: s.useDelayedAutomation,
       autoCreateInterval: s.autoCreateInterval,
       autoCreateLagMessages: s.autoCreateLagMessages,
@@ -178,6 +181,7 @@ class MemorySettingsDraft {
     memoryMode: memoryMode,
     autoCreateEnabled: autoCreate,
     autoGenerateEnabled: autoGenerate,
+    autoApproveEnabled: autoApprove,
     maxInjectedEntries: maxInjected,
     memoryExcerptingEnabled: memoryExcerptingEnabled,
     memoryPackingMode: memoryPackingMode,

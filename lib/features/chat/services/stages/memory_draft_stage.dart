@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/llm/memory_draft_planner.dart';
+import '../../../../core/llm/memory_injection_service.dart';
 import '../../../../core/models/chat_message.dart';
 import '../../../../core/models/memory_book.dart';
 import '../../../../core/models/pipeline_settings.dart';
 import '../../../../core/state/db_provider.dart';
+import '../../../../core/state/lorebook_embedding_provider.dart';
 import '../../../../core/state/memory_settings_provider.dart';
 import '../../../memory/state/memory_active_drafts_provider.dart';
 import '../../../memory/state/memory_book_revision_provider.dart';
@@ -125,22 +127,40 @@ class MemoryDraftStage {
             sessionVars: session.sessionVars,
           );
           if (!ctx.ref.mounted) return;
-          await repo.mutateDraft(
-            sessionId: session.id,
-            draftId: draft.id,
-            mutate: (current) => current.copyWith(
-              content: generated.content,
-              keys: generated.keys,
-              keyParagraphs: generated.keyParagraphs,
-              ledgerRange: generated.ledgerRange,
-              sourceManifest: generated.sourceManifest,
-              status: 'pending_approval',
-              generatedAt: generated.generatedAt,
-              updatedAt: generated.updatedAt,
-              error: null,
-            ),
-          );
-          _publishBookChange();
+          final latestSettings = ctx.ref.read(memoryGlobalSettingsProvider);
+          if (latestSettings.autoApproveEnabled &&
+              generated.content.trim().isNotEmpty) {
+            final entry = await repo.completeAndApproveDraft(
+              sessionId: session.id,
+              draftId: draft.id,
+              generated: generated,
+            );
+            if (entry != null) {
+              _publishBookChange();
+              await _autoIndexEntry(
+                entry,
+                sessionId: session.id,
+                settings: latestSettings,
+              );
+            }
+          } else {
+            await repo.mutateDraft(
+              sessionId: session.id,
+              draftId: draft.id,
+              mutate: (current) => current.copyWith(
+                content: generated.content,
+                keys: generated.keys,
+                keyParagraphs: generated.keyParagraphs,
+                ledgerRange: generated.ledgerRange,
+                sourceManifest: generated.sourceManifest,
+                status: 'pending_approval',
+                generatedAt: generated.generatedAt,
+                updatedAt: generated.updatedAt,
+                error: null,
+              ),
+            );
+            _publishBookChange();
+          }
         } catch (e) {
           if (!ctx.ref.mounted) return;
           await repo.mutateDraft(
@@ -166,5 +186,25 @@ class MemoryDraftStage {
   void _publishBookChange() {
     if (!ctx.ref.mounted) return;
     ctx.ref.read(memoryBookRevisionProvider.notifier).state++;
+  }
+
+  Future<void> _autoIndexEntry(
+    MemoryEntry entry, {
+    required String sessionId,
+    required MemoryGlobalSettings settings,
+  }) async {
+    if (!ctx.ref.mounted || !settings.vectorSearchEnabled) return;
+    final config = ctx.ref.read(embeddingConfigProvider);
+    if (config.endpoint.isEmpty) return;
+    try {
+      await ctx.ref
+          .read(memoryEmbeddingServiceProvider)
+          .indexMemoryEntry(
+            entry,
+            charId: ctx.charId,
+            sessionId: sessionId,
+            config: config,
+          );
+    } catch (_) {}
   }
 }

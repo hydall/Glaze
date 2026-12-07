@@ -2152,6 +2152,8 @@
   "memory_books_auto_create_desc": "After enough new chat messages, create memory drafts automatically.",
   "memory_books_auto_generate": "Auto-generate drafts",
   "memory_books_auto_generate_desc": "Immediately ask the selected model to fill new memory drafts.",
+  "memory_books_auto_approve": "Auto-approve drafts",
+  "memory_books_auto_approve_desc": "Automatically approve memory drafts as soon as generation finishes.",
   "memory_books_auto_generate_off_hint": "Auto-generate is off, so new drafts are created and wait here until you generate them.",
   "memory_books_auto_create_interval": "Messages per draft",
   "memory_books_auto_create_lag": "Draft lag, messages",
