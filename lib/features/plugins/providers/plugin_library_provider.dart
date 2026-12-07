@@ -214,6 +214,19 @@ class PluginLibraryNotifier extends AsyncNotifier<List<InstalledPlugin>> {
     return result.skippedChats;
   }
 
+  /// Clears everything [id] keeps — settings, storage, variables and files —
+  /// resets settings to defaults and restarts its frames. Permissions,
+  /// enabled state and audit logs stay as they are.
+  Future<void> clearData(String id) async {
+    final current = state.value;
+    if (current == null || !current.any((x) => x.id == id)) return;
+    await (await _dataTransfer).clear(id);
+    await _update(
+      id,
+      (x) => x.copyWith(config: const {}, dataRevision: x.dataRevision + 1),
+    );
+  }
+
   Future<PluginDataTransfer> get _dataTransfer async => PluginDataTransfer(
     store: await _store,
     variables: await ref.read(pluginVariableStoreProvider.future),
