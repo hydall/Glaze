@@ -5,9 +5,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/platform/wallpaper.dart';
+import 'google_font_cache_service.dart';
 import '../theme/theme_provider.dart';
 import '../theme/theme_preset.dart';
 
@@ -39,6 +39,14 @@ Future<String?> _loadInterDataUrl() async {
 String _effectiveChatFontMode(ThemePreset preset) {
   if (preset.chatFontMode == 'ui') return preset.uiFontMode;
   return preset.chatFontMode;
+}
+
+/// Resolves the effective Google Font family name for chat messages.
+/// When chat delegates to the UI font (`chatFontMode == 'ui'`), always use the
+/// UI preset's Google Font name instead of any stale `chatGoogleFontName`.
+String? _effectiveChatGoogleFontName(ThemePreset preset) {
+  if (preset.chatFontMode == 'ui') return preset.googleFontName;
+  return preset.chatGoogleFontName ?? preset.googleFontName;
 }
 
 final chatFontSizeProvider = Provider<double>((ref) {
@@ -135,87 +143,92 @@ Future<String?> _loadFontFromBase64(String dataUri, String name) async {
   }
 }
 
-final chatFontFamilyProvider = FutureProvider<String?>((ref) async {
+class _ResolvedFont {
+  final String? family;
+  final String? data;
+  const _ResolvedFont({this.family, this.data});
+}
+
+/// Resolves both family name and WebView payload atomically in one future so
+/// the WebView never receives a new family name paired with the previous font's
+/// bytes (or vice versa).
+final _resolvedChatFontProvider = FutureProvider<_ResolvedFont>((ref) async {
   final settings = ref.watch(themeProvider);
-  if (settings.ignoreCustomFont) return null;
+  if (settings.ignoreCustomFont) return const _ResolvedFont();
   final preset = settings.activePreset;
   final mode = _effectiveChatFontMode(preset);
-  if (mode == 'glaze') return _kInterFontFamily;
+  if (mode == 'glaze') {
+    final data = await _loadInterDataUrl();
+    return _ResolvedFont(family: _kInterFontFamily, data: data);
+  }
   if (mode == 'custom') {
-    if (!preset.hasChatFont || preset.chatFontName == null) return null;
-    return _loadFontFromBase64(preset.chatFont!, preset.chatFontName!);
+    if (!preset.hasChatFont || preset.chatFontName == null) {
+      return const _ResolvedFont();
+    }
+    final family = await _loadFontFromBase64(
+      preset.chatFont!,
+      preset.chatFontName!,
+    );
+    return _ResolvedFont(family: family, data: preset.chatFont);
   }
   if (mode == 'google') {
-    final chatGoogle = preset.chatGoogleFontName;
-    final uiGoogle = preset.googleFontName;
-    final fontName = chatGoogle ?? uiGoogle;
-    if (fontName == null || fontName.isEmpty) return null;
-    return _loadGoogleFont(fontName);
+    final fontName = _effectiveChatGoogleFontName(preset);
+    if (fontName == null || fontName.isEmpty) return const _ResolvedFont();
+    final loaded = await GoogleFontCacheService.instance.loadFont(fontName);
+    if (loaded == null) return const _ResolvedFont();
+    return _ResolvedFont(family: loaded.family, data: loaded.webViewPayload);
   }
-  return null;
+  return const _ResolvedFont();
 });
 
-final chatFontDataProvider = FutureProvider<String?>((ref) async {
-  final settings = ref.watch(themeProvider);
-  if (settings.ignoreCustomFont) return null;
-  final preset = settings.activePreset;
-  final mode = _effectiveChatFontMode(preset);
-  if (mode == 'glaze') return _loadInterDataUrl();
-  if (mode == 'custom') {
-    if (!preset.hasChatFont) return null;
-    return preset.chatFont;
-  }
-  return null;
+final chatFontFamilyProvider = Provider<AsyncValue<String?>>((ref) {
+  return ref.watch(_resolvedChatFontProvider).whenData((r) => r.family);
 });
 
-final uiFontFamilyProvider = FutureProvider<String?>((ref) async {
+final chatFontDataProvider = Provider<AsyncValue<String?>>((ref) {
+  return ref.watch(_resolvedChatFontProvider).whenData((r) => r.data);
+});
+
+/// Resolves both UI family name and chat-chrome font payload atomically.
+final _resolvedUiFontProvider = FutureProvider<_ResolvedFont>((ref) async {
   final settings = ref.watch(themeProvider);
-  if (settings.ignoreCustomFont) return null;
+  if (settings.ignoreCustomFont) return const _ResolvedFont();
   final preset = settings.activePreset;
   final mode = preset.uiFontMode;
   if (mode == 'glaze') {
-    unawaited(_loadInterDataUrl());
-    return _kInterFontFamily;
+    final data = await _loadInterDataUrl();
+    return _ResolvedFont(family: _kInterFontFamily, data: data);
   }
   if (mode == 'custom') {
-    if (!preset.hasCustomFont || preset.customFontName == null) return null;
-    return _loadFontFromBase64(preset.customFont!, preset.customFontName!);
+    if (!preset.hasCustomFont || preset.customFontName == null) {
+      return const _ResolvedFont();
+    }
+    final family = await _loadFontFromBase64(
+      preset.customFont!,
+      preset.customFontName!,
+    );
+    return _ResolvedFont(family: family, data: preset.customFont);
   }
   if (mode == 'google') {
     final fontName = preset.googleFontName;
-    if (fontName == null || fontName.isEmpty) return null;
-    return _loadGoogleFont(fontName);
+    if (fontName == null || fontName.isEmpty) return const _ResolvedFont();
+    final loaded = await GoogleFontCacheService.instance.loadFont(fontName);
+    if (loaded == null) return const _ResolvedFont();
+    return _ResolvedFont(family: loaded.family, data: loaded.webViewPayload);
   }
-  return null;
+  return const _ResolvedFont();
 });
 
-/// The UI font's file as a data URL, for surfaces drawn outside Flutter (the
-/// chat chrome in the chat WebView). Null where there is no file: the system
-/// font, and Google fonts, which are asked for by name.
-final uiFontDataProvider = FutureProvider<String?>((ref) async {
-  final settings = ref.watch(themeProvider);
-  if (settings.ignoreCustomFont) return null;
-  final preset = settings.activePreset;
-  return switch (preset.uiFontMode) {
-    'glaze' => _loadInterDataUrl(),
-    'custom' => preset.hasCustomFont ? preset.customFont : null,
-    _ => null,
-  };
+final uiFontFamilyProvider = Provider<AsyncValue<String?>>((ref) {
+  return ref.watch(_resolvedUiFontProvider).whenData((r) => r.family);
 });
 
-final _loadedGoogleFonts = <String>{};
-
-Future<String?> _loadGoogleFont(String fontName) async {
-  if (_loadedGoogleFonts.contains(fontName)) return fontName;
-  try {
-    final font = GoogleFonts.getFont(fontName);
-    if (font.fontFamily != null) {
-      _loadedGoogleFonts.add(fontName);
-      return font.fontFamily;
-    }
-  } catch (_) {}
-  return null;
-}
+/// The UI font's file(s) as a data URL or JSON face array, for surfaces drawn
+/// outside Flutter (the chat chrome in the chat WebView). Null only for the
+/// system font.
+final uiFontDataProvider = Provider<AsyncValue<String?>>((ref) {
+  return ref.watch(_resolvedUiFontProvider).whenData((r) => r.data);
+});
 
 /// Decoded background image bytes for native Flutter rendering. Returns null
 /// when the active preset has no image. Recomputed only when the data URI

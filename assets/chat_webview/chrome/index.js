@@ -305,7 +305,7 @@ S.onFontsLoaded(() => {
 
 /* ---------- Theme ---------- */
 
-let fontFace = null;
+let fontFaces = [];
 let fontSource = null;
 let fontFamily = null;
 
@@ -320,22 +320,37 @@ function applyFontFamily() {
 }
 
 /**
- * The UI font's file, as a data URL. Registered under a family name of our
- * own, so a font a message declares can't stand in for it.
+ * The UI font's file(s), as a data URL or a `faces` array. Registered under a
+ * family name of our own, so a font a message declares can't stand in for it.
  */
 function applyFont(font) {
-  const data = font && typeof font.data === 'string' && font.data.indexOf('data:') === 0 ? font.data : null;
-  if (data !== fontSource) {
-    S.unloadFont(fontFace);
-    fontFace = null;
+  const rawFaces = font && Array.isArray(font.faces) ? font.faces : null;
+  const singleData = font && typeof font.data === 'string' && font.data.indexOf('data:') === 0 ? font.data : null;
+  const sourceKey = rawFaces ? S.jsonStringify(rawFaces) : singleData;
+  if (sourceKey !== fontSource) {
+    for (let i = 0; i < fontFaces.length; i++) S.unloadFont(fontFaces[i]);
+    fontFaces = [];
     fontFamily = null;
-    fontSource = data;
-    if (data) {
+    fontSource = sourceKey;
+    if (rawFaces && rawFaces.length > 0) {
+      fontFamily = `gc-${S.randomToken(10)}`;
+      for (let i = 0; i < rawFaces.length; i++) {
+        const entry = rawFaces[i];
+        if (!entry || typeof entry.data !== 'string' || entry.data.indexOf('data:') !== 0) continue;
+        const descriptors = {};
+        if (entry.weight) descriptors.weight = S.stringFn(entry.weight);
+        if (entry.style) descriptors.style = S.stringFn(entry.style);
+        const loaded = S.loadFont(fontFamily, entry.data, descriptors);
+        if (loaded) fontFaces.push(loaded);
+      }
+      if (fontFaces.length === 0) fontFamily = null;
+    } else if (singleData) {
       fontFamily = `gc-${S.randomToken(10)}`;
       // A variable font covers every weight itself; declared as one weight
       // the page would embolden it artificially for the 600 labels.
-      fontFace = S.loadFont(fontFamily, data, font.weights ? { weight: S.stringFn(font.weights) } : null);
-      if (!fontFace) fontFamily = null;
+      const loaded = S.loadFont(fontFamily, singleData, font.weights ? { weight: S.stringFn(font.weights) } : null);
+      if (loaded) fontFaces.push(loaded);
+      else fontFamily = null;
     }
   }
   applyFontFamily();

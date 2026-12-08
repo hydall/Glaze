@@ -40,6 +40,39 @@ export function applyThemeVars(theme) {
   toggleClass('hide-char-name', theme['show-char-name'] === '0');
 }
 
+const CHAT_FALLBACK_FONTS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif";
+
+function escapeCssSingleQuoted(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function parseFontFaces(fontDataUrl) {
+  if (Array.isArray(fontDataUrl)) return fontDataUrl;
+  if (typeof fontDataUrl === 'string' && fontDataUrl.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(fontDataUrl);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+
+function setFontFaceCss(css) {
+  let styleEl = document.getElementById('custom-font-face');
+  if (!css) {
+    if (styleEl) styleEl.remove();
+    return;
+  }
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'custom-font-face';
+    document.head.appendChild(styleEl);
+  }
+  if (styleEl.textContent !== css) styleEl.textContent = css;
+}
+
 export function setChatFont(fontFamily, fontDataUrl, fontSize, letterSpacing) {
   const root = document.documentElement;
   if (fontSize != null) {
@@ -51,19 +84,38 @@ export function setChatFont(fontFamily, fontDataUrl, fontSize, letterSpacing) {
     root.style.setProperty('--chat-letter-spacing', letterSpacing + 'px');
   }
 
-  let fontFace = document.getElementById('custom-font-face');
-  if (fontDataUrl) {
-    if (!fontFace) {
-      fontFace = document.createElement('style');
-      fontFace.id = 'custom-font-face';
-      document.head.appendChild(fontFace);
+  const faces = parseFontFaces(fontDataUrl);
+  const safeFamily = escapeCssSingleQuoted(fontFamily || 'CustomChatFont');
+
+  if (faces && faces.length > 0) {
+    const rules = [];
+    for (const face of faces) {
+      if (!face || typeof face.data !== 'string' || !face.data.startsWith('data:')) continue;
+      const weight = face.weight ? ` font-weight: ${String(face.weight).replace(/[^0-9\s]/g, '') || '400'};` : '';
+      const style = face.style === 'italic' || face.style === 'oblique'
+        ? ` font-style: ${face.style};`
+        : ' font-style: normal;';
+      rules.push(
+        `@font-face { font-family: '${safeFamily}'; src: url('${face.data}');${weight}${style} font-display: swap; }`,
+      );
     }
-    fontFace.textContent = `@font-face { font-family: '${fontFamily || 'CustomChatFont'}'; src: url('${fontDataUrl}'); font-display: swap; }`;
-    root.style.setProperty('--font-family', `'${fontFamily || 'CustomChatFont'}', sans-serif`);
+    if (rules.length > 0) {
+      setFontFaceCss(rules.join('\n'));
+      root.style.setProperty('--font-family', `'${safeFamily}', ${CHAT_FALLBACK_FONTS}`);
+      return;
+    }
+  }
+
+  if (typeof fontDataUrl === 'string' && fontDataUrl.startsWith('data:')) {
+    setFontFaceCss(`@font-face { font-family: '${safeFamily}'; src: url('${fontDataUrl}'); font-display: swap; }`);
+    root.style.setProperty('--font-family', `'${safeFamily}', ${CHAT_FALLBACK_FONTS}`);
   } else {
-    if (fontFace) fontFace.remove();
-    if (fontFamily) root.style.setProperty('--font-family', fontFamily);
-    else root.style.removeProperty('--font-family');
+    setFontFaceCss(null);
+    if (fontFamily) {
+      root.style.setProperty('--font-family', `'${escapeCssSingleQuoted(fontFamily)}', ${CHAT_FALLBACK_FONTS}`);
+    } else {
+      root.style.removeProperty('--font-family');
+    }
   }
 }
 
