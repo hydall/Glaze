@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -27,6 +28,33 @@ class MainActivity : FlutterActivity() {
     private var pendingPermissionResult: MethodChannel.Result? = null
     private val wallpaperPermissionCode = 9911
     private var powerSaveReceiver: BroadcastReceiver? = null
+
+    override fun onResume() {
+        super.onResume()
+        refreshWindowInsets()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            refreshWindowInsets()
+        }
+    }
+
+    /// Re-requests WindowInsets (including IME visibility) after returning from
+    /// another app. When a WebView text field held focus across a background
+    /// transition, Android can hide the soft keyboard without delivering the
+    /// updated zero-height IME inset on resume, leaving Flutter's
+    /// MediaQuery.viewInsets.bottom stuck at the old keyboard height.
+    private fun refreshWindowInsets() {
+        val decor = window?.decorView ?: return
+        ViewCompat.requestApplyInsets(decor)
+        decor.post {
+            if (decor.isAttachedToWindow) {
+                ViewCompat.requestApplyInsets(decor)
+            }
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

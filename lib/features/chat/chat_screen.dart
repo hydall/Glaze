@@ -1557,14 +1557,14 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
     if (state != AppLifecycleState.resumed) return;
     // The native WebView freezes its JS while the app is backgrounded, so a
     // bottom-inset change pushed during the background transition (e.g. the
-    // keyboard hiding) can be dropped. If the app then resumes with the
-    // keyboard re-opening at the same height, Dart's bottomInset is unchanged
-    // so the per-frame diff in the sync dispatcher never re-pushes it — leaving
-    // stale, oversized reserved space under the input bar. Re-assert the
-    // current inset once now and again after the keyboard settles; the JS side
-    // no-ops when the padding already matches.
+    // keyboard hiding) can be dropped. If the app then resumes with the same
+    // inset, Dart's diff caches (both the sync dispatcher and ChatChromeChannel)
+    // never re-push it — leaving stale reserved space under the composer and
+    // the composer itself stuck at keyboard height. Re-assert both once now and
+    // again after the keyboard settles; the JS side no-ops when they match.
     void resync() {
       if (!mounted) return;
+      widget.chrome.resync('layout');
       unawaited(
         _webViewStateKey.currentState?.applyBottomInset(
               _lastMessageListBottom,
