@@ -138,6 +138,12 @@
           "items": [
             {
               "field": "chatLayout"
+            },
+            {
+              "field": "avatarStyle"
+            },
+            {
+              "field": "avatarScale"
             }
           ]
         },

@@ -98,6 +98,8 @@ const kDefaultChatSettings = <String, Object>{
           'header': '@menu_chat_layout',
           'items': [
             {'field': 'chatLayout'},
+            {'field': 'avatarStyle'},
+            {'field': 'avatarScale'},
           ],
         },
         {

@@ -9,10 +9,21 @@ import 'glaze_spinner.dart';
 class ImageViewer extends StatefulWidget {
   final ImageProvider imageProvider;
   final String? description;
+  final List<Widget> topActions;
 
-  const ImageViewer({super.key, required this.imageProvider, this.description});
+  const ImageViewer({
+    super.key,
+    required this.imageProvider,
+    this.description,
+    this.topActions = const [],
+  });
 
-  static void show(BuildContext context, {required ImageProvider imageProvider, String? description}) {
+  static void show(
+    BuildContext context, {
+    required ImageProvider imageProvider,
+    String? description,
+    List<Widget> topActions = const [],
+  }) {
     showGeneralDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.9),
@@ -20,7 +31,11 @@ class ImageViewer extends StatefulWidget {
       barrierLabel: 'Close',
       transitionDuration: const Duration(milliseconds: 300),
       pageBuilder: (context, animation, secondaryAnimation) {
-        return ImageViewer(imageProvider: imageProvider, description: description);
+        return ImageViewer(
+          imageProvider: imageProvider,
+          description: description,
+          topActions: topActions,
+        );
       },
       transitionBuilder: (context, animation, secondaryAnimation, child) {
         return FadeTransition(
@@ -165,26 +180,38 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
             )),
           ),
           
-          // Close button
+          // Top-right actions + close button
           Positioned(
             top: MediaQuery.of(context).padding.top + 20,
             right: 20,
-            child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-              onTap: () => Navigator.of(context).pop(),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.5),
-                  shape: BoxShape.circle,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final action in widget.topActions) ...[
+                  action,
+                  const SizedBox(width: 10),
+                ],
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () => Navigator.of(context).pop(),
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.5),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.close,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                  ),
                 ),
-                child: const Icon(
-                  Icons.close,
-                  color: Colors.white,
-                  size: 24,
-                ),
-              ),
-            )),
+              ],
+            ),
           ),
           
           // Description
@@ -226,6 +253,54 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Pill action button styled to sit beside [ImageViewer]'s close button.
+class ImageViewerAction extends StatelessWidget {
+  const ImageViewerAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onPressed,
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: Colors.white, size: 18),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

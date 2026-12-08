@@ -17,6 +17,10 @@ const String kThemeModeDark = 'dark';
 const String kThemeModeLight = 'light';
 const String kThemeModeSystem = 'system';
 
+/// Allowed range for [ThemePreset.avatarScale].
+const double kMinAvatarScale = 0.5;
+const double kMaxAvatarScale = 2.5;
+
 @Freezed(fromJson: true, toJson: true)
 abstract class ThemePreset with _$ThemePreset {
   const factory ThemePreset({
@@ -71,6 +75,13 @@ abstract class ThemePreset with _$ThemePreset {
     @Default(1.0) double cornerScale,
     // How round avatars are: 1.0 is a full circle, 0.0 a square.
     @Default(1.0) double avatarRoundness,
+    // Scale multiplier for chat message avatars: 1.0 is default (24px / 22px
+    // bubble), clamped to 0.5–2.5.
+    @Default(1.0) double avatarScale,
+    // Character message avatar presentation:
+    //   'compact' → small inline avatar beside the name (default)
+    //   'banner'  → wide portrait header banner above character messages
+    @Default('compact') String avatarStyle,
     @Default(true) bool showUserAvatar,
     @Default(true) bool showCharAvatar,
     @Default(true) bool showUserName,

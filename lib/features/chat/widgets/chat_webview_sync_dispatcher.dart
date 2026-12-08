@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/preset.dart';
+import '../../../shared/theme/banner_crop.dart';
 import '../bridge/chat_bridge_controller.dart';
 import '../bridge/chat_overlay_blur_region.dart';
 import 'chat_message_sync.dart'
@@ -366,7 +367,10 @@ class ChatWebViewSyncDispatcher {
         current.elementBlur != old.elementBlur ||
         current.chatFontSize != old.chatFontSize ||
         current.chatColumnWidth != old.chatColumnWidth ||
-        current.avatarRoundness != old.avatarRoundness) {
+        current.avatarRoundness != old.avatarRoundness ||
+        current.avatarScale != old.avatarScale ||
+        current.avatarStyle != old.avatarStyle ||
+        current.avatarBannerCrop != old.avatarBannerCrop) {
       bridge.applyTheme(current.buildThemeMap());
     }
   }
@@ -764,6 +768,9 @@ class ChatWebViewWidgetFields {
     required this.showUserName,
     required this.showCharName,
     required this.avatarRoundness,
+    this.avatarScale = 1.0,
+    this.avatarStyle = 'compact',
+    this.avatarBannerCrop = BannerCrop.initial,
     required this.chatFontName,
     required this.chatFontDataUrl,
     required this.chatFontSize,
@@ -851,6 +858,9 @@ class ChatWebViewWidgetFields {
   final bool showUserName;
   final bool showCharName;
   final double avatarRoundness;
+  final double avatarScale;
+  final String avatarStyle;
+  final BannerCrop avatarBannerCrop;
   final String? chatFontName;
   final String? chatFontDataUrl;
   final double chatFontSize;

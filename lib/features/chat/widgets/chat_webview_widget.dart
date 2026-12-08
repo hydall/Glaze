@@ -10,6 +10,7 @@ import '../../../core/state/active_regex_provider.dart';
 import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/persona_resolution.dart';
+import '../../../../shared/theme/banner_crop.dart';
 import '../../../../shared/theme/theme_font_provider.dart';
 import '../../../../shared/theme/theme_preset.dart';
 import '../bridge/chat_bridge_controller.dart';
@@ -134,6 +135,9 @@ class ChatWebViewWidget extends ConsumerStatefulWidget {
   final bool showUserName;
   final bool showCharName;
   final double avatarRoundness;
+  final double avatarScale;
+  final String avatarStyle;
+  final BannerCrop avatarBannerCrop;
   final int greetingTotal;
   final String? chatFontName;
   final String? chatFontDataUrl;
@@ -229,6 +233,9 @@ class ChatWebViewWidget extends ConsumerStatefulWidget {
     this.showUserName = true,
     this.showCharName = true,
     this.avatarRoundness = 1.0,
+    this.avatarScale = 1.0,
+    this.avatarStyle = 'compact',
+    this.avatarBannerCrop = BannerCrop.initial,
     this.greetingTotal = 0,
     this.chatFontName,
     this.chatFontDataUrl,
@@ -1227,6 +1234,9 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
       showUserName: w.showUserName,
       showCharName: w.showCharName,
       avatarRoundness: w.avatarRoundness,
+      avatarScale: w.avatarScale,
+      avatarStyle: w.avatarStyle,
+      avatarBannerCrop: w.avatarBannerCrop,
       chatFontName: w.chatFontName,
       chatFontDataUrl: w.chatFontDataUrl,
       chatFontSize: w.chatFontSize,
@@ -1546,6 +1556,9 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
         showUserName: widget.showUserName,
         showCharName: widget.showCharName,
         avatarRoundness: widget.avatarRoundness,
+        avatarScale: widget.avatarScale,
+        avatarStyle: widget.avatarStyle,
+        avatarBannerCrop: widget.avatarBannerCrop,
       ),
     );
     return {

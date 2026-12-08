@@ -221,7 +221,7 @@ A row is one of:
   `chatBgMode`, `chatBgColor`, `chatBgImage`, `chatFontMode`, `chatFontSize`,
   `chatLetterSpacing`, `userMessageFontWeight`, `charMessageFontWeight`,
   `userBubbleColor`, `charBubbleColor`, `userBubbleRadius`,
-  `charBubbleRadius`, `showUserAvatar`, `showCharAvatar`, `showUserName`,
+  `charBubbleRadius`, `avatarStyle`, `avatarScale`, `showUserAvatar`, `showCharAvatar`, `showUserName`,
   `showCharName`, `hideMessageId`, `hideGenerationTime`, `hideTokenCount`,
   `hideTps`, `userQuoteColor`, `charQuoteColor`, `userTextColor`, `charTextColor`,
   `userItalicColor`, `charItalicColor`, `textBgOpacity`. Without a `label` it

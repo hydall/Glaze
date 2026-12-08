@@ -218,6 +218,8 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
           showUserName: preset.showUserName,
           showCharName: preset.showCharName,
           avatarRoundness: preset.avatarRoundness,
+          avatarScale: preset.avatarScale,
+          avatarStyle: preset.avatarStyle,
           userBubbleGradient: preset.userBubbleGradientParsed,
           charBubbleGradient: preset.charBubbleGradientParsed,
           textBgOpacity: preset.textBgOpacity,
