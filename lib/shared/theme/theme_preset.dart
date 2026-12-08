@@ -283,12 +283,14 @@ extension ThemePresetX on ThemePreset {
 }
 
 Color _parseHex(String hex) {
-  final clean = hex.replaceFirst('#', '');
+  final clean = hex.trim().replaceFirst('#', '');
   if (clean.length == 6) {
-    return Color(int.parse('FF$clean', radix: 16));
+    final parsed = int.tryParse('FF$clean', radix: 16);
+    if (parsed != null) return Color(parsed);
   }
   if (clean.length == 8) {
-    return Color(int.parse(clean, radix: 16));
+    final parsed = int.tryParse(clean, radix: 16);
+    if (parsed != null) return Color(parsed);
   }
   return const Color(0xFFC42A4A);
 }

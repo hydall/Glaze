@@ -7,6 +7,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/theme/app_colors.dart';
+import '../../shared/theme/app_theme.dart';
 import '../../shared/theme/theme_font_provider.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
@@ -30,7 +31,9 @@ const String kThemePreviewPage = 'theme_preview.html';
 /// Follows the active preset by itself; edits made anywhere in the theme
 /// editor show up as they are made.
 class ThemeChatPreview extends ConsumerStatefulWidget {
-  const ThemeChatPreview({super.key});
+  final bool showChrome;
+
+  const ThemeChatPreview({super.key, this.showChrome = true});
 
   @override
   ConsumerState<ThemeChatPreview> createState() => _ThemeChatPreviewState();
@@ -50,6 +53,13 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
   final Map<String, Object?> _sent = {};
   Map<String, Object?> _latest = const {};
 
+  @override
+  void dispose() {
+    _ready = false;
+    _controller = null;
+    super.dispose();
+  }
+
   void _onPageGone() {
     if (!mounted) return;
     setState(() {
@@ -61,6 +71,7 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
   }
 
   void _onChromeIntent(List<dynamic> args) {
+    if (!widget.showChrome) return;
     if (args.length < 2 || args[1] is! String) return;
     try {
       final intent = jsonDecode(args[1] as String);
@@ -130,6 +141,7 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
     _latest = _sections(
       context,
       preset,
+      isDark: theme.isDark,
       fontStyle: fontStyle,
       fontData: fontData,
       uiFontFamily: uiFontFamily,
@@ -176,13 +188,20 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
   Map<String, Object?> _sections(
     BuildContext context,
     ThemePreset preset, {
+    required bool isDark,
     required ChatFontStyle fontStyle,
     required String? fontData,
     required String? uiFontFamily,
     required String? uiFontData,
     required AppSettings app,
   }) {
-    final cs = context.cs;
+    final directColors = !preset.isMaterialYou;
+    final cs = directColors
+        ? AppTheme.colorSchemeFor(preset, isDark: isDark)
+        : context.cs;
+    final glazeColors = directColors
+        ? GlazeColors.fromPreset(preset, isDark: isDark)
+        : null;
     final accent = cs.primary;
     final bgImage = switch (preset.chatBgMode) {
       'custom' => preset.chatBgImage,
@@ -221,6 +240,8 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
           userBubbleGradient: preset.userBubbleGradientParsed,
           charBubbleGradient: preset.charBubbleGradientParsed,
           textBgOpacity: preset.textBgOpacity,
+          glazeColors: glazeColors,
+          colorScheme: directColors ? cs : null,
         ),
       ),
       'font': _Section(
@@ -255,9 +276,12 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
         'studioEnabled': false,
       },
       'layout': preset.messageLayoutPayload,
-      'messages': _sampleMessages(accent),
+      'messages': widget.showChrome
+          ? _sampleMessages(accent)
+          : _compactColorSampleMessages(accent),
+      if (!widget.showChrome) 'insets': const {'top': 10, 'bottom': 10},
       'chrome': _Section(
-        '${jsonEncode(chromeTheme_)}|${identityHashCode(uiFontData)}|'
+        '${widget.showChrome}|${jsonEncode(chromeTheme_)}|${identityHashCode(uiFontData)}|'
         '${jsonEncode(preset.chromeLayoutPayload)}',
         {
           'theme': chromeTheme_,
@@ -266,17 +290,17 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
             uiFontData,
             variable: preset.uiFontMode == 'glaze',
           ),
-          'layout': const {
+          'layout': {
             'safeTop': 0,
             'safeBottom': 0,
             'inset': 0,
             'keyboard': 0,
             'gutter': 0,
-            'fades': true,
-            'drawer': {'show': false, 'height': 0, 'progress': 0},
+            'fades': widget.showChrome,
+            'drawer': const {'show': false, 'height': 0, 'progress': 0},
           },
           'header': {
-            'show': true,
+            'show': widget.showChrome,
             'hidden': false,
             'flush': false,
             'radius': 20,
@@ -286,7 +310,7 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
             'search': {'kind': 'mobile', 'open': false, 'hint': ''},
           },
           'composer': {
-            'show': true,
+            'show': widget.showChrome,
             'mode': 'compose',
             'placeholder': 'chat_placeholder'.tr(),
             'readOnly': true,
@@ -311,6 +335,39 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
   static String _css(Color c) =>
       'rgba(${(c.r * 255).round()}, ${(c.g * 255).round()}, '
       '${(c.b * 255).round()}, ${c.a.toStringAsFixed(3)})';
+
+  static List<Map<String, Object?>> _compactColorSampleMessages(Color accent) {
+    final hex =
+        '#${(accent.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    final start = DateTime(2026, 3, 24, 10, 8).millisecondsSinceEpoch;
+    return [
+      {
+        'id': 'preview_compact_1',
+        'role': 'assistant',
+        'text':
+            'Rei slides a cup across the table. *Steam curls between you.* "Careful, it\'s still hot."',
+        'timestamp': start,
+        'displayName': 'Rei',
+        'avatarColor': hex,
+        'messageIndex': 0,
+        'isHidden': false,
+        'isError': false,
+      },
+      {
+        'id': 'preview_compact_2',
+        'role': 'user',
+        'text':
+            'You lean back and take a sip. *The warmth hits right away.* "Just how I like it."',
+        'timestamp': start + 60 * 1000,
+        'displayName': 'You',
+        'avatarColor': hex,
+        'messageIndex': 1,
+        'isLast': true,
+        'isHidden': false,
+        'isError': false,
+      },
+    ];
+  }
 
   static List<Map<String, Object?>> _sampleMessages(Color accent) {
     final hex =
@@ -365,8 +422,13 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
 /// theme editor and its colour picker show it.
 class ThemePreviewCard extends StatelessWidget {
   final double height;
+  final bool showChrome;
 
-  const ThemePreviewCard({super.key, required this.height});
+  const ThemePreviewCard({
+    super.key,
+    required this.height,
+    this.showChrome = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -389,7 +451,7 @@ class ThemePreviewCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              const ThemeChatPreview(),
+              ThemeChatPreview(showChrome: showChrome),
               IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(

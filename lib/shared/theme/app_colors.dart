@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../utils/color_utils.dart';
 import 'theme_preset.dart';
 
 class GlazeColors extends ThemeExtension<GlazeColors> {
@@ -92,8 +91,9 @@ class GlazeColors extends ThemeExtension<GlazeColors> {
       accent: accent,
       userBubble: userBubble,
       charBubble: charBubble,
-      userText: _ensureContrast(preset.userTextParsed, userBubbleVisible),
-      charText: _ensureContrast(preset.charTextParsed, charBubbleVisible),
+      // Honor explicitly chosen text colors; only auto-pick contrast when Auto (null).
+      userText: preset.userTextParsed ?? _contrastFor(userBubbleVisible),
+      charText: preset.charTextParsed ?? _contrastFor(charBubbleVisible),
       // If preset sets a quote/italic color — use it; otherwise fall back to accent
       userQuote: preset.userQuoteParsed ?? accent,
       charQuote: preset.charQuoteParsed ?? accent,
@@ -161,13 +161,6 @@ class GlazeColors extends ThemeExtension<GlazeColors> {
     return bg.computeLuminance() > 0.5
         ? const Color(0xFF1A1A1B)
         : const Color(0xFFE1E3E6);
-  }
-
-  static Color? _ensureContrast(Color? text, Color bg) {
-    if (text == null) return _contrastFor(bg);
-    final ratio = contrastRatio(text, bg);
-    if (ratio < 2.5) return _contrastFor(bg);
-    return text;
   }
 
   @override
