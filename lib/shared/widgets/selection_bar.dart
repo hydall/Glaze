@@ -16,6 +16,8 @@ class GlazeSelectionBar extends StatelessWidget {
   final int count;
   final VoidCallback onCancel;
   final VoidCallback onMore;
+  final VoidCallback? onSelectAll;
+  final bool allSelected;
   final bool compact;
 
   const GlazeSelectionBar({
@@ -23,8 +25,17 @@ class GlazeSelectionBar extends StatelessWidget {
     required this.count,
     required this.onCancel,
     required this.onMore,
+    this.onSelectAll,
+    this.allSelected = false,
     this.compact = false,
   });
+
+  Widget _buildSelectAllBtn({double size = 40}) => _CircleIconBtn(
+    icon: allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+    tooltip: allSelected ? 'action_deselect_all'.tr() : 'action_select_all'.tr(),
+    onTap: onSelectAll,
+    size: size,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +61,10 @@ class GlazeSelectionBar extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            if (onSelectAll != null) ...[
+              _buildSelectAllBtn(size: 32),
+              const SizedBox(width: 8),
+            ],
             _CircleIconBtn(
               icon: Icons.more_horiz_rounded,
               onTap: count > 0 ? onMore : null,
@@ -86,6 +101,10 @@ class GlazeSelectionBar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (onSelectAll != null) ...[
+                _buildSelectAllBtn(),
+                const SizedBox(width: 8),
+              ],
               _CircleIconBtn(
                 icon: Icons.more_horiz_rounded,
                 onTap: count > 0 ? onMore : null,
@@ -101,14 +120,20 @@ class GlazeSelectionBar extends StatelessWidget {
 
 class _CircleIconBtn extends StatelessWidget {
   final IconData icon;
+  final String? tooltip;
   final VoidCallback? onTap;
   final double size;
 
-  const _CircleIconBtn({required this.icon, this.onTap, this.size = 40});
+  const _CircleIconBtn({
+    required this.icon,
+    this.tooltip,
+    this.onTap,
+    this.size = 40,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
+    final btn = MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: onTap,
@@ -134,5 +159,7 @@ class _CircleIconBtn extends StatelessWidget {
         ),
       ),
     );
+    if (tooltip == null) return btn;
+    return Tooltip(message: tooltip!, child: btn);
   }
 }

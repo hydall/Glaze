@@ -20,11 +20,15 @@ class GlazeListSelection {
   final int count;
   final VoidCallback onCancel;
   final VoidCallback onMore;
+  final VoidCallback? onSelectAll;
+  final bool allSelected;
 
   const GlazeListSelection({
     required this.count,
     required this.onCancel,
     required this.onMore,
+    this.onSelectAll,
+    this.allSelected = false,
   });
 }
 
@@ -115,6 +119,8 @@ class GlazeListScreen extends ConsumerWidget {
         count: selection.count,
         onCancel: selection.onCancel,
         onMore: selection.onMore,
+        onSelectAll: selection.onSelectAll,
+        allSelected: selection.allSelected,
       );
     } else {
       headerBottom = controls;
@@ -139,6 +145,8 @@ class GlazeListScreen extends ConsumerWidget {
             count: selection.count,
             onCancel: selection.onCancel,
             onMore: selection.onMore,
+            onSelectAll: selection.onSelectAll,
+            allSelected: selection.allSelected,
           ),
         ),
       );

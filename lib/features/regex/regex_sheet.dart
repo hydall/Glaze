@@ -44,11 +44,15 @@ import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
 
+const _kDestructiveRed = Color(0xFFFF4444);
+
 /// Where a newly added script lands. [agent] is the Studio list, which takes
 /// the place of [preset] while the Studio master switch is on — a chat preset
 /// and an agentic preset are mutually exclusive, so only one of the two is ever
 /// offered.
 enum _RegexScope { preset, global, agent }
+
+enum _ImportMode { append, replace }
 
 class RegexSheet extends ConsumerStatefulWidget {
   final bool startExpanded;
@@ -621,36 +625,13 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
         return;
       }
 
-      if (scope == _RegexScope.global) {
-        final before = {
-          for (final r
-              in ref.read(globalRegexProvider).value ?? const <PresetRegex>[])
-            r.id,
-        };
-        await ref
-            .read(globalRegexProvider.notifier)
-            .importFromJsBackup(combinedRaw);
-        final folderId = _openGlobalFolder;
-        if (folderId != null) {
-          final repo = ref.read(folderRepoProvider);
-          for (final r
-              in ref.read(globalRegexProvider).value ?? const <PresetRegex>[]) {
-            if (!before.contains(r.id)) await repo.addMember(folderId, r.id);
-          }
-        }
-        if (context.mounted) GlazeToast.show(context, 'import_success'.tr());
-      } else if (scope == _RegexScope.agent) {
-        // An imported file carries no Studio stages — an ST script has no such
-        // notion. Land them on the Main Writer, the stage a new agent script
-        // already defaults to, and let the user re-aim them from the editor.
-        final imported = _normalizeRawRegexList(combinedRaw)
-            .map(
-              (script) => StudioRegex(script: script, stages: const {'final'}),
-            )
-            .toList();
-        await ref.read(studioRegexProvider.notifier).addRegexes(imported);
-        if (context.mounted) GlazeToast.show(context, 'import_success'.tr());
-      } else {
+      final normalized = _normalizeRawRegexList(combinedRaw);
+      if (normalized.isEmpty) {
+        if (context.mounted) GlazeToast.show(context, 'no_results'.tr());
+        return;
+      }
+
+      if (scope == _RegexScope.preset) {
         final pid = _effectivePresetId;
         if (pid == null) {
           if (context.mounted) {
@@ -658,23 +639,69 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
           }
           return;
         }
-        final presets = ref.read(presetListProvider).value ?? [];
-        final preset = presets.where((p) => p.id == pid).firstOrNull;
-        if (preset == null) {
+        if (_effectivePreset() == null) {
           if (context.mounted) GlazeToast.show(context, 'no_results'.tr());
           return;
         }
-        // A file's own folder ids mean nothing to this preset: the scripts
-        // land in the folder on screen, or at the top.
-        final newRegexes = [
-          for (final r in _normalizeRawRegexList(combinedRaw))
-            r.copyWith(folderId: _openPresetFolder),
-        ];
-        await ref
-            .read(presetListProvider.notifier)
-            .updatePreset(
-              preset.copyWith(regexes: [...preset.regexes, ...newRegexes]),
-            );
+      }
+
+      final existing = _scriptsForTarget(scope);
+      var mode = _ImportMode.append;
+      if (existing.isNotEmpty) {
+        if (!context.mounted) return;
+        final chosen = await _pickImportMode(
+          context,
+          existingCount: existing.length,
+          incomingCount: normalized.length,
+        );
+        if (chosen == null) return;
+        mode = chosen;
+      }
+
+      if (scope == _RegexScope.global) {
+        final gone = mode == _ImportMode.replace
+            ? {for (final r in _scriptsForTarget(_RegexScope.global)) r.id}
+            : const <String>{};
+        await _replaceGlobalScripts(
+          gone,
+          incoming: normalized,
+          folderId: _openGlobalFolder,
+        );
+        if (context.mounted) GlazeToast.show(context, 'import_success'.tr());
+      } else if (scope == _RegexScope.agent) {
+        // An imported file carries no Studio stages — an ST script has no such
+        // notion. Land them on the Main Writer, the stage a new agent script
+        // already defaults to, and let the user re-aim them from the editor.
+        final imported = normalized
+            .map(
+              (script) => StudioRegex(script: script, stages: const {'final'}),
+            )
+            .toList();
+        if (mode == _ImportMode.replace) {
+          await ref.read(studioRegexProvider.notifier).replaceAll(imported);
+        } else {
+          await ref.read(studioRegexProvider.notifier).addRegexes(imported);
+        }
+        if (context.mounted) GlazeToast.show(context, 'import_success'.tr());
+      } else {
+        if (_effectivePreset() == null) {
+          if (context.mounted) GlazeToast.show(context, 'no_results'.tr());
+          return;
+        }
+        if (mode == _ImportMode.replace) {
+          await _updatePreset(
+            (p) => replacePresetScriptsIn(p, _openPresetFolder, normalized),
+          );
+        } else {
+          // A file's own folder ids mean nothing to this preset: the scripts
+          // land in the folder on screen, or at the top.
+          final newRegexes = [
+            for (final r in normalized) r.copyWith(folderId: _openPresetFolder),
+          ];
+          await _updatePreset(
+            (p) => p.copyWith(regexes: [...p.regexes, ...newRegexes]),
+          );
+        }
         if (context.mounted) {
           GlazeToast.show(context, 'import_success'.tr());
         }
@@ -688,6 +715,52 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
         );
       }
     }
+  }
+
+  Future<_ImportMode?> _pickImportMode(
+    BuildContext context, {
+    required int existingCount,
+    required int incomingCount,
+  }) {
+    return GlazeBottomSheet.show<_ImportMode>(
+      context,
+      title: 'regex_import_mode_title'.tr(),
+      bigInfo: BottomSheetBigInfo(
+        icon: Icons.upload_file_outlined,
+        description: 'regex_import_mode_desc'.tr(
+          namedArgs: {
+            'existing': '$existingCount',
+            'incoming': '$incomingCount',
+          },
+        ),
+      ),
+      items: [
+        BottomSheetItem(
+          icon: Icons.playlist_add_rounded,
+          label: 'regex_import_append'.tr(),
+          hint: 'regex_import_append_hint'.tr(),
+          onTap: () => Navigator.of(
+            context,
+            rootNavigator: true,
+          ).pop(_ImportMode.append),
+        ),
+        BottomSheetItem(
+          icon: Icons.swap_horiz_rounded,
+          label: 'regex_import_replace'.tr(),
+          hint: 'regex_import_replace_hint'.tr(),
+          isDestructive: true,
+          onTap: () => Navigator.of(
+            context,
+            rootNavigator: true,
+          ).pop(_ImportMode.replace),
+        ),
+        BottomSheetItem(
+          label: 'btn_cancel'.tr(),
+          centered: true,
+          onTap: () => Navigator.of(context, rootNavigator: true).pop(),
+        ),
+      ],
+    );
   }
 
   void _appendFromJson(String jsonStr, List<dynamic> out) {
@@ -756,6 +829,9 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
 
     final isEdit = _view == 'edit';
     final selecting = _selected.isNotEmpty;
+    final visibleKeys = selecting ? _visibleSelectionKeys() : const <String>[];
+    final allSelected =
+        visibleKeys.isNotEmpty && visibleKeys.every(_selected.contains);
 
     return GlazeListScreen(
       startExpanded: widget.startExpanded,
@@ -772,6 +848,8 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
               count: _selected.length,
               onCancel: _clearSelection,
               onMore: () => _showSelectionActions(context),
+              onSelectAll: visibleKeys.isNotEmpty ? _toggleSelectAll : null,
+              allSelected: allSelected,
             )
           : null,
       // A back gesture unwinds the same chain the header's back button walks —
@@ -986,14 +1064,11 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
           break;
         }
         if (folderId == null) {
-          lead = Align(
-            alignment: Alignment.centerLeft,
-            child: _PresetChip(
-              presetName: preset.name,
-              onTap: widget.presetId == null
-                  ? () => context.go('/tools/presets')
-                  : null,
-            ),
+          lead = _PresetChip(
+            presetName: preset.name,
+            onTap: widget.presetId == null
+                ? () => context.go('/tools/presets')
+                : null,
           );
           for (final folder in preset.regexFolders) {
             folders.add(
@@ -1019,18 +1094,45 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
     // while the rows are being picked.
     final draggable = !selecting && visible.length > 1;
 
+    final showDeleteAll = !selecting && scripts.isNotEmpty;
+
     return KeyedSubtree(
       key: const ValueKey('regex-list'),
       child: GlazeListBody(
         levelKey: 'regex_${area?.name}_$folderId',
         header: [
           if (lead != null)
-            Padding(padding: const EdgeInsets.only(bottom: 12), child: lead),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Align(alignment: Alignment.centerLeft, child: lead),
+                  ),
+                  if (showDeleteAll) ...[
+                    const SizedBox(width: 8),
+                    _DeleteAllChip(
+                      onTap: () => _confirmDeleteAll(context, scope),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ...folders,
           if (folders.isNotEmpty) const SizedBox(height: 8),
           // Folders hold one kind of script each, so the rows need no
           // label of their own; only the agent list explains itself.
           if (description != null) _ListHint(text: description),
+          if (lead == null && showDeleteAll)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: _DeleteAllChip(
+                  onTap: () => _confirmDeleteAll(context, scope),
+                ),
+              ),
+            ),
           if (visible.isEmpty)
             GlazeListEmptyNote(
               label: scripts.isEmpty && folderId != null
@@ -1328,6 +1430,124 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
 
   void _clearSelection() => setState(_selected.clear);
 
+  /// Scripts at the current folder/level for [scope] (subfolders untouched).
+  List<PresetRegex> _scriptsForTarget(_RegexScope scope) {
+    switch (scope) {
+      case _RegexScope.preset:
+        final preset = _effectivePreset();
+        return preset == null
+            ? const <PresetRegex>[]
+            : presetScriptsIn(preset, _openPresetFolder);
+      case _RegexScope.agent:
+        final studio =
+            ref.read(studioRegexProvider).value ?? const <StudioRegex>[];
+        return [for (final e in studio) e.script];
+      case _RegexScope.global:
+        final global =
+            ref.read(globalRegexProvider).value ?? const <PresetRegex>[];
+        final memberships =
+            ref.read(folderMembershipsProvider(FolderDomain.regex)).value ??
+            FolderMemberships.empty;
+        final folderId = _openGlobalFolder;
+        if (folderId != null) {
+          final ids = memberships.membersIn(folderId);
+          return [
+            for (final r in global)
+              if (ids.contains(r.id)) r,
+          ];
+        }
+        return [
+          for (final r in global)
+            if (memberships.foldersOf(r.id).isEmpty) r,
+        ];
+    }
+  }
+
+  List<String> _visibleSelectionKeys() {
+    final scope = _area ?? _RegexScope.global;
+    return [
+      for (final r in _scriptsForTarget(scope))
+        if (_filters.matches(r)) _selectionKey(scope, r.id),
+    ];
+  }
+
+  void _toggleSelectAll() {
+    final visibleKeys = _visibleSelectionKeys();
+    if (visibleKeys.isEmpty) return;
+    final allSelected = visibleKeys.every(_selected.contains);
+    setState(() {
+      if (allSelected) {
+        _selected.clear();
+      } else {
+        _selected.addAll(visibleKeys);
+      }
+    });
+  }
+
+  void _confirmDeleteAll(BuildContext context, _RegexScope scope) {
+    final count = _scriptsForTarget(scope).length;
+    if (count == 0) return;
+    GlazeBottomSheet.show<void>(
+      context,
+      title: 'regex_delete_all'.tr(),
+      bigInfo: BottomSheetBigInfo(
+        icon: Icons.delete_sweep_outlined,
+        description: 'regex_delete_many_confirm'.plural(count),
+      ),
+      items: [
+        BottomSheetItem(
+          label: 'btn_delete'.tr(),
+          isDestructive: true,
+          centered: true,
+          onTap: () async {
+            Navigator.of(context, rootNavigator: true).pop();
+            await _deleteAllInCurrentLevel(scope);
+          },
+        ),
+        BottomSheetItem(
+          label: 'btn_cancel'.tr(),
+          centered: true,
+          onTap: () => Navigator.of(context, rootNavigator: true).pop(),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _deleteAllInCurrentLevel(_RegexScope scope) async {
+    if (_selected.isNotEmpty) _clearSelection();
+    switch (scope) {
+      case _RegexScope.preset:
+        await _updatePreset((p) => clearPresetScriptsIn(p, _openPresetFolder));
+      case _RegexScope.agent:
+        await ref.read(studioRegexProvider.notifier).replaceAll(const []);
+      case _RegexScope.global:
+        final gone = {
+          for (final r in _scriptsForTarget(_RegexScope.global)) r.id,
+        };
+        if (gone.isEmpty) return;
+        await _replaceGlobalScripts(gone);
+    }
+  }
+
+  Future<void> _replaceGlobalScripts(
+    Set<String> gone, {
+    List<PresetRegex> incoming = const [],
+    String? folderId,
+  }) async {
+    final global = ref.read(globalRegexProvider).value ?? const <PresetRegex>[];
+    final result = replaceGlobalScriptsIn(global, gone, incoming);
+    await ref.read(globalRegexProvider.notifier).replaceAll(result.all);
+    final repo = ref.read(folderRepoProvider);
+    for (final id in gone) {
+      await repo.deleteMembersForMember(FolderDomain.regex, id);
+    }
+    if (folderId != null) {
+      for (final r in result.added) {
+        await repo.addMember(folderId, r.id);
+      }
+    }
+  }
+
   /// The selected scripts, grouped by where they live. Keys whose script went
   /// away while the list was open are skipped.
   ({List<PresetRegex> global, List<PresetRegex> preset, List<String> studio})
@@ -1353,10 +1573,22 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
   void _showSelectionActions(BuildContext context) {
     final picked = _selectedScripts();
     final globalFolderId = _area == _RegexScope.global ? _folderId : null;
+    final visibleKeys = _visibleSelectionKeys();
+    final allSelected =
+        visibleKeys.isNotEmpty && visibleKeys.every(_selected.contains);
     GlazeBottomSheet.show<void>(
       context,
       title: '${_selected.length} ${'selected_count'.tr()}',
       items: [
+        if (visibleKeys.isNotEmpty && !allSelected)
+          BottomSheetItem(
+            icon: Icons.select_all_rounded,
+            label: 'action_select_all'.tr(),
+            onTap: () {
+              Navigator.of(context, rootNavigator: true).pop();
+              _toggleSelectAll();
+            },
+          ),
         BottomSheetItem(
           icon: Icons.toggle_on_outlined,
           label: 'regex_enable_selected'.tr(),
@@ -1580,51 +1812,95 @@ class _PresetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
-            decoration: BoxDecoration(
-              color: context.cs.primary.withValues(alpha: 0.12),
-              border: Border.all(
-                color: context.cs.primary.withValues(alpha: 0.25),
+    return MouseRegion(
+      cursor: onTap != null
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+          decoration: BoxDecoration(
+            color: context.cs.primary.withValues(alpha: 0.12),
+            border: Border.all(
+              color: context.cs.primary.withValues(alpha: 0.25),
+            ),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.description_outlined,
+                size: 14,
+                color: context.cs.primary,
               ),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  presetName,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: context.cs.primary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (onTap != null) ...[
+                const SizedBox(width: 4),
                 Icon(
-                  Icons.description_outlined,
-                  size: 14,
-                  color: context.cs.primary,
+                  Icons.chevron_right,
+                  size: 16,
+                  color: context.cs.primary.withValues(alpha: 0.7),
                 ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    presetName,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: context.cs.primary,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (onTap != null) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.chevron_right,
-                    size: 16,
-                    color: context.cs.primary.withValues(alpha: 0.7),
-                  ),
-                ],
               ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DeleteAllChip extends StatelessWidget {
+  final VoidCallback onTap;
+  const _DeleteAllChip({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Ink(
+          padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
+          decoration: BoxDecoration(
+            color: _kDestructiveRed.withValues(alpha: 0.12),
+            border: Border.all(
+              color: _kDestructiveRed.withValues(alpha: 0.25),
             ),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.delete_sweep_outlined,
+                size: 14,
+                color: _kDestructiveRed,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'regex_delete_all'.tr(),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: _kDestructiveRed,
+                ),
+              ),
+            ],
           ),
         ),
       ),
