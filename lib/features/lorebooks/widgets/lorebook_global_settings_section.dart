@@ -67,6 +67,8 @@ class _LorebookGlobalSettingsSectionState
 
     return MenuCollapsibleSection(
       label: 'section_global_settings'.tr(),
+      icon: Icons.tune_rounded,
+      prominent: true,
       children: _buildGroups(s),
     );
   }

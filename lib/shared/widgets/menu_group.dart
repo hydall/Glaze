@@ -40,18 +40,26 @@ bool menuGroupsFlat(BuildContext context) =>
 class MenuCollapsibleSection extends StatefulWidget {
   final String label;
   final String? helpTerm;
+  final IconData? icon;
   final List<Widget> children;
 
   /// Opens the section on mount — for one whose rows are already in use, so
   /// an active setting is never hidden behind the disclosure.
   final bool initiallyExpanded;
 
+  /// Highlights the collapsed header as a primary interactive control (tinted
+  /// band, accent chevron, full-contrast label) for sections that sit above a
+  /// list and must stay easy to spot even in flat desktop panels.
+  final bool prominent;
+
   const MenuCollapsibleSection({
     super.key,
     required this.label,
     this.helpTerm,
+    this.icon,
     required this.children,
     this.initiallyExpanded = false,
+    this.prominent = false,
   });
 
   @override
@@ -68,21 +76,28 @@ class _MenuCollapsibleSectionState extends State<MenuCollapsibleSection> {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        InkWell(
-          mouseCursor: SystemMouseCursors.click,
-          // Only the top corners round while the section is open: the card
-          // continues past the header into its own content.
-          // GlassSurface scales the card's corners; the ripple has to match.
-          borderRadius: _expanded
-              ? BorderRadius.vertical(
-                  top: context.scaleBorderRadius(radius).topLeft,
-                )
-              : context.scaleBorderRadius(radius),
-          onTap: () {
-            Haptics.selectionClick();
-            setState(() => _expanded = !_expanded);
-          },
-          child: _buildHeader(context),
+        Semantics(
+          button: true,
+          expanded: _expanded,
+          child: InkWell(
+            mouseCursor: SystemMouseCursors.click,
+            hoverColor: widget.prominent
+                ? context.cs.primary.withValues(alpha: 0.08)
+                : null,
+            // Only the top corners round while the section is open: the card
+            // continues past the header into its own content.
+            // GlassSurface scales the card's corners; the ripple has to match.
+            borderRadius: _expanded
+                ? BorderRadius.vertical(
+                    top: context.scaleBorderRadius(radius).topLeft,
+                  )
+                : context.scaleBorderRadius(radius),
+            onTap: () {
+              Haptics.selectionClick();
+              setState(() => _expanded = !_expanded);
+            },
+            child: _buildHeader(context, flat: flat),
+          ),
         ),
         // The children are laid out inside this card, so they must not draw
         // cards of their own. The last one also drops its separator rule,
@@ -96,13 +111,29 @@ class _MenuCollapsibleSectionState extends State<MenuCollapsibleSection> {
       ],
     );
 
-    if (flat) return FlatGroupSurface(child: content);
+    if (flat) {
+      final surface = FlatGroupSurface(child: content);
+      if (!widget.prominent) return surface;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: context.cs.outlineVariant)),
+          ),
+          child: surface,
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: GlassSurface(
         enableRipple: true,
         borderRadius: radius,
-        border: Border.all(color: context.cs.outlineVariant),
+        border: Border.all(
+          color: widget.prominent
+              ? context.cs.primary.withValues(alpha: 0.28)
+              : context.cs.outlineVariant,
+        ),
         child: content,
       ),
     );
@@ -110,10 +141,15 @@ class _MenuCollapsibleSectionState extends State<MenuCollapsibleSection> {
 
   /// The header carries a top-to-bottom wash of the accent colour while the
   /// section is open, so the block reads as one thing with a lid rather than
-  /// as a row that happens to sit above some rows.
-  Widget _buildHeader(BuildContext context) {
+  /// as a row that happens to sit above some rows. When [prominent] is set,
+  /// the collapsed state keeps a soft accent wash and full-contrast label so
+  /// the disclosure reads immediately as an interactive control.
+  Widget _buildHeader(BuildContext context, {required bool flat}) {
+    final emphasize = _expanded || widget.prominent;
+    final collapsedAlpha = widget.prominent ? (flat ? 0.08 : 0.06) : 0.0;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -124,14 +160,24 @@ class _MenuCollapsibleSectionState extends State<MenuCollapsibleSection> {
                   context.cs.primary.withValues(alpha: 0.0),
                 ]
               : [
-                  context.cs.primary.withValues(alpha: 0.0),
-                  context.cs.primary.withValues(alpha: 0.0),
+                  context.cs.primary.withValues(alpha: collapsedAlpha),
+                  context.cs.primary.withValues(alpha: collapsedAlpha),
                 ],
         ),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
+          if (widget.icon case final icon?) ...[
+            Icon(
+              icon,
+              size: 18,
+              color: emphasize
+                  ? context.cs.primary
+                  : context.cs.onSurfaceVariant,
+            ),
+            const SizedBox(width: 10),
+          ],
           // Expanded, not bare: a long or localized label used to push the
           // chevron off the row and overflow it. It takes the free space
           // itself rather than leaving it to a Spacer, which would compete
@@ -142,11 +188,11 @@ class _MenuCollapsibleSectionState extends State<MenuCollapsibleSection> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: _expanded
+                color: emphasize
                     ? context.cs.onSurface
                     : context.cs.onSurfaceVariant,
                 fontSize: 16,
-                fontWeight: _expanded ? FontWeight.w600 : FontWeight.normal,
+                fontWeight: emphasize ? FontWeight.w600 : FontWeight.normal,
               ),
             ),
           ),
@@ -154,9 +200,10 @@ class _MenuCollapsibleSectionState extends State<MenuCollapsibleSection> {
           AnimatedRotation(
             turns: _expanded ? 0.5 : 0,
             duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOutCubic,
             child: Icon(
               Icons.keyboard_arrow_down_rounded,
-              color: _expanded
+              color: emphasize
                   ? context.cs.primary
                   : context.cs.onSurfaceVariant,
             ),

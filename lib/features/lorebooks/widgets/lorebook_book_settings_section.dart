@@ -99,6 +99,8 @@ class _LorebookBookSettingsSectionState
 
     return MenuCollapsibleSection(
       label: 'title_lorebook_settings'.tr(),
+      icon: Icons.tune_rounded,
+      prominent: true,
       children: [
         MenuGroup(
           header: 'section_scan_recursion'.tr(),
