@@ -35,6 +35,7 @@ ChatMessage stampGameTimeForVariation(
         reasoning: targetMeta['reasoning'] as String?,
         genTime: targetMeta['genTime'] as String?,
         tokens: targetMeta['tokens'] as int?,
+        ttftMs: (targetMeta['ttftMs'] as num?)?.toInt(),
         studioOutputs: _studioOutputsFromMeta(targetMeta),
       ),
     ];
@@ -48,6 +49,7 @@ ChatMessage stampGameTimeForVariation(
     reasoning: target.reasoning,
     genTime: target.genTime,
     tokens: target.tokens,
+    ttftMs: target.ttftMs,
     time: time,
     studioOutputs: target.studioOutputs,
     parentSwipeId: target.parentSwipeId,

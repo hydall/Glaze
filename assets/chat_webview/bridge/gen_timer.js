@@ -19,12 +19,16 @@ export class GenTimer {
     this._start = null;
     this._boundId = null;
     this._baselineChars = null;
+    /* When this run's first token reached the bubble: the live speed counts
+     * from here, like the saved one (which leaves out `ttftMs`). */
+    this._firstTokenAt = null;
   }
 
+  /* Only the reply text: the saved badge divides the reply's own tokens
+   * (reasoning not counted) by the time after its first token. */
   _measureChars(el) {
     if (!el || !el.dataset) return 0;
-    return (el.dataset.rawText ? el.dataset.rawText.length : 0)
-      + (el.dataset.reasoning ? el.dataset.reasoning.length : 0);
+    return el.dataset.rawText ? el.dataset.rawText.length : 0;
   }
 
   _format(startTime) {
@@ -59,7 +63,6 @@ export class GenTimer {
    * the first paint. Returns whether the bubble was there to write on — the
    * clock can start a frame or two before it is appended. */
   _tick() {
-    const elapsedSeconds = (Date.now() - this._start) / 1000;
     const timeStr = this._format(this._start);
     const streamingEl = this._findBubble();
     if (!streamingEl) return false;
@@ -91,7 +94,7 @@ export class GenTimer {
 
     const stat = wrapper?.closest('.gen-stat')
       || streamingEl.querySelector('.gen-stat:not(.msg-index)');
-    this._updateLiveTps(streamingEl, stat, elapsedSeconds);
+    this._updateLiveTps(streamingEl, stat);
 
     if (wrapper && wrapper.rollingNumber) {
       wrapper.rollingNumber.setValue(timeStr);
@@ -105,7 +108,7 @@ export class GenTimer {
     return false;
   }
 
-  _updateLiveTps(streamingEl, stat, elapsedSeconds) {
+  _updateLiveTps(streamingEl, stat) {
     if (!stat) return;
     const currentChars = this._measureChars(streamingEl);
     if (this._baselineChars === null) {
@@ -113,9 +116,16 @@ export class GenTimer {
     } else if (currentChars < this._baselineChars) {
       // Regenerate cleared the previous message text after the timer bound.
       this._baselineChars = 0;
+      this._firstTokenAt = null;
     }
     const deltaChars = Math.max(0, currentChars - this._baselineChars);
-    if (deltaChars <= 0 || elapsedSeconds < 0.2) {
+    if (deltaChars > 0 && this._firstTokenAt === null) {
+      this._firstTokenAt = Date.now();
+    }
+    const elapsedSeconds = this._firstTokenAt === null
+      ? 0
+      : (Date.now() - this._firstTokenAt) / 1000;
+    if (deltaChars <= 0 || elapsedSeconds < 0.5) {
       // Drop any stale TPS left from a previous variation while waiting for TTFT.
       stat.querySelector('.tps-inline')?.remove();
       return;
@@ -183,5 +193,6 @@ export class GenTimer {
     this._start = null;
     this._boundId = null;
     this._baselineChars = null;
+    this._firstTokenAt = null;
   }
 }

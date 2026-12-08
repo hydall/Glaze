@@ -927,6 +927,7 @@ FROM chat_session_previews''';
                 reasoning: msg.reasoning,
                 genTime: msg.genTime,
                 tokens: msg.tokens,
+                ttftMs: msg.ttftMs,
                 time: msg.time,
                 studioOutputs: msg.studioOutputs,
               ),
@@ -983,6 +984,9 @@ FROM chat_session_previews''';
             // applyCleanedText fallback path.
             genTime: genTime ?? msg.genTime,
             tokens: tokens ?? msg.tokens,
+            // A new time was not measured from a stream: the old first-token
+            // delay does not belong to it.
+            ttftMs: genTime != null ? null : msg.ttftMs,
             time: appendedSwipe.time,
             agentSwipes: agentSwipes,
             agentSwipeId: agentSwipes.length - 1,
@@ -1067,6 +1071,7 @@ FROM chat_session_previews''';
           content: isActive ? content : msg.content,
           genTime: isActive ? (genTime ?? msg.genTime) : msg.genTime,
           tokens: isActive ? (tokens ?? msg.tokens) : msg.tokens,
+          ttftMs: isActive && genTime != null ? null : msg.ttftMs,
           agentSwipes: agentSwipes,
           swipesMeta: _syncAgentSwipesToMeta(
             msg.swipesMeta,
@@ -1144,6 +1149,7 @@ FROM chat_session_previews''';
           content: active.content,
           genTime: active.genTime,
           tokens: active.tokens,
+          ttftMs: active.ttftMs,
           time: active.time,
           agentSwipes: agentSwipes,
           agentSwipeId: newActiveId,

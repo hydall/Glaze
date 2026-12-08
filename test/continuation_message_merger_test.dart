@@ -96,7 +96,9 @@ void main() {
         genTime: '4.0s',
         tokens: 120,
         swipes: ['First'],
-        swipesMeta: [<String, dynamic>{'genTime': '4.0s', 'tokens': 120}],
+        swipesMeta: [
+          <String, dynamic>{'genTime': '4.0s', 'tokens': 120},
+        ],
       );
       const generated = ChatMessage(
         id: 'temporary',
@@ -172,7 +174,10 @@ void main() {
         merged.content.substring(merged.continuationOffset!),
         'The continuation.',
       );
-      expect(merged.swipesMeta[0]['continuationOffset'], merged.continuationOffset);
+      expect(
+        merged.swipesMeta[0]['continuationOffset'],
+        merged.continuationOffset,
+      );
     });
 
     test('a continuation that produced nothing keeps the old boundary', () {
@@ -188,7 +193,10 @@ void main() {
         content: '',
       );
 
-      expect(mergeContinuationMessage(original, generated).continuationOffset, 5);
+      expect(
+        mergeContinuationMessage(original, generated).continuationOffset,
+        5,
+      );
     });
 
     test('a message that is entirely the continuation has no boundary', () {
@@ -237,6 +245,71 @@ void main() {
         joinContinuationReasoning('', 'Extension thought'),
         'Extension thought',
       );
+    });
+  });
+
+  group('first-token delay', () {
+    test('adds both waits when both were measured', () {
+      final merged = mergeContinuationMessage(
+        const ChatMessage(
+          id: 'm',
+          role: 'assistant',
+          content: 'One.',
+          genTime: '4.0s',
+          tokens: 40,
+          ttftMs: 1000,
+        ),
+        const ChatMessage(
+          id: 'm',
+          role: 'assistant',
+          content: 'Two.',
+          genTime: '2.0s',
+          tokens: 20,
+          ttftMs: 500,
+        ),
+      );
+      expect(merged.genTime, '6.0s');
+      expect(merged.ttftMs, 1500);
+      expect(merged.agentSwipes.single.ttftMs, 1500);
+      expect(merged.swipesMeta.single['ttftMs'], 1500);
+    });
+
+    test('is unknown when only one side was measured', () {
+      expect(
+        sumContinuationTtft(
+          originalGenTime: '4.0s',
+          originalTtftMs: null,
+          continuationGenTime: '2.0s',
+          continuationTtftMs: 500,
+        ),
+        isNull,
+      );
+      expect(
+        sumContinuationTtft(
+          originalGenTime: null,
+          originalTtftMs: null,
+          continuationGenTime: '2.0s',
+          continuationTtftMs: 500,
+        ),
+        500,
+      );
+      expect(
+        sumContinuationTtft(
+          originalGenTime: '4.0s',
+          originalTtftMs: 800,
+          continuationGenTime: null,
+          continuationTtftMs: null,
+        ),
+        800,
+      );
+    });
+
+    test('a sub-swipe given a new time drops the old delay', () {
+      const swipe = AgentSwipe(content: 'x', genTime: '4.0s', ttftMs: 900);
+      expect(swipe.copyWith(content: 'y').ttftMs, 900);
+      expect(swipe.copyWith(genTime: '4.0s').ttftMs, 900);
+      expect(swipe.copyWith(genTime: '1.2s').ttftMs, isNull);
+      expect(AgentSwipe.fromJson(swipe.toJson()).ttftMs, 900);
     });
   });
 }

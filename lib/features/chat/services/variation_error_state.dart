@@ -90,6 +90,8 @@ RegenBase regenBaseOf(ChatMessage message) {
     if (!activeMeta.containsKey('genTime')) 'genTime': message.genTime,
     if (!activeMeta.containsKey('reasoning')) 'reasoning': message.reasoning,
     if (!activeMeta.containsKey('tokens')) 'tokens': message.tokens,
+    if (!activeMeta.containsKey('ttftMs') && message.ttftMs != null)
+      'ttftMs': message.ttftMs,
     if (!activeMeta.containsKey('time')) 'time': message.time,
     if (nested.isNotEmpty) 'agentSwipes': nested,
     if (nested.isNotEmpty) 'agentSwipeId': message.agentSwipeId,

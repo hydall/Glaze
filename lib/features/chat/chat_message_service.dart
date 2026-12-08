@@ -502,6 +502,7 @@ class ChatMessageService {
           reasoning: meta?['reasoning'] as String?,
           genTime: meta?['genTime'] as String?,
           tokens: meta?['tokens'] as int?,
+          ttftMs: (meta?['ttftMs'] as num?)?.toInt(),
           time: meta?['time'] as String?,
           studioOutputs: _studioOutputsFromMeta(meta),
         ),
@@ -550,6 +551,13 @@ class ChatMessageService {
                 )]
                 .tokens
           : meta?['tokens'] as int?,
+      ttftMs: nextAgentSwipes.isNotEmpty
+          ? nextAgentSwipes[nextAgentSwipeId.clamp(
+                  0,
+                  nextAgentSwipes.length - 1,
+                )]
+                .ttftMs
+          : (meta?['ttftMs'] as num?)?.toInt(),
       // Per-swipe, like the counts above: only the variation a Continue run
       // extended carries a boundary, so swiping to a sibling must clear it
       // rather than slice that sibling at a stale offset (INV-CM7).
@@ -637,6 +645,7 @@ class ChatMessageService {
       reasoning: swipe.reasoning,
       genTime: swipe.genTime,
       tokens: swipe.tokens,
+      ttftMs: swipe.ttftMs,
       time: swipe.time,
       studioOutputs: swipe.studioOutputs,
       agentSwipes: agentSwipes,
@@ -943,6 +952,7 @@ class ChatMessageService {
               reasoning: nextMeta['reasoning'] as String?,
               genTime: nextMeta['genTime'] as String?,
               tokens: nextMeta['tokens'] as int?,
+              ttftMs: (nextMeta['ttftMs'] as num?)?.toInt(),
               time: nextMeta['time'] as String?,
               studioOutputs: _studioOutputsFromMeta(nextMeta),
             ),
@@ -970,6 +980,7 @@ class ChatMessageService {
           active.content.isEmpty && (active.reasoning?.isNotEmpty ?? false),
       genTime: active.genTime,
       tokens: active.tokens,
+      ttftMs: active.ttftMs,
       // The surviving swipe owns its own boundary — or none (INV-CM7).
       continuationOffset: nextMeta['continuationOffset'] as int?,
       guidanceText: _guidanceTextFromMeta(nextMeta),
@@ -1010,6 +1021,7 @@ class ChatMessageService {
         reasoning: swipe.reasoning,
         genTime: swipe.genTime,
         tokens: swipe.tokens,
+        ttftMs: swipe.ttftMs,
         time: swipe.time,
         studioOutputs: swipe.studioOutputs,
         parentSwipeId: parent,
@@ -1040,6 +1052,7 @@ class ChatMessageService {
           active.content.isEmpty && (active.reasoning?.isNotEmpty ?? false),
       genTime: active.genTime,
       tokens: active.tokens,
+      ttftMs: active.ttftMs,
       time: active.time,
       studioOutputs: active.studioOutputs,
       swipes: greenSwipes,
@@ -1218,6 +1231,7 @@ class ChatMessageService {
       reasoning: swipe.reasoning,
       genTime: swipe.genTime,
       tokens: swipe.tokens,
+      ttftMs: swipe.ttftMs,
       time: swipe.time,
       studioOutputs: swipe.studioOutputs,
       agentSwipes: agentSwipes,
@@ -1257,6 +1271,7 @@ class ChatMessageService {
       isError: false,
       tokens: estimateTokens(newText),
       genTime: null,
+      ttftMs: null,
     );
     final newMessages = List<ChatMessage>.from(session.messages);
     newMessages[messageIndex] = updated;

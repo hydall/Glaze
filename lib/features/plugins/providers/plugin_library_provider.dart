@@ -205,11 +205,17 @@ class PluginLibraryNotifier extends AsyncNotifier<List<InstalledPlugin>> {
     final plugin = (state.value ?? const <InstalledPlugin>[]).firstWhere(
       (x) => x.id == id,
     );
-    final result = await (await _dataTransfer).import(plugin, json);
+    final result = await _whileSuspended(
+      id,
+      () async => (await _dataTransfer).import(plugin, json),
+    );
     await _update(
       id,
-      (x) =>
-          x.copyWith(config: result.config, dataRevision: x.dataRevision + 1),
+      (x) => x.copyWith(
+        config: result.config,
+        dataRevision: x.dataRevision + 1,
+        suspended: false,
+      ),
     );
     return result.skippedChats;
   }
@@ -220,10 +226,38 @@ class PluginLibraryNotifier extends AsyncNotifier<List<InstalledPlugin>> {
   Future<void> clearData(String id) async {
     final current = state.value;
     if (current == null || !current.any((x) => x.id == id)) return;
-    await (await _dataTransfer).clear(id);
+    await _whileSuspended(id, () async => (await _dataTransfer).clear(id));
     await _update(
       id,
-      (x) => x.copyWith(config: const {}, dataRevision: x.dataRevision + 1),
+      (x) => x.copyWith(
+        config: const {},
+        dataRevision: x.dataRevision + 1,
+        suspended: false,
+      ),
+    );
+  }
+
+  /// Runs [work] with [id] suspended: its frames stop and its calls are
+  /// refused, so a frame still running cannot write the old data back over
+  /// what [work] puts in place. The caller lifts the suspension together with
+  /// the restart; a failure lifts it here and leaves the plugin as it was.
+  Future<T> _whileSuspended<T>(String id, Future<T> Function() work) async {
+    _setSuspended(id, true);
+    try {
+      return await work();
+    } catch (_) {
+      _setSuspended(id, false);
+      rethrow;
+    }
+  }
+
+  void _setSuspended(String id, bool suspended) {
+    final current = state.value;
+    if (current == null) return;
+    final index = current.indexWhere((x) => x.id == id);
+    if (index < 0) return;
+    state = AsyncData(
+      [...current]..[index] = current[index].copyWith(suspended: suspended),
     );
   }
 
@@ -259,6 +293,6 @@ final enabledPluginsProvider = Provider<List<InstalledPlugin>>((ref) {
   final all = ref.watch(pluginLibraryProvider).value ?? const [];
   return [
     for (final x in all)
-      if (x.enabled) x,
+      if (x.enabled && !x.suspended) x,
   ];
 });

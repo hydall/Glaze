@@ -468,14 +468,17 @@ class _CharacterCardState extends ConsumerState<CharacterCard>
             _showExportOptions(context);
           },
         ),
-        BottomSheetItem(
-          icon: Icons.upload_file_rounded,
-          label: 'action_update_from_file'.tr(),
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            updateCharacterFromFile(context, ref, character);
-          },
-        ),
+        // A group card stands for several variations and the update would
+        // only reach one of them; each variation's own card offers it.
+        if (!_showsVariationsBadge(variantCount))
+          BottomSheetItem(
+            icon: Icons.upload_file_rounded,
+            label: 'action_update_from_file'.tr(),
+            onTap: () {
+              Navigator.of(context, rootNavigator: true).pop();
+              updateCharacterFromFile(context, ref, character);
+            },
+          ),
         BottomSheetItem(
           icon: Icons.edit_rounded,
           label: 'action_edit'.tr(),

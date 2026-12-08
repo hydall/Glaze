@@ -66,9 +66,16 @@ export function formatTpsValue(tps) {
   return `${tps.toFixed(1)} t/s`;
 }
 
-export function computeTps(genTime, tokenCount) {
+/* Tokens per second, counted from the first token: `ttftMs` (the wait for
+ * the model to start, part of `genTime`) is left out so a slow start does not
+ * read as slow generation. Without a usable `ttftMs` — older messages, or a
+ * time that was not measured from a stream — the whole `genTime` is used. */
+export function computeTps(genTime, tokenCount, ttftMs) {
   if (!tokenCount || tokenCount <= 0) return '';
-  const seconds = parseGenTimeSeconds(genTime);
-  if (seconds <= 0) return '';
+  const total = parseGenTimeSeconds(genTime);
+  if (total <= 0) return '';
+  const wait = Number.isFinite(ttftMs) && ttftMs > 0 ? ttftMs / 1000 : 0;
+  const streaming = total - wait;
+  const seconds = streaming >= 0.1 ? streaming : total;
   return formatTpsValue(tokenCount / seconds);
 }

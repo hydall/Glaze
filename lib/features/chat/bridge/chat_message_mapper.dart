@@ -236,6 +236,7 @@ class ChatMessageMapper {
       if (m.genTime != null) 'genTime': m.genTime,
       if (m.time != null && m.time!.isNotEmpty) 'gameTime': m.time,
       if (m.tokens != null) 'tokens': m.tokens,
+      if (m.ttftMs != null) 'ttftMs': m.ttftMs,
       'isError': m.isError,
       if (!m.isError && !m.isTyping && _hitOutputLimit(m))
         'outputLimitHit': true,

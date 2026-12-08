@@ -31,6 +31,7 @@ class SavedMessageWriter {
     Map<String, String>? pendingSessionVars,
     String? genTime,
     int? tokens,
+    int? ttftMs,
     String? rawResponse,
     String? time,
     List<String>? previousSwipes,
@@ -38,6 +39,7 @@ class SavedMessageWriter {
     String? previousReasoning,
     String? previousGenTime,
     int? previousTokens,
+    int? previousTtftMs,
     List<Map<String, dynamic>>? previousSwipesMeta,
     String? guidanceText,
     String guidanceType = 'GENERATION',
@@ -76,6 +78,7 @@ class SavedMessageWriter {
       'genTime': genTime,
       'reasoning': reasoning,
       'tokens': tokens,
+      'ttftMs': ?ttftMs,
       // Opening game clock (Studio only): stamped at creation so the badge
       // renders with the initial append instead of waiting for the
       // post-turn Ledger update.
@@ -106,6 +109,7 @@ class SavedMessageWriter {
         'genTime': previousGenTime,
         'reasoning': previousReasoning,
         'tokens': previousTokens,
+        'ttftMs': ?previousTtftMs,
       };
       swipesMeta = List<Map<String, dynamic>>.generate(
         previousSwipes.length,
@@ -140,6 +144,7 @@ class SavedMessageWriter {
             reasoning: reasoning,
             genTime: genTime,
             tokens: tokens,
+            ttftMs: ttftMs,
             time: time,
             studioOutputs: studioOutputs,
           ),
@@ -177,6 +182,7 @@ class SavedMessageWriter {
           isTyping: false,
           genTime: genTime,
           tokens: tokens,
+          ttftMs: ttftMs,
           swipes: swipes,
           swipeId: swipeId,
           swipesMeta: syncedSwipesMeta,
@@ -224,6 +230,7 @@ class SavedMessageWriter {
         reasoning: reasoning,
         genTime: genTime,
         tokens: tokens,
+        ttftMs: ttftMs,
         time: time,
         studioOutputs: studioOutputs,
       ),
@@ -236,6 +243,7 @@ class SavedMessageWriter {
       isAllReasoning: isAllReasoning,
       genTime: genTime,
       tokens: tokens,
+      ttftMs: ttftMs,
       timestamp: DateTime.now().millisecondsSinceEpoch,
       time: time,
       swipes: swipes,
@@ -350,6 +358,7 @@ class SavedMessageWriter {
       reasoning: null,
       genTime: null,
       tokens: null,
+      ttftMs: null,
       time: null,
       // The error has no sub-swipes of its own. Keeping the previous
       // variation's here let a variation switch save them into the error

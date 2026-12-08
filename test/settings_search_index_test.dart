@@ -46,6 +46,7 @@ void main() {
       'show_msg_id',
       'show_gen_time',
       'show_token_count',
+      'show_tps',
       'allow_message_scripts',
       'show_our_picks',
       'open_card_after_import',

@@ -78,6 +78,7 @@ class RegenResolver {
               'genTime': original.genTime,
               'reasoning': original.reasoning,
               'tokens': original.tokens,
+              'ttftMs': original.ttftMs,
               'time': original.time,
             },
           ];
@@ -88,6 +89,7 @@ class RegenResolver {
       reasoning: original.reasoning,
       genTime: original.genTime,
       tokens: original.tokens,
+      ttftMs: original.ttftMs,
       time: original.time,
       swipesMeta: rollbackSwipesMeta,
       swipeDirection: original.swipeDirection,

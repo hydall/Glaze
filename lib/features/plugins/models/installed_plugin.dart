@@ -19,6 +19,7 @@ class InstalledPlugin {
     this.hubSlug,
     this.foundInCode = const {},
     this.dataRevision = 0,
+    this.suspended = false,
   });
 
   final PluginManifest manifest;
@@ -63,6 +64,11 @@ class InstalledPlugin {
   /// frames start over on the new data. Not saved.
   final int dataRevision;
 
+  /// Set while the plugin's data is being replaced or cleared: its frames
+  /// are stopped and its calls refused, so nothing it still had running
+  /// writes the old data back. Not saved.
+  final bool suspended;
+
   /// The host rules the plugin may reach in the listed-hosts mode, or null
   /// for any host.
   Set<String>? get allowedHosts {
@@ -98,6 +104,7 @@ class InstalledPlugin {
     Set<String>? blockedHosts,
     bool? localNetwork,
     int? dataRevision,
+    bool? suspended,
   }) => InstalledPlugin(
     manifest: manifest,
     directory: directory,
@@ -113,6 +120,7 @@ class InstalledPlugin {
     hubSlug: hubSlug,
     foundInCode: foundInCode,
     dataRevision: dataRevision ?? this.dataRevision,
+    suspended: suspended ?? this.suspended,
   );
 
   PluginLocalizer localizer(String requestedLocale) => PluginLocalizer(

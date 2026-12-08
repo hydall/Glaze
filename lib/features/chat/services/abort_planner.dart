@@ -110,16 +110,15 @@ class AbortPlanner {
         ? currentMessages.sublist(0, currentMessages.length - 1)
         : currentMessages;
     final expectedTailId = baseMessages.isEmpty ? null : baseMessages.last.id;
-    return mutating(
-      session.copyWith(messages: [...baseMessages, partialMsg]),
-      (latest) {
-        final latestTailId = latest.messages.isEmpty
-            ? null
-            : latest.messages.last.id;
-        if (latestTailId != expectedTailId) return null;
-        return latest.copyWith(messages: [...latest.messages, partialMsg]);
-      },
-    );
+    return mutating(session.copyWith(messages: [...baseMessages, partialMsg]), (
+      latest,
+    ) {
+      final latestTailId = latest.messages.isEmpty
+          ? null
+          : latest.messages.last.id;
+      if (latestTailId != expectedTailId) return null;
+      return latest.copyWith(messages: [...latest.messages, partialMsg]);
+    });
   }
 
   /// Stop pressed while `continueMessage()` was streaming. The partial text
@@ -220,6 +219,7 @@ class AbortPlanner {
       reasoning: partialStreaming.reasoning,
       genTime: null,
       tokens: null,
+      ttftMs: null,
       time: null,
       agentSwipes: [partialAgentSwipe],
       agentSwipeId: 0,

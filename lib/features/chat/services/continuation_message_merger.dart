@@ -32,6 +32,12 @@ ChatMessage mergeContinuationMessage(
   // previous boundary alone.
   final tokens = sumContinuationTokens(original.tokens, generated.tokens);
   final genTime = sumContinuationGenTime(original.genTime, generated.genTime);
+  final ttftMs = sumContinuationTtft(
+    originalGenTime: original.genTime,
+    originalTtftMs: original.ttftMs,
+    continuationGenTime: generated.genTime,
+    continuationTtftMs: generated.ttftMs,
+  );
   final continuationOffset = generated.content.isEmpty
       ? original.continuationOffset
       : continuationOffsetFor(original.content, generated.content);
@@ -52,6 +58,7 @@ ChatMessage mergeContinuationMessage(
             reasoning: reasoning,
             genTime: genTime,
             tokens: tokens,
+            ttftMs: ttftMs,
             time: original.time,
             studioOutputs: generated.studioOutputs,
             parentSwipeId: swipeId,
@@ -66,6 +73,7 @@ ChatMessage mergeContinuationMessage(
     reasoning: reasoning,
     genTime: genTime,
     tokens: tokens,
+    ttftMs: ttftMs,
   );
 
   final swipesMeta = List<Map<String, dynamic>>.from(original.swipesMeta);
@@ -77,6 +85,7 @@ ChatMessage mergeContinuationMessage(
     'reasoning': reasoning,
     'genTime': genTime,
     'tokens': tokens,
+    'ttftMs': ttftMs,
     'continuationOffset': continuationOffset,
     'agentSwipes': agentSwipes.map((swipe) => swipe.toJson()).toList(),
     'agentSwipeId': agentSwipeId,
@@ -90,6 +99,7 @@ ChatMessage mergeContinuationMessage(
     reasoning: reasoning,
     genTime: genTime,
     tokens: tokens,
+    ttftMs: ttftMs,
     continuationOffset: continuationOffset,
     swipes: swipes,
     swipeId: swipeId,
@@ -145,6 +155,24 @@ String? sumContinuationGenTime(String? original, String? continuation) {
   if (first == null && second == null) return original ?? continuation;
   final total = (first ?? 0) + (second ?? 0);
   return '${total.toStringAsFixed(1)}s';
+}
+
+/// Sums the first-token delays of a message and its continuation, so the
+/// speed badge leaves both waits out of the summed generation time. When one
+/// side has a time but no measured delay the total is unknown, and the badge
+/// falls back to the whole time.
+int? sumContinuationTtft({
+  required String? originalGenTime,
+  required int? originalTtftMs,
+  required String? continuationGenTime,
+  required int? continuationTtftMs,
+}) {
+  final hasFirst = _parseGenSeconds(originalGenTime) != null;
+  final hasSecond = _parseGenSeconds(continuationGenTime) != null;
+  if (!hasFirst) return hasSecond ? continuationTtftMs : null;
+  if (!hasSecond) return originalTtftMs;
+  if (originalTtftMs == null || continuationTtftMs == null) return null;
+  return originalTtftMs + continuationTtftMs;
 }
 
 double? _parseGenSeconds(String? value) {
