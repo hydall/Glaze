@@ -50,6 +50,15 @@ class UpdateInfo {
   /// install the update itself instead of only opening the release page.
   final InstallerAsset? installer;
 
+  /// The release's Android APKs (universal and per-ABI). The phone picks the
+  /// one matching its ABI and installs it through the system installer.
+  final List<InstallerAsset> apks;
+
+  /// The release article in markdown, by language code (`en`, `ru`), when
+  /// the release notes carry it (`.github/scripts/release_notes_body.py`).
+  /// The sheet shows it in place of [notes]. Empty otherwise.
+  final Map<String, String> article;
+
   const UpdateInfo({
     required this.source,
     required this.dismissId,
@@ -59,7 +68,14 @@ class UpdateInfo {
     required this.notes,
     required this.totalNotes,
     this.installer,
+    this.apks = const [],
+    this.article = const {},
   });
+
+  /// The article in [languageCode], or in English, or null when there is
+  /// none.
+  String? articleFor(String languageCode) =>
+      article[languageCode] ?? article['en'];
 
   /// How many notes were dropped from [notes] because of the cap.
   int get extraNotes =>
@@ -220,7 +236,8 @@ class UpdateCheckService {
       return const UpdateCheckResult(UpdateStatus.upToDate);
     }
 
-    final notes = releaseNotes(data['body']);
+    final article = releaseArticle(data['body']);
+    final notes = releaseNotes(article['en'] ?? data['body']);
     return UpdateCheckResult(
       UpdateStatus.available,
       UpdateInfo(
@@ -236,6 +253,8 @@ class UpdateCheckService {
         notes: notes.take(_noteCap).toList(),
         totalNotes: notes.length,
         installer: InstallerAsset.fromRelease(data, owner: owner, repo: repo),
+        apks: InstallerAsset.apksFromRelease(data, owner: owner, repo: repo),
+        article: article,
       ),
     );
   }
@@ -277,6 +296,7 @@ class UpdateCheckService {
         notes: commits.take(_noteCap).toList(),
         totalNotes: commits.length,
         installer: InstallerAsset.fromRelease(data, owner: owner, repo: repo),
+        apks: InstallerAsset.apksFromRelease(data, owner: owner, repo: repo),
       ),
     );
   }
@@ -428,6 +448,42 @@ class UpdateCheckService {
       if (x != y) return x < y ? -1 : 1;
     }
     return 0;
+  }
+
+  /// The release article by language code, from the `glaze-notes` blocks
+  /// release-article.yml writes into the release body from the release's
+  /// AI-written site article (`.github/scripts/release_notes_body.py`):
+  ///
+  /// - shown on the release page, English:
+  ///   `<!-- glaze-notes:en -->` … `<!-- /glaze-notes:en -->`
+  /// - hidden in a comment, every other language:
+  ///   `<!-- glaze-notes:ru` … `/glaze-notes:ru -->`, with `-->` in the text
+  ///   escaped as `--&gt;`
+  ///
+  /// Empty when the body has none — the article is written after the release
+  /// is published, and older releases never got one.
+  @visibleForTesting
+  static Map<String, String> releaseArticle(Object? body) {
+    if (body is! String) return const {};
+    final text = body.replaceAll('\r\n', '\n');
+    final out = <String, String>{};
+    final shown = RegExp(
+      r'<!-- glaze-notes:([a-z]{2}) -->(.*?)<!-- /glaze-notes:\1 -->',
+      dotAll: true,
+    );
+    final hidden = RegExp(
+      r'<!-- glaze-notes:([a-z]{2})\n(.*?)\n/glaze-notes:\1 -->',
+      dotAll: true,
+    );
+    for (final m in shown.allMatches(text)) {
+      final article = m[2]!.trim();
+      if (article.isNotEmpty) out[m[1]!] = article;
+    }
+    for (final m in hidden.allMatches(text)) {
+      final article = m[2]!.replaceAll('--&gt;', '-->').trim();
+      if (article.isNotEmpty) out.putIfAbsent(m[1]!, () => article);
+    }
+    return out;
   }
 
   /// Flattens a release body into displayable lines: drops markdown headings

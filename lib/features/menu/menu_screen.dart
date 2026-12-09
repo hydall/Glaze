@@ -533,6 +533,22 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
                               'Studio agent presets',
                             ],
                             totalNotes: 3,
+                            article: const {
+                              'en':
+                                  '## memory\n\n'
+                                  '- the memory book is **reworked**\n'
+                                  '- cloud sync resolves conflicts — thanks to '
+                                  '[@someone](https://github.com/hydall)\n\n'
+                                  '## studio\n\n'
+                                  '- agent presets',
+                              'ru':
+                                  '## память\n\n'
+                                  '- книга памяти **переработана**\n'
+                                  '- облачная синхронизация разрешает '
+                                  'конфликты\n\n'
+                                  '## студия\n\n'
+                                  '- пресеты агентов',
+                            },
                           ),
                         ),
                       ),

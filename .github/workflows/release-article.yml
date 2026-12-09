@@ -16,6 +16,9 @@ name: Release article (site, Discord, Telegram)
 # - The article (Russian + English), the roadmap entry and the link-preview
 #   cover are written by .github/scripts/release_article.py, which asks the
 #   same DeepSeek model the bug-triage bot uses, from the PRs in the release.
+# - The article also replaces the commit list in the GitHub Release's notes
+#   (.github/scripts/release_notes_body.py), which is where the app's update
+#   sheet reads it from.
 # - The result is committed straight to `main` and the Pages workflow is
 #   dispatched: a push made with the workflow token does not start other
 #   workflows on its own. The post goes out only once the deploy has finished,
@@ -174,6 +177,25 @@ jobs:
           done
           echo "::error::Could not push the article to main."
           exit 1
+
+      - name: Put the article in the release notes
+        # The GitHub Release and the app's update sheet show the article
+        # instead of the bare commit list (release_notes_body.py). Always, not
+        # only after writing: a manual run fills in an older release too.
+        if: steps.rel.outputs.skip == 'false'
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+          VERSION: ${{ steps.rel.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/body.md"
+          python3 .github/scripts/release_notes_body.py \
+            --version "$VERSION" \
+            --body "$RUNNER_TEMP/body.md" \
+            --en "site/articles/$VERSION.en.md" \
+            --ru "site/articles/$VERSION.ru.md" \
+            --out "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Deploy the site
         # Always, not only after writing: a re-run or a manual re-post of an

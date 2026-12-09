@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/platform/desktop_window.dart' show closeDesktopApp;
+import '../../core/services/installer_update/android_apk_installer.dart';
 import '../../core/services/installer_update/installer_updater.dart';
 import '../../core/services/update_check_service.dart';
 import '../../shared/theme/app_colors.dart';
@@ -30,7 +32,9 @@ class UpdateDialogResult {
 /// `stable`, commit subjects since the installed build elsewhere — and offers
 /// to open the page where the artifacts live: the release, or the Actions run.
 /// On Windows, a release that carries the installer is offered as an
-/// in-place update instead: download, verify, run the installer, quit.
+/// in-place update instead: download, verify, run the installer, quit. On
+/// Android, a release that carries APKs is offered the same way: download the
+/// one for this phone's ABI, verify, hand it to the system installer.
 ///
 /// Returns the [UpdateDialogResult], or `null` when dismissed via the backdrop
 /// or drag handle.
@@ -71,7 +75,9 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
 
   UpdateInfo get info => widget.info;
 
-  bool get _canInstall => Platform.isWindows && info.installer != null;
+  bool get _canInstall =>
+      (Platform.isWindows && info.installer != null) ||
+      (Platform.isAndroid && info.apks.isNotEmpty);
 
   /// Checked once: whether the update can run silently over this copy.
   late final bool _installedBySetup = _updater.isInstalledBySetup;
@@ -83,38 +89,18 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
   }
 
   Future<void> _install() async {
-    final asset = info.installer;
-    if (asset == null || _installStatus != null) return;
+    if (_installStatus != null) return;
     final cancel = _cancel = CancelToken();
     setState(
       () =>
           _installStatus = 'update_downloading'.tr(namedArgs: {'percent': '0'}),
     );
-    var lastPercent = -1;
     try {
-      final file = await _updater.download(
-        asset,
-        cancelToken: cancel,
-        onProgress: (received, total) {
-          final percent = total > 0 ? (received * 100 ~/ total) : 0;
-          if (percent == lastPercent || !mounted) return;
-          lastPercent = percent;
-          setState(
-            () => _installStatus = 'update_downloading'.tr(
-              namedArgs: {'percent': '$percent'},
-            ),
-          );
-          if (received >= total) {
-            setState(() => _installStatus = 'update_verifying'.tr());
-          }
-        },
-      );
-      if (!mounted) return;
-      setState(() => _installStatus = 'update_starting_installer'.tr());
-      await _updater.launch(file, silent: _installedBySetup);
-      // The installer replaces the files under a running Glaze only after it
-      // has closed it; leaving on our own is quicker and records a clean exit.
-      await closeDesktopApp();
+      if (Platform.isAndroid) {
+        await _installApk(cancel);
+      } else {
+        await _installWindows(cancel);
+      }
     } on InstallerUpdateException catch (e) {
       debugPrint('[update] $e');
       if (!mounted) return;
@@ -131,6 +117,73 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
       debugPrint('[update] install aborted: $e');
       if (mounted) setState(() => _installStatus = null);
     }
+  }
+
+  Future<void> _installWindows(CancelToken cancel) async {
+    final asset = info.installer;
+    if (asset == null) return;
+    final file = await _updater.download(
+      asset,
+      cancelToken: cancel,
+      onProgress: _onProgress(),
+    );
+    if (!mounted) return;
+    setState(() => _installStatus = 'update_starting_installer'.tr());
+    await _updater.launch(file, silent: _installedBySetup);
+    // The installer replaces the files under a running Glaze only after it
+    // has closed it; leaving on our own is quicker and records a clean exit.
+    await closeDesktopApp();
+  }
+
+  /// Downloads the APK for this phone into the folder Android's installer
+  /// can read, checks it, and opens the system installer on it. Android
+  /// closes Glaze itself once the reader confirms the update.
+  Future<void> _installApk(CancelToken cancel) async {
+    final installer = AndroidApkInstaller();
+    final asset = AndroidApkInstaller.pickApk(
+      info.apks,
+      await installer.supportedAbis(),
+    );
+    if (asset == null) {
+      throw const InstallerUpdateException(
+        InstallerUpdateError.download,
+        'no APK for this device',
+      );
+    }
+    final updater = InstallerUpdater(
+      owner: UpdateCheckService.owner,
+      repo: UpdateCheckService.repo,
+      downloadDir: await installer.downloadDir(),
+    );
+    final file = await updater.download(
+      asset,
+      cancelToken: cancel,
+      onProgress: _onProgress(),
+    );
+    if (!mounted) return;
+    setState(() => _installStatus = 'update_starting_installer'.tr());
+    await installer.install(file);
+    // The system installer is now on top. Should the reader back out of it,
+    // the sheet is usable again rather than stuck on "Starting…".
+    if (mounted) setState(() => _installStatus = null);
+  }
+
+  /// Progress callback that relabels the button once per percent.
+  void Function(int received, int total) _onProgress() {
+    var lastPercent = -1;
+    return (received, total) {
+      final percent = total > 0 ? (received * 100 ~/ total) : 0;
+      if (percent == lastPercent || !mounted) return;
+      lastPercent = percent;
+      setState(
+        () => _installStatus = 'update_downloading'.tr(
+          namedArgs: {'percent': '$percent'},
+        ),
+      );
+      if (received >= total) {
+        setState(() => _installStatus = 'update_verifying'.tr());
+      }
+    };
   }
 
   Future<void> _openActions() async {
@@ -157,6 +210,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
+    final article = info.articleFor(context.locale.languageCode);
     final meta = info.label.isNotEmpty
         ? '${info.label} · ${_formatDate(info.createdAt)}'
         : _formatDate(info.createdAt);
@@ -175,7 +229,18 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
             ),
           ),
           const SizedBox(height: 16),
-          if (info.notes.isNotEmpty) ...[
+          if (article != null) ...[
+            Text(
+              'update_changes_header'.tr(),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: cs.onSurface,
+              ),
+            ),
+            const SizedBox(height: 10),
+            _ReleaseArticle(markdown: article),
+          ] else if (info.notes.isNotEmpty) ...[
             Text(
               'update_changes_header'.tr(),
               style: TextStyle(
@@ -225,7 +290,9 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
           if (_canInstall) ...[
             const SizedBox(height: 8),
             Text(
-              _installedBySetup
+              Platform.isAndroid
+                  ? 'update_install_android_hint'.tr()
+                  : _installedBySetup
                   ? 'update_install_restart_hint'.tr()
                   : 'update_install_portable_hint'.tr(),
               style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
@@ -266,6 +333,48 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The release's AI-written article (what the site and the GitHub Release
+/// show), scrollable inside the sheet so a long release does not push the
+/// buttons off screen.
+class _ReleaseArticle extends StatelessWidget {
+  final String markdown;
+
+  const _ReleaseArticle({required this.markdown});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: GptMarkdown(
+          markdown,
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.4,
+            color: cs.onSurface.withValues(alpha: 0.9),
+          ),
+          onLinkTap: (url, title) async {
+            final uri = Uri.tryParse(url);
+            if (uri != null &&
+                (uri.scheme == 'https' || uri.scheme == 'http')) {
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+            }
+          },
+        ),
       ),
     );
   }

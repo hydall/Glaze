@@ -101,6 +101,14 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        ApkInstaller.clearLeftovers(applicationContext)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            ApkInstaller.CHANNEL
+        ).setMethodCallHandler { call, result ->
+            ApkInstaller.handle(this, call, result)
+        }
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "app.glaze.flutter/wallpaper"
