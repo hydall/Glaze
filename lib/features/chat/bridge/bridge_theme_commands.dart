@@ -48,8 +48,8 @@ class ThemeBridgeCommands {
     required double fontSize,
     required double letterSpacing,
   }) {
-    final name = fontName != null ? '"${_host.escape(fontName)}"' : 'null';
-    final url = fontDataUrl != null ? '"${_host.escape(fontDataUrl)}"' : 'null';
+    final name = jsonEncode(fontName);
+    final url = jsonEncode(fontDataUrl);
     return _host.evalJs(
       'window.bridge?.setChatFont($name, $url, ${fontSize.toStringAsFixed(1)}, ${letterSpacing.toStringAsFixed(2)})',
     );

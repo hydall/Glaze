@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/debug/perf_debug.dart';
@@ -145,10 +147,20 @@ Map<String, Object?> chromeTheme(
   };
 }
 
-/// The 'font' section: the UI font's file as a `data:` URL, or none.
-/// [variable] says the file holds every weight (the bundled Inter).
+/// The 'font' section: the UI font's file as a `data:` URL, a JSON-encoded
+/// array of `{data, weight, style}` faces (cached Google Fonts), or none.
+/// [variable] says a single file holds every weight (the bundled Inter).
 Map<String, Object?> chromeFont(String? dataUrl, {bool variable = false}) {
   if (dataUrl == null || dataUrl.isEmpty) return const {'data': null};
+  if (dataUrl.startsWith('[')) {
+    try {
+      final decoded = jsonDecode(dataUrl);
+      if (decoded is List && decoded.isNotEmpty) {
+        return {'faces': decoded};
+      }
+    } catch (_) {}
+    return const {'data': null};
+  }
   return {
     'data': dataUrl.startsWith('data:')
         ? dataUrl
