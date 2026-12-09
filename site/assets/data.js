@@ -9,21 +9,21 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.12.3',
-    date: '2026-12-07',
+    tag: 'v26.12.4',
+    date: '2026-12-09',
     assets: [
-      { name: 'v26.12.3-arm64-v8a.apk', size: 58305666 },
-      { name: 'v26.12.3-armeabi-v7a.apk', size: 57514232 },
-      { name: 'v26.12.3-linux.pkg.tar.zst', size: 26808243 },
-      { name: 'v26.12.3-linux.tar.zst', size: 25675595 },
-      { name: 'v26.12.3-windows-setup.exe', size: 42893079 },
-      { name: 'v26.12.3-windows.zip', size: 30495261 },
-      { name: 'v26.12.3.apk', size: 107680903 },
-      { name: 'v26.12.3.ipa', size: 27061166 },
+      { name: 'v26.12.4-arm64-v8a.apk', size: 50184066 },
+      { name: 'v26.12.4-armeabi-v7a.apk', size: 49605624 },
+      { name: 'v26.12.4-linux.pkg.tar.zst', size: 26055515 },
+      { name: 'v26.12.4-linux.tar.zst', size: 24948839 },
+      { name: 'v26.12.4-windows-setup.exe', size: 42014008 },
+      { name: 'v26.12.4-windows.zip', size: 29615842 },
+      { name: 'v26.12.4.apk', size: 91645831 },
+      { name: 'v26.12.4.ipa', size: 26203857 },
     ],
   },
 
-  devVersion: '26.12.3',
+  devVersion: '26.12.4',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -138,7 +138,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.3.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.4.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -290,7 +290,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.3.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.4.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -603,6 +603,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.4',
+      kind: 'changelog',
+      date: '2026-12-09',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.4',
+      title: { ru: 'Glaze 26.12.4', en: 'Glaze 26.12.4' },
+      lead: {
+        ru: 'Список лорбуков перестроен, персонажей и лорбуки теперь можно обновлять из файла, у аватаров появились размер и баннерный стиль, а рядом с числом токенов видно скорость генерации.',
+        en: 'The lorebook list is rebuilt, characters and lorebooks can now be updated from a file, avatars get a size slider and a banner style, and generation speed is shown next to the token count.',
+      },
+    },
+    {
       slug: '26.12.3',
       kind: 'changelog',
       date: '2026-12-07',
@@ -813,9 +826,59 @@ window.GLAZE = {
       ],
     },
     {
+      version: '26.12.4',
+      date: '2026-12-09',
+      status: 'latest',
+      tag: 'v26.12.4',
+      article: '26.12.4',
+      title: { ru: 'Лорбуки, аватары и плагины', en: 'Lorebooks, avatars and plugins' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              'Переработанный список лорбуков с карточкой настроек сверху',
+              'Плоские строки в боковой панели на десктопе',
+              'Обновление персонажа и лорбука из файла',
+              'Размер аватара, баннерный стиль и кадрирование в темах',
+              'Скорость генерации рядом с числом токенов',
+              'Очистка данных плагина и сброс к умолчаниям',
+              'Выбор всех скриптов, удаление из панели выделения и замена при импорте в регулярных выражениях',
+              'Локальный кеш Google Fonts для офлайна',
+            ],
+            en: [
+              'Reworked lorebook list with a settings card on top',
+              'Flat rows in the desktop sidebar',
+              'Updating a character and a lorebook from file',
+              'Avatar size, banner style and cropping in themes',
+              'Generation speed next to the token count',
+              'Clearing plugin data and resetting to defaults',
+              'Selecting all scripts, deleting from the selection bar and replacing on import in regex',
+              'Local Google Fonts cache for offline use',
+            ],
+          },
+        },
+        {
+          title: { ru: 'Исправления', en: 'Fixes' },
+          items: {
+            ru: [
+              'Цвета чата в темах больше не остаются от старой темы, выбор цвета перестроен',
+              'Шрифт в чате больше не подменяется при смене шрифта в теме',
+              'Android: поле ввода больше не залипает на высоте клавиатуры после возврата в приложение',
+            ],
+            en: [
+              'Chat colors in themes no longer stay from the previous theme, the color picker is rebuilt',
+              'The chat font is no longer swapped when the theme font changes',
+              'Android: the composer no longer stays stuck at keyboard height after returning to the app',
+            ],
+          },
+        },
+      ],
+    },
+    {
       version: '26.12.3',
       date: '2026-12-07',
-      status: 'latest',
+      status: 'released',
       tag: 'v26.12.3',
       article: '26.12.3',
       title: { ru: 'Карточки из файла, авто-одобрение', en: 'Cards from file, auto-approve' },
