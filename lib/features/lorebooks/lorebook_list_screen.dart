@@ -33,7 +33,8 @@ import 'lorebook_connections_sheet.dart';
 import 'lorebook_editor_screen.dart';
 import 'lorebook_list_controls.dart';
 import 'lorebook_update_from_file.dart';
-import 'widgets/lorebook_global_settings_section.dart';
+import '../../core/state/lorebook_embedding_provider.dart';
+import 'widgets/lorebook_global_settings_view.dart';
 
 class LorebookListScreen extends ConsumerStatefulWidget {
   /// True when presented as a fullscreen route (`/tools/lorebooks`); false when
@@ -50,6 +51,11 @@ class LorebookListScreen extends ConsumerStatefulWidget {
 class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
   /// Folder currently being browsed, or null at the top level.
   String? _currentFolderId;
+
+  /// The global settings are open as their own level, in the list's place —
+  /// the way the Regex screen opens a preset's scripts — instead of folding
+  /// open above the lorebooks.
+  bool _settingsOpen = false;
 
   /// The lorebook whose editor is open in the list's place, as the Presets
   /// list opens its editor: inside the same sheet, never as a page over it.
@@ -93,6 +99,13 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     _currentFolderId = null;
   });
 
+  void _openSettings() => setState(() {
+    _selected.clear();
+    _settingsOpen = true;
+  });
+
+  void _closeSettings() => setState(() => _settingsOpen = false);
+
   void _openEditor(String id) {
     setState(() {
       _selected.clear();
@@ -121,12 +134,16 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     });
   }
 
-  /// Unwinds one level per press — the editor, the selection, the search, the
-  /// folder — and only then leaves the screen.
+  /// Unwinds one level per press — the editor, the settings, the selection,
+  /// the search, the folder — and only then leaves the screen.
   void _handleBack() {
     if (_editingId != null) {
       final handled = _editorKey.currentState?.handleBack() ?? false;
       if (!handled) _closeEditor();
+      return;
+    }
+    if (_settingsOpen) {
+      _closeSettings();
       return;
     }
     if (_selected.isNotEmpty) {
@@ -249,6 +266,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
   Widget build(BuildContext context) {
     final editingId = _editingId;
     final editing = editingId != null;
+    final settings = !editing && _settingsOpen;
     final folderId = _currentFolderId;
     final sort =
         ref.watch(lorebookSortProvider).value ?? const PresetSortState();
@@ -256,6 +274,8 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     final Widget? titleWidget;
     if (editing) {
       titleWidget = _editorChrome.titleWidget;
+    } else if (settings) {
+      titleWidget = _titleText('section_global_settings'.tr());
     } else if (_searchExpanded) {
       titleWidget = _buildSearchField();
     } else if (folderId != null) {
@@ -270,35 +290,44 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
       title: editing ? _editorChrome.title : null,
       titleWidget: titleWidget,
       canPop:
-          !editing && _selected.isEmpty && !_searchExpanded && folderId == null,
+          !editing &&
+          !settings &&
+          _selected.isEmpty &&
+          !_searchExpanded &&
+          folderId == null,
       onBack: _handleBack,
       addLabel: 'action_add'.tr(),
-      onAdd: () => _openLorebookMenu(context),
+      // The settings page edits, it holds nothing to add, sort or search.
+      onAdd: settings ? null : () => _openLorebookMenu(context),
       actions: [
-        SheetViewAction(
-          icon: Icon(
-            _searchExpanded ? Icons.close_rounded : Icons.search,
-            size: 20,
+        if (!settings)
+          SheetViewAction(
+            icon: Icon(
+              _searchExpanded ? Icons.close_rounded : Icons.search,
+              size: 20,
+            ),
+            tooltip: (_searchExpanded ? 'btn_close' : 'lorebook_search_tooltip')
+                .tr(),
+            onPressed: _searchExpanded ? _closeSearch : _openSearch,
           ),
-          tooltip: (_searchExpanded ? 'btn_close' : 'lorebook_search_tooltip')
-              .tr(),
-          onPressed: _searchExpanded ? _closeSearch : _openSearch,
-        ),
       ],
-      controls: GlazeListControls(
-        filterCount: _filters.activeCount,
-        onFilter: () => _showFilterSheet(context),
-        sort: GlazeListSort(
-          mode: sort.mode,
-          armed: _reorderArmed,
-          onToggleReorder: _toggleReorderArmed,
-          onSelect: (mode) =>
-              unawaited(ref.read(lorebookSortProvider.notifier).setMode(mode)),
-          onDisarm: () {
-            if (_reorderArmed) setState(() => _reorderArmed = false);
-          },
-        ),
-      ),
+      controls: settings
+          ? null
+          : GlazeListControls(
+              filterCount: _filters.activeCount,
+              onFilter: () => _showFilterSheet(context),
+              sort: GlazeListSort(
+                mode: sort.mode,
+                armed: _reorderArmed,
+                onToggleReorder: _toggleReorderArmed,
+                onSelect: (mode) => unawaited(
+                  ref.read(lorebookSortProvider.notifier).setMode(mode),
+                ),
+                onDisarm: () {
+                  if (_reorderArmed) setState(() => _reorderArmed = false);
+                },
+              ),
+            ),
       selection: _selected.isEmpty
           ? null
           : GlazeListSelection(
@@ -337,13 +366,23 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     List<Lorebook> all,
     PresetSortState sort,
   ) {
+    if (_settingsOpen) {
+      return GlazeListBody(
+        levelKey: 'lorebooks_settings',
+        // The menu groups bring their own side margin.
+        headerPadding: 0,
+        header: const [LorebookGlobalSettingsView()],
+        itemKey: (_) => '',
+        itemBuilder: (_, _) => const SizedBox.shrink(),
+      );
+    }
     final folderId = _currentFolderId;
     final memberships =
         ref.watch(folderMembershipsProvider(FolderDomain.lorebook)).value ??
         FolderMemberships.empty;
-    final hasFolders =
-        (ref.watch(foldersProvider(FolderDomain.lorebook)).value ?? const [])
-            .isNotEmpty;
+    final folders =
+        ref.watch(foldersProvider(FolderDomain.lorebook)).value ?? const [];
+    final hasFolders = folders.isNotEmpty;
     final activations = ref.watch(lorebookActivationsProvider);
 
     final query = _searchQuery.trim().toLowerCase();
@@ -372,17 +411,29 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     final selecting = _selected.isNotEmpty;
 
     final header = <Widget>[
-      // A search shows only its hits: no settings or folders above.
+      // The top level reads like the Regex screen's: rows that open a level
+      // of their own — the global settings first, then the folders — and the
+      // lorebooks under them. A search shows only its hits.
       if (folderId == null && !searching) ...[
-        const LorebookGlobalSettingsSection(),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: FolderSection(
-            domain: FolderDomain.lorebook,
-            onOpenFolder: _openFolder,
-            icon: Icons.menu_book_outlined,
+        GlazeFolderRow(
+          key: const ValueKey('lorebook-settings'),
+          icon: Icons.tune_rounded,
+          name: 'section_global_settings'.tr(),
+          subtitle: lorebookSettingsSummary(
+            ref.watch(lorebookSettingsProvider),
+            vectorsConfigured: ref.watch(embeddingConfiguredProvider),
           ),
+          onTap: selecting ? null : _openSettings,
         ),
+        for (final folder in folders)
+          GlazeFolderRow(
+            key: ValueKey('folder:${folder.id}'),
+            name: folder.name,
+            subtitle: '${memberships.countFor(folder.id)}',
+            onTap: selecting ? null : () => _openFolder(folder.id),
+            onMenu: () => showFolderActions(context, ref, folder),
+          ),
+        const SizedBox(height: 8),
       ],
       if (lorebooks.isEmpty)
         if (searching || _filters.isActive)
@@ -398,7 +449,6 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
 
     return GlazeListBody(
       levelKey: 'lorebooks_${folderId ?? '#root'}_$searching',
-      headerPadding: 0,
       header: header,
       itemCount: lorebooks.length,
       itemKey: (i) => lorebooks[i].id,
@@ -888,14 +938,6 @@ class _LorebookRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scopeColor = use.global
-        ? Colors.green
-        : use.characters > 0
-        ? Colors.purple
-        : use.chats > 0
-        ? Colors.orange
-        : context.cs.onSurfaceVariant;
-
     return GlazeListItem(
       // A lorebook in use is outlined in the accent, as an active regex is.
       accent: use.unused ? null : context.cs.primary,
@@ -908,7 +950,13 @@ class _LorebookRow extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  icon: Icon(Icons.link, size: 18, color: scopeColor),
+                  // Where the book is used is told by the badges; the button
+                  // only opens the connections.
+                  icon: Icon(
+                    Icons.link,
+                    size: 18,
+                    color: context.cs.onSurfaceVariant,
+                  ),
                   tooltip: 'header_connections'.tr(),
                   onPressed: onConnections,
                 ),

@@ -14,18 +14,36 @@ import 'lorebook_option_sheet.dart';
 import 'lorebook_search_type.dart';
 import 'vector_setup_gate.dart';
 
-/// The global lorebook knobs, as a collapsible block at the top of the
-/// lorebook list.
-class LorebookGlobalSettingsSection extends ConsumerStatefulWidget {
-  const LorebookGlobalSettingsSection({super.key});
-
-  @override
-  ConsumerState<LorebookGlobalSettingsSection> createState() =>
-      _LorebookGlobalSettingsSectionState();
+/// One line on how the global settings scan: the search type, how far back
+/// it looks and how many entries it lets in. The lorebook list shows it under
+/// the row that opens [LorebookGlobalSettingsView].
+String lorebookSettingsSummary(
+  LorebookGlobalSettings s, {
+  required bool vectorsConfigured,
+}) {
+  final type = vectorsConfigured ? s.searchType : 'keyword';
+  return 'lorebook_settings_summary'.tr(
+    namedArgs: {
+      'type': lorebookSearchTypeLabel(type),
+      'depth': '${s.scanDepth}',
+      'max': '${s.maxInjectedEntries}',
+    },
+  );
 }
 
-class _LorebookGlobalSettingsSectionState
-    extends ConsumerState<LorebookGlobalSettingsSection> {
+/// The global lorebook knobs, laid out in full as their own level of the
+/// lorebook list (the way the Regex screen opens a preset's scripts): the
+/// list shows one row for them, and that row opens this page.
+class LorebookGlobalSettingsView extends ConsumerStatefulWidget {
+  const LorebookGlobalSettingsView({super.key});
+
+  @override
+  ConsumerState<LorebookGlobalSettingsView> createState() =>
+      _LorebookGlobalSettingsViewState();
+}
+
+class _LorebookGlobalSettingsViewState
+    extends ConsumerState<LorebookGlobalSettingsView> {
   late final TextEditingController _scanDepthCtrl;
   late final TextEditingController _maxEntriesCtrl;
   late final TextEditingController _reserveCtrl;
@@ -65,8 +83,8 @@ class _LorebookGlobalSettingsSectionState
   Widget build(BuildContext context) {
     final s = ref.watch(lorebookSettingsProvider);
 
-    return MenuCollapsibleSection(
-      label: 'section_global_settings'.tr(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: _buildGroups(s),
     );
   }

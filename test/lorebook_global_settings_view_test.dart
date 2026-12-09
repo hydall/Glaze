@@ -10,7 +10,7 @@ import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/services/api_connection_tester.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/lorebook_provider.dart';
-import 'package:glaze_flutter/features/lorebooks/widgets/lorebook_global_settings_section.dart';
+import 'package:glaze_flutter/features/lorebooks/widgets/lorebook_global_settings_view.dart';
 import 'package:glaze_flutter/features/lorebooks/widgets/vector_setup_gate.dart';
 import 'package:glaze_flutter/features/settings/api_list_provider.dart';
 
@@ -47,12 +47,13 @@ void main() {
         container: container,
         child: const MaterialApp(
           home: Scaffold(
-            body: SingleChildScrollView(child: LorebookGlobalSettingsSection()),
+            body: SingleChildScrollView(child: LorebookGlobalSettingsView()),
           ),
         ),
       ),
     );
-    await tester.tap(find.text('section_global_settings'));
+    // The settings are a page of their own now: every group is on screen
+    // without unfolding anything first.
     await tester.pumpAndSettle();
     return container;
   }
