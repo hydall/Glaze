@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,8 +37,21 @@ class _StubSettings extends AppSettingsNotifier {
   Future<AppSettings> build() async => const AppSettings();
 }
 
+class _EmptyAssetLoader extends AssetLoader {
+  const _EmptyAssetLoader();
+
+  @override
+  Future<Map<String, dynamic>?> load(String path, Locale locale) async =>
+      const {};
+}
+
 void main() {
   late AppDatabase db;
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await EasyLocalization.ensureInitialized();
+  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -60,29 +74,41 @@ void main() {
       ),
     ]);
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appDbProvider.overrideWithValue(db),
-          appSettingsProvider.overrideWith(_StubSettings.new),
-          presetListProvider.overrideWith(() => presets),
-        ],
-        child: MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () => showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (_) => const RegexSheet(presetId: 'p1'),
+      EasyLocalization(
+        supportedLocales: const [Locale('en')],
+        path: 'unused',
+        fallbackLocale: const Locale('en'),
+        assetLoader: const _EmptyAssetLoader(),
+        child: ProviderScope(
+          overrides: [
+            appDbProvider.overrideWithValue(db),
+            appSettingsProvider.overrideWith(_StubSettings.new),
+            presetListProvider.overrideWith(() => presets),
+          ],
+          child: Builder(
+            builder: (context) => MaterialApp(
+              localizationsDelegates: context.localizationDelegates,
+              supportedLocales: context.supportedLocales,
+              locale: context.locale,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => ElevatedButton(
+                    onPressed: () => showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => const RegexSheet(presetId: 'p1'),
+                    ),
+                    child: const Text('Open'),
+                  ),
                 ),
-                child: const Text('Open'),
               ),
             ),
           ),
         ),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     return presets;
@@ -179,6 +205,59 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Preset'), findsNothing);
+    await teardown(tester);
+  });
+
+  testWidgets('Select all picks every visible script at the current level', (
+    tester,
+  ) async {
+    final presets = await open(tester);
+
+    await tester.longPress(find.text('First'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.select_all_rounded));
+    await tester.pumpAndSettle();
+    // All three loose scripts at the preset root are selected (not the filed one).
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(3));
+    expect(find.byIcon(Icons.deselect_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('regex_disable_selected'));
+    await tester.pumpAndSettle();
+
+    final written = presets.saved.last.regexes;
+    expect({for (final r in written) r.id: r.disabled}, {
+      'r1': true,
+      'r2': true,
+      'r3': true,
+      'r4': false,
+    });
+    await teardown(tester);
+  });
+
+  testWidgets('Delete all removes only the current level and keeps subfolders', (
+    tester,
+  ) async {
+    final presets = await open(tester);
+
+    expect(find.text('regex_delete_all'), findsOneWidget);
+
+    await tester.tap(find.text('regex_delete_all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('btn_delete'));
+    await tester.pumpAndSettle();
+
+    final written = presets.saved.last;
+    expect(written.regexes.map((r) => r.id), ['r4']);
+    expect(written.regexFolders.map((f) => f.id), ['f1']);
+    expect(find.text('First'), findsNothing);
+    expect(find.text('Formatting'), findsOneWidget);
+
+    // Now empty at this level: Delete all chip is hidden.
+    expect(find.text('regex_delete_all'), findsNothing);
     await teardown(tester);
   });
 }

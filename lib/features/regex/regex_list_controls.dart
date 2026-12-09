@@ -88,6 +88,56 @@ Preset deletePresetRegexFolder(Preset preset, String folderId) =>
       ],
     );
 
+/// [preset] with every script at [folderId] (null = unfiled top-level scripts)
+/// removed, leaving scripts in other folders and [Preset.regexFolders] intact.
+Preset clearPresetScriptsIn(Preset preset, String? folderId) {
+  final gone = {for (final r in presetScriptsIn(preset, folderId)) r.id};
+  return preset.copyWith(
+    regexes: [
+      for (final r in preset.regexes)
+        if (!gone.contains(r.id)) r,
+    ],
+  );
+}
+
+/// [preset] with scripts at [folderId] replaced by [incoming] (each filed in
+/// [folderId]), leaving scripts in other folders intact.
+Preset replacePresetScriptsIn(
+  Preset preset,
+  String? folderId,
+  List<PresetRegex> incoming,
+) {
+  final cleared = clearPresetScriptsIn(preset, folderId);
+  return cleared.copyWith(
+    regexes: [
+      ...cleared.regexes,
+      for (final r in incoming) r.copyWith(folderId: folderId),
+    ],
+  );
+}
+
+/// Replaces global scripts whose IDs are in [replaceIds] with [incoming],
+/// deduplicating against the remaining scripts and within [incoming].
+/// Returns the resulting full list and the subset of [incoming] actually added.
+({List<PresetRegex> all, List<PresetRegex> added}) replaceGlobalScriptsIn(
+  List<PresetRegex> existing,
+  Set<String> replaceIds,
+  List<PresetRegex> incoming,
+) {
+  final remaining = [
+    for (final r in existing)
+      if (!replaceIds.contains(r.id)) r,
+  ];
+  final takenIds = {for (final r in remaining) r.id};
+  final added = <PresetRegex>[];
+  for (final r in incoming) {
+    if (takenIds.add(r.id)) {
+      added.add(r);
+    }
+  }
+  return (all: [...remaining, ...added], added: added);
+}
+
 /// Filters for the regex list on the shared [FilterSheet], applied when the
 /// sheet closes (the same pattern as the Presets list's filter sheet).
 class RegexFilterSheet extends StatefulWidget {

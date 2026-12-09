@@ -86,6 +86,50 @@ void main() {
       expect(left.regexes.where((r) => r.folderId == 'f1'), isEmpty);
       expect(left.regexes.map((r) => r.id), ['a', 'b', 'c', 'd']);
     });
+
+    test('clearing top level removes only unfiled scripts and keeps folders', () {
+      final cleared = clearPresetScriptsIn(preset, null);
+      expect(cleared.regexFolders.map((f) => f.id), ['f1']);
+      expect(cleared.regexes.map((r) => r.id), ['b', 'd']);
+    });
+
+    test('clearing a folder removes only that folder scripts', () {
+      final cleared = clearPresetScriptsIn(preset, 'f1');
+      expect(cleared.regexFolders.map((f) => f.id), ['f1']);
+      expect(cleared.regexes.map((r) => r.id), ['a', 'c']);
+    });
+
+    test('replacing a level swaps only that level and tags folderId', () {
+      final replaced = replacePresetScriptsIn(preset, 'f1', [
+        _script('x'),
+        _script('y').copyWith(folderId: 'other'),
+      ]);
+      expect(replaced.regexes.map((r) => r.id), ['a', 'c', 'x', 'y']);
+      expect(presetScriptsIn(replaced, 'f1').map((r) => r.id), ['x', 'y']);
+      expect(
+        presetScriptsIn(replaced, 'f1').every((r) => r.folderId == 'f1'),
+        isTrue,
+      );
+    });
+  });
+
+  group('replaceGlobalScriptsIn', () {
+    test('replaces target IDs and allows reusing those IDs from new pack', () {
+      final existing = [_script('a', name: 'Old A'), _script('b', name: 'B')];
+      final incoming = [
+        _script('a', name: 'New A'),
+        _script('b', name: 'Duplicate B'),
+        _script('c', name: 'New C'),
+        _script('c', name: 'Duplicate C'),
+      ];
+      final result = replaceGlobalScriptsIn(existing, {'a'}, incoming);
+      expect(result.all.map((r) => '${r.id}:${r.name}'), [
+        'b:B',
+        'a:New A',
+        'c:New C',
+      ]);
+      expect(result.added.map((r) => r.id), ['a', 'c']);
+    });
   });
 
   group('RegexListFilters', () {
