@@ -14,26 +14,9 @@ import 'lorebook_option_sheet.dart';
 import 'lorebook_search_type.dart';
 import 'vector_setup_gate.dart';
 
-/// One line on how the global settings scan: the search type, how far back
-/// it looks and how many entries it lets in. The lorebook list shows it under
-/// the row that opens [LorebookGlobalSettingsView].
-String lorebookSettingsSummary(
-  LorebookGlobalSettings s, {
-  required bool vectorsConfigured,
-}) {
-  final type = vectorsConfigured ? s.searchType : 'keyword';
-  return 'lorebook_settings_summary'.tr(
-    namedArgs: {
-      'type': lorebookSearchTypeLabel(type),
-      'depth': '${s.scanDepth}',
-      'max': '${s.maxInjectedEntries}',
-    },
-  );
-}
-
 /// The global lorebook knobs, laid out in full as their own level of the
 /// lorebook list (the way the Regex screen opens a preset's scripts): the
-/// list shows one row for them, and that row opens this page.
+/// list shows a card for them, and that card opens this page.
 class LorebookGlobalSettingsView extends ConsumerStatefulWidget {
   const LorebookGlobalSettingsView({super.key});
 

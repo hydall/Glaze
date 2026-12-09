@@ -33,8 +33,8 @@ import 'lorebook_connections_sheet.dart';
 import 'lorebook_editor_screen.dart';
 import 'lorebook_list_controls.dart';
 import 'lorebook_update_from_file.dart';
-import '../../core/state/lorebook_embedding_provider.dart';
 import 'widgets/lorebook_global_settings_view.dart';
+import 'widgets/lorebook_settings_card.dart';
 
 class LorebookListScreen extends ConsumerStatefulWidget {
   /// True when presented as a fullscreen route (`/tools/lorebooks`); false when
@@ -311,23 +311,6 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
             onPressed: _searchExpanded ? _closeSearch : _openSearch,
           ),
       ],
-      controls: settings
-          ? null
-          : GlazeListControls(
-              filterCount: _filters.activeCount,
-              onFilter: () => _showFilterSheet(context),
-              sort: GlazeListSort(
-                mode: sort.mode,
-                armed: _reorderArmed,
-                onToggleReorder: _toggleReorderArmed,
-                onSelect: (mode) => unawaited(
-                  ref.read(lorebookSortProvider.notifier).setMode(mode),
-                ),
-                onDisarm: () {
-                  if (_reorderArmed) setState(() => _reorderArmed = false);
-                },
-              ),
-            ),
       selection: _selected.isEmpty
           ? null
           : GlazeListSelection(
@@ -360,6 +343,34 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
                 ),
     );
   }
+
+  /// The lorebooks' heading — their count on the left, filter and sort on
+  /// the right, over the rows they act on.
+  Widget _buildControls(PresetSortState sort, int count) => GlazeListControls(
+    leading: Text(
+      '${'lorebook_section_books'.tr()} · $count',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.2,
+        color: context.cs.onSurfaceVariant,
+      ),
+    ),
+    filterCount: _filters.activeCount,
+    onFilter: () => _showFilterSheet(context),
+    sort: GlazeListSort(
+      mode: sort.mode,
+      armed: _reorderArmed,
+      onToggleReorder: _toggleReorderArmed,
+      onSelect: (mode) =>
+          unawaited(ref.read(lorebookSortProvider.notifier).setMode(mode)),
+      onDisarm: () {
+        if (_reorderArmed) setState(() => _reorderArmed = false);
+      },
+    ),
+  );
 
   Widget _buildList(
     BuildContext context,
@@ -411,20 +422,12 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     final selecting = _selected.isNotEmpty;
 
     final header = <Widget>[
-      // The top level reads like the Regex screen's: rows that open a level
-      // of their own — the global settings first, then the folders — and the
-      // lorebooks under them. A search shows only its hits.
+      // The top level reads top to bottom: the settings card that applies to
+      // every lorebook, the folders, then the lorebooks under their own
+      // heading — the sort and filter sit on that heading, next to what they
+      // sort. A search shows only its hits.
       if (folderId == null && !searching) ...[
-        GlazeFolderRow(
-          key: const ValueKey('lorebook-settings'),
-          icon: Icons.tune_rounded,
-          name: 'section_global_settings'.tr(),
-          subtitle: lorebookSettingsSummary(
-            ref.watch(lorebookSettingsProvider),
-            vectorsConfigured: ref.watch(embeddingConfiguredProvider),
-          ),
-          onTap: selecting ? null : _openSettings,
-        ),
+        LorebookSettingsCard(onTap: selecting ? null : _openSettings),
         for (final folder in folders)
           GlazeFolderRow(
             key: ValueKey('folder:${folder.id}'),
@@ -433,8 +436,15 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
             onTap: selecting ? null : () => _openFolder(folder.id),
             onMenu: () => showFolderActions(context, ref, folder),
           ),
-        const SizedBox(height: 8),
       ],
+      if (all.isNotEmpty)
+        Padding(
+          padding: EdgeInsets.only(
+            top: folderId == null && !searching ? 8 : 0,
+            bottom: 10,
+          ),
+          child: _buildControls(sort, lorebooks.length),
+        ),
       if (lorebooks.isEmpty)
         if (searching || _filters.isActive)
           GlazeListEmptyNote(label: 'search_no_results'.tr())

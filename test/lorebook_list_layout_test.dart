@@ -12,9 +12,9 @@ import 'package:glaze_flutter/core/state/folder_provider.dart';
 
 import 'helpers/pump_glaze_app.dart';
 
-/// The lorebook list's top level reads like the Regex screen: a row that
-/// opens the global settings as a level of their own, the folders, then the
-/// lorebooks — no settings unfolding above the list.
+/// The lorebook list's top level: a card that opens the global settings as a
+/// level of their own, the folders, then the lorebooks under a heading that
+/// carries the sort and filter — no settings unfolding above the list.
 void main() {
   setUpAll(initLocalizationOnce);
 
@@ -52,21 +52,33 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
   }
 
-  testWidgets('top level lists the settings row, folders and lorebooks', (
+  testWidgets('top level lists the settings card, folders and lorebooks', (
     tester,
   ) async {
     await open(tester);
 
     expect(find.text('Global Settings'), findsOneWidget);
-    expect(find.text('Keys · scan depth 10 · up to 5 entries'), findsOneWidget);
+    expect(find.text('Apply to every lorebook'), findsOneWidget);
+    expect(find.text('Keys'), findsOneWidget);
     expect(find.text('Worlds'), findsOneWidget);
+    // The sort and filter head the lorebooks, under the folders.
+    final heading = find.text('Lorebooks · 1');
+    expect(heading, findsOneWidget);
+    expect(
+      tester.getTopLeft(heading).dy,
+      greaterThan(tester.getTopLeft(find.text('Worlds')).dy),
+    );
+    expect(
+      tester.getTopLeft(heading).dy,
+      lessThan(tester.getTopLeft(find.text('Eldoria world')).dy),
+    );
     expect(find.text('Eldoria world'), findsOneWidget);
     // The settings themselves are not laid out above the list.
     expect(find.text('Matching'), findsNothing);
     await finish(tester);
   });
 
-  testWidgets('the settings row opens the settings in the list\'s place', (
+  testWidgets('the settings card opens the settings in the list\'s place', (
     tester,
   ) async {
     await open(tester);
