@@ -38,6 +38,7 @@ export function applyThemeVars(theme) {
   toggleClass('hide-char-avatar', theme['show-char-avatar'] === '0');
   toggleClass('hide-user-name', theme['show-user-name'] === '0');
   toggleClass('hide-char-name', theme['show-char-name'] === '0');
+  toggleClass('avatar-banner', theme['avatar-style'] === 'banner');
 }
 
 const CHAT_FALLBACK_FONTS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif";

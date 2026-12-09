@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/banner_crop.dart';
 import '../../../../shared/theme/theme_preset.dart';
 
 /// Snapshot of the WebView theme inputs collected from the parent
@@ -24,6 +25,9 @@ class ChatWebViewThemeInput {
     required this.showUserName,
     required this.showCharName,
     this.avatarRoundness = 1.0,
+    this.avatarScale = 1.0,
+    this.avatarStyle = 'compact',
+    this.avatarBannerCrop = BannerCrop.initial,
     this.userBubbleGradient,
     this.charBubbleGradient,
     this.textBgOpacity = 0.0,
@@ -46,6 +50,15 @@ class ChatWebViewThemeInput {
 
   /// Avatar corner roundness: 1.0 is a circle, 0.0 a square.
   final double avatarRoundness;
+
+  /// Chat message avatar size multiplier: 1.0 is default, clamped to 0.5–2.5.
+  final double avatarScale;
+
+  /// Character message avatar style: `'compact'` or `'banner'`.
+  final String avatarStyle;
+
+  /// Per-character banner focal point and zoom.
+  final BannerCrop avatarBannerCrop;
 
   /// When non-null, the bubble is painted with this 2-stop gradient instead
   /// of the solid `*Bubble` color.
@@ -117,6 +130,12 @@ class ChatWebViewThemeBuilder {
       'show-char-name': input.showCharName ? '1' : '0',
       'avatar-radius':
           '${(input.avatarRoundness.clamp(0.0, 1.0) * 50).toStringAsFixed(1)}%',
+      'avatar-scale': input.avatarScale
+          .clamp(kMinAvatarScale, kMaxAvatarScale)
+          .toStringAsFixed(2),
+      'avatar-style': input.avatarStyle == 'banner' ? 'banner' : 'compact',
+      'avatar-banner-pos': input.avatarBannerCrop.cssPosition,
+      'avatar-banner-zoom': input.avatarBannerCrop.cssZoom,
       'text-bg-opacity': input.textBgOpacity.clamp(0.0, 1.0).toStringAsFixed(2),
       // Padding is non-zero only when the backdrop is actually visible.
       'text-bg-padding': input.textBgOpacity > 0.0 ? '8px 10px' : '0px',

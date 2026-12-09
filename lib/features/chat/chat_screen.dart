@@ -40,6 +40,7 @@ import 'widgets/message_delete_confirmation.dart';
 import 'widgets/output_limit_sheet.dart';
 import 'widgets/variant_picker_sheet.dart';
 import 'widgets/game_time_seed_dialog.dart';
+import '../../shared/theme/banner_crop.dart';
 import '../../shared/theme/theme_font_provider.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
@@ -51,6 +52,7 @@ import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../translation/message_translation_controller.dart';
 import '../translation/translation_service.dart';
+import '../../shared/widgets/banner_crop_sheet.dart';
 import '../../shared/widgets/image_viewer.dart';
 import '../character_list/character_detail_screen.dart';
 import '../guides/guide_anchor.dart';
@@ -100,11 +102,70 @@ import '../plugins/providers/plugin_library_provider.dart';
 import '../plugins/widgets/plugin_holes.dart';
 import '../plugins/widgets/plugin_layer.dart';
 
+void _showImageViewerWithOptionalBannerCrop(
+  BuildContext context,
+  WidgetRef ref, {
+  required ImageProvider imageProvider,
+  Character? character,
+  String? cropImagePath,
+}) {
+  final canCrop =
+      character != null && cropImagePath != null && cropImagePath.isNotEmpty;
+  ImageViewer.show(
+    context,
+    imageProvider: imageProvider,
+    topActions: [
+      if (canCrop)
+        ImageViewerAction(
+          icon: Icons.crop_rounded,
+          label: 'banner_crop_action'.tr(),
+          onPressed: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            unawaited(
+              _openBannerCropForCharacter(
+                context,
+                ref,
+                cropImagePath,
+                character,
+              ),
+            );
+          },
+        ),
+    ],
+  );
+}
+
+Future<void> _openBannerCropForCharacter(
+  BuildContext context,
+  WidgetRef ref,
+  String resolvedPath,
+  Character character,
+) async {
+  final preset = ref.read(themeProvider).activePreset;
+  final saved = await BannerCropSheet.show(
+    context,
+    imagePath: resolvedPath,
+    characterName: character.displayName?.trim().isNotEmpty == true
+        ? character.displayName!.trim()
+        : character.name,
+    initialCrop: BannerCrop.fromExtensions(character.extensions),
+    avatarScale: preset.avatarScale,
+    borderRadius: preset.charBubbleRadius,
+  );
+  if (saved == null || !context.mounted) return;
+  await ref.read(characterRepoProvider).updateExtensionsJson(
+    character.id,
+    (ext) => BannerCrop.writeToExtensions(ext, saved),
+  );
+  if (context.mounted) ref.invalidate(charactersProvider);
+}
+
 String _chatWebViewThemeSyncKey(
   ThemePreset preset,
   String chatLayout,
   Brightness brightness,
   double avatarRoundness,
+  BannerCrop avatarBannerCrop,
 ) {
   return [
     // A "same as device" theme repaints with different colors when only the
@@ -136,6 +197,10 @@ String _chatWebViewThemeSyncKey(
     preset.showCharName,
     chatLayout,
     avatarRoundness,
+    preset.avatarScale,
+    preset.avatarStyle,
+    avatarBannerCrop.cssPosition,
+    avatarBannerCrop.cssZoom,
   ].join('|');
 }
 
@@ -804,7 +869,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void _showAvatarViewer(String avatarPath) {
     final resolved = resolveGlazeFilePath(avatarPath);
     if (resolved == null || resolved.isEmpty) return;
-    ImageViewer.show(context, imageProvider: FileImage(File(resolved)));
+    _showImageViewerWithOptionalBannerCrop(
+      context,
+      ref,
+      imageProvider: FileImage(File(resolved)),
+      character: ref.read(characterByIdProvider(widget.charId)),
+      cropImagePath: resolved,
+    );
   }
 }
 
@@ -1200,7 +1271,25 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
       );
       return;
     }
-    ImageViewer.show(context, imageProvider: provider);
+    final character = ref.read(characterByIdProvider(widget.charId));
+    final charAvatarResolved = resolveGlazeFilePath(character?.avatarPath);
+    final tappedPath =
+        glazeFilePathFromLoopbackUrl(imageUrl) ??
+        resolveGlazeFilePath(imageUrl);
+    final isCharAvatar =
+        character != null &&
+        charAvatarResolved != null &&
+        charAvatarResolved.isNotEmpty &&
+        tappedPath != null &&
+        File(tappedPath).absolute.path.toLowerCase() ==
+            File(charAvatarResolved).absolute.path.toLowerCase();
+    _showImageViewerWithOptionalBannerCrop(
+      context,
+      ref,
+      imageProvider: provider,
+      character: isCharAvatar ? character : null,
+      cropImagePath: isCharAvatar ? charAvatarResolved : null,
+    );
   }
 
   /// Saves a generated image to the public Glaze downloads folder
@@ -1932,6 +2021,9 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
         }
 
         final column = ChatColumnScope.maybeOf(context);
+        final avatarBannerCrop = BannerCrop.fromExtensions(
+          character?.extensions,
+        );
         return Stack(
           children: [
             // The box height feeds the WebView's inset split (see
@@ -1992,6 +2084,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                           preset.chatLayout,
                           Theme.of(context).brightness,
                           preset.avatarRoundness,
+                          avatarBannerCrop,
                         ),
                         elementOpacity: preset.elementOpacity,
                         elementBlur: preset.elementBlur,
@@ -2008,6 +2101,9 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                         showUserName: preset.showUserName,
                         showCharName: preset.showCharName,
                         avatarRoundness: preset.avatarRoundness,
+                        avatarScale: preset.avatarScale,
+                        avatarStyle: preset.avatarStyle,
+                        avatarBannerCrop: avatarBannerCrop,
                         charAvatarPath: character?.avatarPath,
                         personaAvatarPath: effectivePersona?.avatarPath,
                         bgImagePath: bgPath,

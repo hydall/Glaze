@@ -141,3 +141,68 @@ test('the chrome is driven from the preview, with the header and composer on scr
   expect(padding).toEqual(['80px', '90px']);
   expect(page.__failures).toEqual([]);
 });
+
+test('avatar-scale resizes chat message avatars in both default and bubble layouts', async ({ page }) => {
+  await open(page);
+  await apply(page, {
+    theme: { 'chat-layout': 'default', 'avatar-scale': '2.00' },
+    messages: MESSAGES,
+  });
+  const defaultSize = await page.evaluate(() => {
+    const s = getComputedStyle(document.querySelector('.message-section .msg-avatar'));
+    return [s.width, s.height, s.fontSize];
+  });
+  expect(defaultSize).toEqual(['48px', '48px', '24px']);
+
+  await apply(page, {
+    theme: { 'chat-layout': 'bubble', 'avatar-scale': '1.50' },
+  });
+  const bubbleSize = await page.evaluate(() => {
+    const s = getComputedStyle(document.querySelector('.message-section.layout-bubble .msg-avatar'));
+    return [s.width, s.height, s.fontSize];
+  });
+  expect(bubbleSize).toEqual(['33px', '33px', '16.5px']);
+  expect(page.__failures).toEqual([]);
+});
+
+test('avatar-style banner expands character avatar into a scaled header while keeping user avatars compact', async ({ page }) => {
+  await open(page);
+  await apply(page, {
+    theme: {
+      'chat-layout': 'default',
+      'avatar-style': 'banner',
+      'avatar-scale': '1.50',
+      'avatar-banner-pos': '25.0% 60.0%',
+      'avatar-banner-zoom': '1.50',
+    },
+    messages: MESSAGES,
+  });
+  await expect(page.locator('#chat-container')).toHaveClass(/avatar-banner/);
+  const metrics = await page.evaluate(() => {
+    const charHeader = document.querySelector('.message-section.char .msg-header');
+    const charAvatar = document.querySelector('.message-section.char .msg-avatar');
+    const userAvatar = document.querySelector('.message-section.user .msg-avatar');
+    const rootStyle = document.documentElement.style;
+    return {
+      charHeaderHeight: getComputedStyle(charHeader).height,
+      charAvatarWidth: charAvatar.getBoundingClientRect().width,
+      charHeaderInnerWidth: charHeader.clientWidth,
+      userAvatarWidth: getComputedStyle(userAvatar).width,
+      bannerPos: rootStyle.getPropertyValue('--avatar-banner-pos'),
+      bannerZoom: rootStyle.getPropertyValue('--avatar-banner-zoom'),
+    };
+  });
+  expect(metrics.charHeaderHeight).toBe('168px');
+  expect(Math.round(metrics.charAvatarWidth)).toBe(metrics.charHeaderInnerWidth);
+  expect(metrics.charAvatarWidth).toBeGreaterThan(200);
+  expect(metrics.userAvatarWidth).toBe('36px');
+  expect(metrics.bannerPos).toBe('25.0% 60.0%');
+  expect(metrics.bannerZoom).toBe('1.50');
+
+  await apply(page, { theme: { 'avatar-style': 'compact', 'avatar-scale': '1.00' } });
+  await expect(page.locator('#chat-container')).not.toHaveClass(/avatar-banner/);
+  const compactWidth = await page.evaluate(() =>
+    getComputedStyle(document.querySelector('.message-section.char .msg-avatar')).width);
+  expect(compactWidth).toBe('24px');
+  expect(page.__failures).toEqual([]);
+});

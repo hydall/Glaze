@@ -260,6 +260,8 @@ const kThemeSettingFields = <String>{
   'charBubbleColor',
   'userBubbleRadius',
   'charBubbleRadius',
+  'avatarStyle',
+  'avatarScale',
   'showUserAvatar',
   'showCharAvatar',
   'showUserName',

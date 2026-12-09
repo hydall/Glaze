@@ -24,7 +24,16 @@ void main() {
           for (final i in g.items) i.field,
       ];
       // Background and layout live under General.
-      expect(fields, containsAll(['chatLayout', 'chatBgMode', 'chatBgColor']));
+      expect(
+        fields,
+        containsAll([
+          'chatLayout',
+          'avatarStyle',
+          'avatarScale',
+          'chatBgMode',
+          'chatBgColor',
+        ]),
+      );
       // Every row of the built-in screen edits a preset field.
       expect(
         schema.items.every((i) => i.kind == ThemeSettingKind.field),

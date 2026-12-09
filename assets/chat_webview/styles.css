@@ -165,8 +165,8 @@
 }
 
 .msg-avatar {
-  width: 24px;
-  height: 24px;
+  width: calc(24px * var(--avatar-scale, 1));
+  height: calc(24px * var(--avatar-scale, 1));
   border-radius: var(--avatar-radius, 50%);
   margin-right: 10px;
   object-fit: cover;
@@ -175,7 +175,7 @@
   justify-content: center;
   color: white;
   font-weight: bold;
-  font-size: 12px;
+  font-size: calc(12px * var(--avatar-scale, 1));
   flex-shrink: 0;
   overflow: hidden;
 }
@@ -1695,7 +1695,10 @@
   gap: 6px;
 }
 .message-section.layout-bubble .msg-avatar {
-  width: 22px; height: 22px; margin-right: 0;
+  width: calc(22px * var(--avatar-scale, 1));
+  height: calc(22px * var(--avatar-scale, 1));
+  font-size: calc(11px * var(--avatar-scale, 1));
+  margin-right: 0;
 }
 .message-section.layout-bubble .msg-name {
   font-size: 13px; gap: 4px;
@@ -1893,6 +1896,85 @@
 #chat-container.hide-user-name .message-section.user .msg-name,
 #chat-container.hide-char-name .message-section.char .msg-name {
   display: none !important;
+}
+
+/* ============================================================
+ * Character portrait banner header (`avatar-style: banner`)
+ * Wide Glaze-native glass header with soft fade into message.
+ * Applies to character messages only; user messages stay compact.
+ * ============================================================ */
+#chat-container.avatar-banner:not(.hide-char-avatar) .message-section.char .msg-header {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(112px * var(--avatar-scale, 1));
+  min-height: 56px;
+  border-radius: min(var(--char-bubble-radius, 18px), 20px);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+  isolation: isolate;
+}
+#chat-container.avatar-banner:not(.hide-char-avatar) .message-section.layout-bubble.char .msg-header {
+  max-width: 88%;
+  margin-bottom: 6px;
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+#chat-container.avatar-banner:not(.hide-char-avatar) .message-section.char .msg-avatar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+  z-index: 0;
+  font-size: calc(36px * var(--avatar-scale, 1));
+  cursor: pointer;
+}
+#chat-container.avatar-banner:not(.hide-char-avatar) .message-section.char .msg-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--avatar-banner-pos, center 22%);
+  transform: scale(var(--avatar-banner-zoom, 1));
+  transform-origin: var(--avatar-banner-pos, center 22%);
+  border-radius: 0;
+  display: block;
+}
+#chat-container.avatar-banner:not(.hide-char-avatar) .message-section.char .msg-header::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--ui-bg-rgb, 18, 18, 22), 0.04) 0%,
+    rgba(var(--ui-bg-rgb, 18, 18, 22), 0.22) 48%,
+    rgba(var(--ui-bg-rgb, 18, 18, 22), 0.88) 100%
+  );
+}
+#chat-container.avatar-banner:not(.hide-char-avatar) .message-section.char .msg-name,
+#chat-container.avatar-banner:not(.hide-char-avatar) .message-section.char .msg-time {
+  position: relative;
+  z-index: 2;
+}
+#chat-container.avatar-banner:not(.hide-char-avatar) .message-section.char .msg-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-color);
+  text-shadow: 0 1px 6px rgba(var(--ui-bg-rgb, 0, 0, 0), 0.55);
+}
+#chat-container.avatar-banner:not(.hide-char-avatar) .message-section.char .msg-time {
+  color: var(--text-dark-gray);
+  opacity: 0.9;
 }
 
 /* Default layout: when BOTH the name and avatar are hidden, the header row

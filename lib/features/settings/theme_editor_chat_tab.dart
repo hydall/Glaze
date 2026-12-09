@@ -466,6 +466,32 @@ class _ChatRows {
             onChanged: (v) => onUpdate((p) => p.copyWith(charBubbleRadius: v)),
           ),
         ];
+      case 'avatarStyle':
+        return [
+          _FontModeRow(
+            label: label ?? 'theme_avatar_style'.tr(),
+            mode: preset.avatarStyle,
+            modes: const ['compact', 'banner'],
+            modeLabels: [
+              'theme_avatar_style_compact'.tr(),
+              'theme_avatar_style_banner'.tr(),
+            ],
+            onChanged: (v) => onUpdate((p) => p.copyWith(avatarStyle: v)),
+          ),
+        ];
+      case 'avatarScale':
+        return [
+          _SliderRow(
+            label: label ?? 'theme_avatar_size'.tr(),
+            value: preset.avatarScale,
+            min: kMinAvatarScale,
+            max: kMaxAvatarScale,
+            divisions: 40,
+            unit: '%',
+            displayMultiplier: 100,
+            onChanged: (v) => onUpdate((p) => p.copyWith(avatarScale: v)),
+          ),
+        ];
       case 'showUserAvatar':
         return [
           _SwitchRow(

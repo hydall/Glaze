@@ -11,10 +11,14 @@ import '../../core/models/character.dart';
 import '../../core/state/character_provider.dart';
 import '../../core/state/db_provider.dart';
 import '../../core/utils/id_generator.dart';
+import '../../core/utils/platform_paths.dart';
 import '../../core/utils/time_helpers.dart';
 import '../../core/state/lorebook_provider.dart';
 import '../../shared/shell/desktop/desktop_floating_provider.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/theme/banner_crop.dart';
+import '../../shared/theme/theme_provider.dart';
+import '../../shared/widgets/banner_crop_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/sheet_view.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
@@ -64,6 +68,7 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
   bool _loading = true;
   Character? _original;
   Map<String, dynamic> _item = {};
+  BannerCrop _bannerCrop = BannerCrop.initial;
   List<String> _lorebookNames = [];
   late final String _effectiveId = widget.isNew ? generateId() : widget.charId;
 
@@ -113,6 +118,7 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     final char = chars.where((c) => c.id == widget.charId).firstOrNull;
     if (char != null && mounted) {
       _original = char;
+      _bannerCrop = BannerCrop.fromExtensions(char.extensions);
       _item = {
         'name': char.name,
         'display_name': char.displayName ?? '',
@@ -364,12 +370,15 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
     Map<String, dynamic> item,
     Map<String, dynamic>? original,
   ) {
-    final ext = <String, dynamic>{
-      ...?original,
-      'talkativeness': item['talkativeness'] is num
-          ? (item['talkativeness'] as num).toDouble()
-          : 1.0,
-    };
+    final ext = BannerCrop.writeToExtensions(
+      <String, dynamic>{
+        ...?original,
+        'talkativeness': item['talkativeness'] is num
+            ? (item['talkativeness'] as num).toDouble()
+            : 1.0,
+      },
+      _bannerCrop,
+    );
     if ((item['depth_prompt'] as String?)?.trim().isEmpty ?? true) {
       ext.remove('depth_prompt');
     }
@@ -408,6 +417,40 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
             (m) => m.group(0)!.toUpperCase(),
           ),
   };
+
+  Future<void> _openBannerCrop() async {
+    final rawPath = _item['avatarPath'] as String?;
+    final resolved = resolveGlazeFilePath(rawPath);
+    if (resolved == null || resolved.isEmpty) return;
+    final preset = ref.read(themeProvider).activePreset;
+    final displayName = (_item['display_name'] as String?)?.trim() ?? '';
+    final rawName = (_item['name'] as String?)?.trim() ?? '';
+    final name = displayName.isNotEmpty
+        ? displayName
+        : (rawName.isNotEmpty ? rawName : '?');
+    final saved = await BannerCropSheet.show(
+      context,
+      imagePath: resolved,
+      characterName: name,
+      initialCrop: _bannerCrop,
+      avatarScale: preset.avatarScale,
+      borderRadius: preset.charBubbleRadius,
+    );
+    if (saved == null || !mounted) return;
+    setState(() => _bannerCrop = saved);
+    if (!widget.isNew && _original != null) {
+      final updatedExt = await ref
+          .read(characterRepoProvider)
+          .updateExtensionsJson(
+            _original!.id,
+            (ext) => BannerCrop.writeToExtensions(ext, saved),
+          );
+      ref.invalidate(charactersProvider);
+      if (mounted) {
+        _original = _original!.copyWith(extensions: updatedExt);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -587,15 +630,20 @@ class _CharacterEditorScreenState extends ConsumerState<CharacterEditorScreen> {
       ),
       showBack: true,
       onBack: _goBack,
-      actions: widget.isNew
-          ? [
-              SheetViewAction(
-                icon: const Icon(Icons.check_rounded, size: 20),
-                tooltip: 'btn_save'.tr(),
-                onPressed: _saveAndClose,
-              ),
-            ]
-          : const [],
+      actions: [
+        if ((_item['avatarPath'] as String?)?.isNotEmpty ?? false)
+          SheetViewAction(
+            icon: const Icon(Icons.crop_rounded, size: 20),
+            tooltip: 'banner_crop_title'.tr(),
+            onPressed: _openBannerCrop,
+          ),
+        if (widget.isNew)
+          SheetViewAction(
+            icon: const Icon(Icons.check_rounded, size: 20),
+            tooltip: 'btn_save'.tr(),
+            onPressed: _saveAndClose,
+          ),
+      ],
       body: GenericEditor(
         item: _item,
         config: config,
