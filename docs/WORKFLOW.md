@@ -209,11 +209,11 @@ announces it (started by `auto-release.yml` for its releases, by its own
 - The article is committed straight to `main` and the Pages deploy is
   dispatched and awaited.
 - The article then becomes the GitHub Release's notes
-  (`.github/scripts/release_notes_body.py`): English on top, Russian folded
-  under it, then the download sections build-release.yml wrote. Each language
-  sits between `<!-- glaze-notes:<lang> -->` markers, which is how the app's
-  update sheet finds the article and shows it in the reader's language
-  (`UpdateCheckService.releaseArticle`). A manual run with an older tag fills
+  (`.github/scripts/release_notes_body.py`), then the download sections
+  build-release.yml wrote. The release page shows only English; Russian sits
+  in an HTML comment that GitHub does not render. The app's update sheet reads
+  both from `glaze-notes` markers and shows only the one in the interface
+  language (`UpdateCheckService.releaseArticle`). A manual run with an older tag fills
   in that release's notes too.
 - Then `.github/scripts/post_release.sh` posts to the Telegram channel in
   Russian (`TG_RELEASE_CHAT_ID`, the bot must be an admin there) and to the

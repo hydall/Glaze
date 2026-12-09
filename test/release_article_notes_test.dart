@@ -13,16 +13,11 @@ const _body = '''<!-- glaze-notes:start -->
 - a **new** badge — thanks to [@x](https://github.com/x)
 <!-- /glaze-notes:en -->
 
-<details>
-<summary>На русском</summary>
-
-<!-- glaze-notes:ru -->
+<!-- glaze-notes:ru
 ## чат
 
 - **новый** значок
-<!-- /glaze-notes:ru -->
-
-</details>
+/glaze-notes:ru -->
 
 Full article: https://hydall.github.io/Glaze/articles/26.12.5/
 
@@ -81,7 +76,9 @@ void main() {
         final dir = await Directory.systemTemp.createTemp('glaze-notes');
         addTearDown(() => dir.delete(recursive: true));
         File('${dir.path}/en.md').writeAsStringSync('## chat\n\n- english\n');
-        File('${dir.path}/ru.md').writeAsStringSync('## чат\n\n- русский\n');
+        File(
+          '${dir.path}/ru.md',
+        ).writeAsStringSync('## чат\n\n- русский --> стрелка\n');
         File(
           '${dir.path}/body.md',
         ).writeAsStringSync('## Changes\n\n• commit\n\n## Android\n\n- apk\n');
@@ -102,8 +99,13 @@ void main() {
         final out = File('${dir.path}/out.md').readAsStringSync();
         expect(UpdateCheckService.releaseArticle(out), {
           'en': '## chat\n\n- english',
-          'ru': '## чат\n\n- русский',
+          'ru': '## чат\n\n- русский --> стрелка',
         });
+        // The release page shows English only: Russian is inside a comment,
+        // and its own `-->` does not end that comment early.
+        expect(out, isNot(contains('<details>')));
+        expect(out, isNot(contains('русский -->')));
+        expect(out, contains('<!-- glaze-notes:ru\n'));
         expect(out, isNot(contains('• commit')));
         expect(out, contains('## Android'));
       },

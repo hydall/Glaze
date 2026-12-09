@@ -450,23 +450,38 @@ class UpdateCheckService {
     return 0;
   }
 
-  /// The `<!-- glaze-notes:<lang> -->` … `<!-- /glaze-notes:<lang> -->`
-  /// blocks of a release body, by language code. release-article.yml writes
-  /// them from the release's AI-written site article
-  /// (`.github/scripts/release_notes_body.py`). Empty when the body has none
-  /// — the article is written after the release is published, and older
-  /// releases never got one.
+  /// The release article by language code, from the `glaze-notes` blocks
+  /// release-article.yml writes into the release body from the release's
+  /// AI-written site article (`.github/scripts/release_notes_body.py`):
+  ///
+  /// - shown on the release page, English:
+  ///   `<!-- glaze-notes:en -->` … `<!-- /glaze-notes:en -->`
+  /// - hidden in a comment, every other language:
+  ///   `<!-- glaze-notes:ru` … `/glaze-notes:ru -->`, with `-->` in the text
+  ///   escaped as `--&gt;`
+  ///
+  /// Empty when the body has none — the article is written after the release
+  /// is published, and older releases never got one.
   @visibleForTesting
   static Map<String, String> releaseArticle(Object? body) {
     if (body is! String) return const {};
+    final text = body.replaceAll('\r\n', '\n');
     final out = <String, String>{};
-    final block = RegExp(
+    final shown = RegExp(
       r'<!-- glaze-notes:([a-z]{2}) -->(.*?)<!-- /glaze-notes:\1 -->',
       dotAll: true,
     );
-    for (final m in block.allMatches(body.replaceAll('\r\n', '\n'))) {
-      final text = m[2]!.trim();
-      if (text.isNotEmpty) out[m[1]!] = text;
+    final hidden = RegExp(
+      r'<!-- glaze-notes:([a-z]{2})\n(.*?)\n/glaze-notes:\1 -->',
+      dotAll: true,
+    );
+    for (final m in shown.allMatches(text)) {
+      final article = m[2]!.trim();
+      if (article.isNotEmpty) out[m[1]!] = article;
+    }
+    for (final m in hidden.allMatches(text)) {
+      final article = m[2]!.replaceAll('--&gt;', '-->').trim();
+      if (article.isNotEmpty) out.putIfAbsent(m[1]!, () => article);
     }
     return out;
   }

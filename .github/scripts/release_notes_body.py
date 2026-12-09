@@ -8,15 +8,15 @@ place of the generated change list:
 
     <!-- glaze-notes:start -->
     <!-- glaze-notes:en -->   English article   <!-- /glaze-notes:en -->
-    <details> Russian, folded:
-    <!-- glaze-notes:ru -->   Russian article   <!-- /glaze-notes:ru -->
-    </details>
+    <!-- glaze-notes:ru       Russian article   /glaze-notes:ru -->
     link to the article on the site
     <!-- glaze-notes:end -->
     ## Android / ## Windows — which file to download, kept as they were
 
-The app's update sheet reads the `glaze-notes:<lang>` blocks and shows the
-one for its language (UpdateCheckService.releaseArticle); change both
+GitHub has no reader language, so the page shows English only: every other
+language sits inside an HTML comment, which GitHub does not render. The
+app's update sheet reads both kinds of block and shows only the one for its
+interface language (UpdateCheckService.releaseArticle); change both
 together.
 
 Idempotent: a block from an earlier run is replaced, not added to. On the
@@ -55,16 +55,22 @@ def downloads_part(body: str) -> str:
 
 
 def lang_block(lang: str, text: str) -> str:
+    """Shown on the release page."""
     return f"<!-- glaze-notes:{lang} -->\n{text.strip()}\n<!-- /glaze-notes:{lang} -->"
+
+
+def hidden_lang_block(lang: str, text: str) -> str:
+    """Inside a comment: only the app sees it. A `-->` in the text would end
+    the comment early, so it is escaped; the app turns it back."""
+    text = text.strip().replace("-->", "--&gt;")
+    return f"<!-- glaze-notes:{lang}\n{text}\n/glaze-notes:{lang} -->"
 
 
 def build(version: str, body: str, en: str, ru: str) -> str:
     article = "\n\n".join([
         START,
         lang_block("en", en),
-        "<details>\n<summary>На русском</summary>",
-        lang_block("ru", ru),
-        "</details>",
+        hidden_lang_block("ru", ru),
         f"Full article: {SITE_URL}/articles/{version}/",
         END,
     ])
