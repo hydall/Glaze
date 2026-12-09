@@ -24,7 +24,7 @@ void main() {
     required SharedPreferences prefs,
     required String charId,
     required DateTime Function() clock,
-    Duration inactiveFlushDelay = kInactiveChatTimeFlushDelay,
+    Duration flushInterval = kChatTimeFlushInterval,
   }) {
     return ProviderScope(
       key: scopeKey,
@@ -39,7 +39,7 @@ void main() {
         home: SessionLifecycleTracker(
           charId: charId,
           clock: clock,
-          inactiveFlushDelay: inactiveFlushDelay,
+          flushInterval: flushInterval,
           child: const SizedBox.shrink(),
         ),
       ),
@@ -50,7 +50,7 @@ void main() {
     WidgetTester tester, {
     required String charId,
     required DateTime Function() clock,
-    Duration inactiveFlushDelay = kInactiveChatTimeFlushDelay,
+    Duration flushInterval = kChatTimeFlushInterval,
     Map<String, Object> initialPrefs = const {},
   }) async {
     SharedPreferences.setMockInitialValues(initialPrefs);
@@ -61,7 +61,7 @@ void main() {
         prefs: prefs,
         charId: charId,
         clock: clock,
-        inactiveFlushDelay: inactiveFlushDelay,
+        flushInterval: flushInterval,
       ),
     );
     await tester.pump();
@@ -69,7 +69,7 @@ void main() {
   }
 
   testWidgets(
-    'inactive/resumed focus bounces do not flush early and preserve total time on dispose',
+    'inactive/resumed focus bounces neither write nor stop the clock',
     (tester) async {
       var now = DateTime(2026, 12, 10, 0, 0, 0);
       final prefs = await pumpTracker(
@@ -78,26 +78,18 @@ void main() {
         clock: () => now,
       );
 
-      // Simulate Windows WebView2 focus bounces: active 5s -> inactive -> resumed
-      // within the 30s debounce window, repeated twice.
+      // Windows WebView2 focus bounces: the chat stays open the whole time.
       now = now.add(const Duration(seconds: 5));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump(const Duration(seconds: 1));
-      expect(prefs.getInt('chat_time_char_1'), isNull);
-
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump();
       now = now.add(const Duration(seconds: 7));
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      await tester.pump(const Duration(seconds: 2));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 1));
       expect(prefs.getInt('chat_time_char_1'), isNull);
 
-      // Resuming cancels the pending timer and starts a third stretch of 4s.
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump();
       now = now.add(const Duration(seconds: 4));
-
-      // Leaving the chat flushes all 5 + 7 + 4 = 16 accumulated seconds at once.
+      // Leaving the chat writes all 5 + 7 + 4 = 16 seconds at once, the time
+      // spent `inactive` included.
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
 
@@ -105,7 +97,7 @@ void main() {
     },
   );
 
-  testWidgets('staying inactive past the debounce delay flushes once', (
+  testWidgets('an open chat writes its time every flush interval', (
     tester,
   ) async {
     var now = DateTime(2026, 12, 10, 0, 0, 0);
@@ -124,9 +116,39 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(prefs.getInt('chat_time_char_2'), 22);
+
+    now = now.add(const Duration(seconds: 20));
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(prefs.getInt('chat_time_char_2'), 42);
+
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('paused after inactive cancels debounce and flushes once', (
+  testWidgets('fractions of a second carry over between writes', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 12, 10, 0, 0, 0);
+    final prefs = await pumpTracker(
+      tester,
+      charId: 'char_f',
+      clock: () => now,
+    );
+
+    now = now.add(const Duration(milliseconds: 1500));
+    await tester.pump(kChatTimeFlushInterval);
+    await tester.pump();
+    expect(prefs.getInt('chat_time_char_f'), 1);
+
+    now = now.add(const Duration(milliseconds: 1500));
+    await tester.pump(kChatTimeFlushInterval);
+    await tester.pump();
+    expect(prefs.getInt('chat_time_char_f'), 3);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('going to the background writes and stops the clock', (
     tester,
   ) async {
     var now = DateTime(2026, 12, 10, 0, 0, 0);
@@ -138,16 +160,24 @@ void main() {
 
     now = now.add(const Duration(seconds: 9));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    await tester.pump(const Duration(seconds: 5));
-    expect(prefs.getInt('chat_time_char_3'), isNull);
-
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();
     expect(prefs.getInt('chat_time_char_3'), 9);
 
-    // Passing the original debounce window must not flush a second time.
-    await tester.pump(const Duration(seconds: 30));
+    // Time in the background does not count, and nothing more is written.
+    now = now.add(const Duration(minutes: 5));
+    await tester.pump(const Duration(seconds: 60));
     expect(prefs.getInt('chat_time_char_3'), 9);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    now = now.add(const Duration(seconds: 3));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(prefs.getInt('chat_time_char_3'), 12);
   });
 
   testWidgets('switching charId flushes previous character time first', (

@@ -10,17 +10,26 @@ import '../../extensions/services/periodic_trigger_scheduler.dart';
 import '../chat_provider.dart';
 import '../unread_sessions_provider.dart';
 
-/// How long the app must stay `inactive` before accumulated chat time is
-/// flushed to `SharedPreferences`.
+/// How often time spent in an open chat is written to `SharedPreferences`
+/// while the chat stays open and on screen.
 ///
-/// On Windows, clicking into or out of the chat WebView2 bounces Flutter
-/// between `inactive` and `resumed`, and `shared_preferences_windows`
-/// re-encodes and writes the entire `shared_preferences.json` synchronously on
-/// the UI thread on every `set*` call. Debouncing `inactive` keeps focus
-/// bounces off disk while `paused`, `hidden`, `detached`, character switches,
-/// and `dispose` still flush immediately.
-const Duration kInactiveChatTimeFlushDelay = Duration(seconds: 30);
+/// The counter only writes on this cadence and when counting stops, never on
+/// focus changes: on Windows, clicking into or out of the chat WebView2
+/// bounces Flutter between `inactive` and `resumed`, and
+/// `shared_preferences_windows` rewrites the whole `shared_preferences.json`
+/// synchronously on the UI thread on every `set*` call. The periodic write
+/// also bounds what is lost when the window is closed, which on Windows
+/// reaches Dart through no lifecycle state at all.
+const Duration kChatTimeFlushInterval = Duration(seconds: 30);
 
+/// Tracks the open chat: keeps the notification service's active context in
+/// step with it, and counts the time it is open into `chat_time_<charId>`.
+///
+/// Time counts for as long as the chat is open and the app is on screen.
+/// `inactive` does not stop it: that is focus moving (into the WebView, to
+/// another window, a system overlay), and the chat is still in front of the
+/// user. Only `hidden`, `paused` and `detached` — the app off screen — stop
+/// the clock, and `resumed` or `inactive` start it again.
 class SessionLifecycleTracker extends ConsumerStatefulWidget {
   final String charId;
   final Widget child;
@@ -29,14 +38,14 @@ class SessionLifecycleTracker extends ConsumerStatefulWidget {
   final DateTime Function() clock;
 
   @visibleForTesting
-  final Duration inactiveFlushDelay;
+  final Duration flushInterval;
 
   const SessionLifecycleTracker({
     super.key,
     required this.charId,
     required this.child,
     this.clock = DateTime.now,
-    this.inactiveFlushDelay = kInactiveChatTimeFlushDelay,
+    this.flushInterval = kChatTimeFlushInterval,
   });
 
   @override
@@ -47,9 +56,14 @@ class SessionLifecycleTracker extends ConsumerStatefulWidget {
 class _SessionLifecycleTrackerState
     extends ConsumerState<SessionLifecycleTracker>
     with WidgetsBindingObserver {
-  DateTime? _enteredAt;
-  int _pendingSeconds = 0;
-  Timer? _inactiveFlushTimer;
+  /// Start of the stretch being counted now; null while the clock is stopped.
+  DateTime? _countingSince;
+
+  /// Counted time not yet written. Kept as a [Duration] so the fractions of a
+  /// second left over by each write are carried, not dropped.
+  Duration _pending = Duration.zero;
+
+  Timer? _flushTimer;
   late final Future<SharedPreferences> _prefsFuture;
   Future<void> _writeChain = Future<void>.value();
 
@@ -57,8 +71,8 @@ class _SessionLifecycleTrackerState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _enteredAt = widget.clock();
     _prefsFuture = ref.read(sharedPreferencesProvider.future);
+    if (_isOnScreen(WidgetsBinding.instance.lifecycleState)) _startCounting();
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncActiveContext());
   }
 
@@ -66,8 +80,8 @@ class _SessionLifecycleTrackerState
   void didUpdateWidget(covariant SessionLifecycleTracker oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.charId != widget.charId) {
-      _flushNow(oldWidget.charId);
-      _enteredAt = widget.clock();
+      // The time so far belongs to the character that was open.
+      _flush(oldWidget.charId);
       WidgetsBinding.instance.addPostFrameCallback((_) => _syncActiveContext());
     }
   }
@@ -76,7 +90,8 @@ class _SessionLifecycleTrackerState
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     GenerationNotificationService.instance.setActiveContext(null, null);
-    _flushNow(widget.charId);
+    _stopCounting();
+    _flush(widget.charId);
     super.dispose();
   }
 
@@ -99,8 +114,7 @@ class _SessionLifecycleTrackerState
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.resumed:
-        _cancelInactiveFlush();
-        _enteredAt ??= widget.clock();
+        _startCounting();
         // `isActiveSession` is false while the app is backgrounded, so a reply
         // that landed then was flagged unread even though this chat stayed open.
         // Coming back to it is reading it — clear the dot (and restore the active
@@ -117,56 +131,65 @@ class _SessionLifecycleTrackerState
           ),
         );
       case AppLifecycleState.inactive:
-        _accumulateElapsed();
-        if (_pendingSeconds > 0 && _inactiveFlushTimer == null) {
-          final targetCharId = widget.charId;
-          _inactiveFlushTimer = Timer(widget.inactiveFlushDelay, () {
-            _inactiveFlushTimer = null;
-            _flushPending(charId: targetCharId);
-          });
-        }
-      case AppLifecycleState.paused:
+        // Focus moved; the chat is still on screen. Coming back from the
+        // background passes through here too, so start the clock if stopped.
+        _startCounting();
       case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
       case AppLifecycleState.detached:
-        _flushNow(widget.charId);
+        _stopCounting();
+        _flush(widget.charId);
     }
   }
 
-  void _cancelInactiveFlush() {
-    _inactiveFlushTimer?.cancel();
-    _inactiveFlushTimer = null;
+  static bool _isOnScreen(AppLifecycleState? state) =>
+      state == null ||
+      state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
+
+  void _startCounting() {
+    if (_countingSince != null) return;
+    _countingSince = widget.clock();
+    _flushTimer = Timer.periodic(widget.flushInterval, (_) {
+      _flush(widget.charId);
+    });
   }
 
-  void _flushNow(String charId) {
-    _cancelInactiveFlush();
-    _accumulateElapsed();
-    _flushPending(charId: charId);
+  void _stopCounting() {
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    _collectElapsed();
+    _countingSince = null;
   }
 
-  void _accumulateElapsed() {
-    final entered = _enteredAt;
-    if (entered == null) return;
-    final elapsed = widget.clock().difference(entered).inSeconds;
-    _enteredAt = null;
-    if (elapsed > 0) {
-      _pendingSeconds += elapsed;
-    }
+  /// Moves the time since [_countingSince] into [_pending], leaving the clock
+  /// running from now if it was running.
+  void _collectElapsed() {
+    final since = _countingSince;
+    if (since == null) return;
+    final now = widget.clock();
+    final elapsed = now.difference(since);
+    if (elapsed > Duration.zero) _pending += elapsed;
+    _countingSince = now;
   }
 
-  void _flushPending({required String charId}) {
-    final delta = _pendingSeconds;
-    if (delta <= 0) return;
-    _pendingSeconds = 0;
+  /// Writes the whole seconds counted so far to [charId]'s total; the
+  /// fraction of a second left over stays pending.
+  void _flush(String charId) {
+    _collectElapsed();
+    final seconds = _pending.inSeconds;
+    if (seconds <= 0) return;
+    final written = Duration(seconds: seconds);
+    _pending -= written;
     _writeChain = _writeChain.then((_) async {
       try {
         final prefs = await _prefsFuture;
         final key = 'chat_time_$charId';
         final prev = prefs.getInt(key) ?? 0;
-        await prefs.setInt(key, prev + delta);
+        await prefs.setInt(key, prev + seconds);
       } catch (_) {
-        if (mounted && widget.charId == charId) {
-          _pendingSeconds += delta;
-        }
+        // Keep the time for the next write if this chat is still the one open.
+        if (mounted && widget.charId == charId) _pending += written;
       }
     });
   }
