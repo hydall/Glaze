@@ -170,12 +170,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final written = presets.saved.last.regexes;
-    expect({for (final r in written) r.id: r.disabled}, {
-      'r1': true,
-      'r2': true,
-      'r3': false,
-      'r4': false,
-    });
+    expect(
+      {for (final r in written) r.id: r.disabled},
+      {'r1': true, 'r2': true, 'r3': false, 'r4': false},
+    );
     // Done: the selection is gone and the list is back to normal.
     expect(find.byType(GlazeSelectionBar), findsNothing);
     expect(find.byType(GlazeFab), findsOneWidget);
@@ -229,23 +227,23 @@ void main() {
     await tester.pumpAndSettle();
 
     final written = presets.saved.last.regexes;
-    expect({for (final r in written) r.id: r.disabled}, {
-      'r1': true,
-      'r2': true,
-      'r3': true,
-      'r4': false,
-    });
+    expect(
+      {for (final r in written) r.id: r.disabled},
+      {'r1': true, 'r2': true, 'r3': true, 'r4': false},
+    );
     await teardown(tester);
   });
 
-  testWidgets('Delete all removes only the current level and keeps subfolders', (
+  testWidgets('Select all then delete clears the level and keeps subfolders', (
     tester,
   ) async {
     final presets = await open(tester);
 
-    expect(find.text('regex_delete_all'), findsOneWidget);
-
-    await tester.tap(find.text('regex_delete_all'));
+    await tester.longPress(find.text('First'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.select_all_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.delete_outline_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.text('btn_delete'));
     await tester.pumpAndSettle();
@@ -255,9 +253,6 @@ void main() {
     expect(written.regexFolders.map((f) => f.id), ['f1']);
     expect(find.text('First'), findsNothing);
     expect(find.text('Formatting'), findsOneWidget);
-
-    // Now empty at this level: Delete all chip is hidden.
-    expect(find.text('regex_delete_all'), findsNothing);
     await teardown(tester);
   });
 }

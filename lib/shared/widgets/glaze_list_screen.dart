@@ -21,6 +21,9 @@ class GlazeListSelection {
   final VoidCallback onCancel;
   final VoidCallback onMore;
   final VoidCallback? onSelectAll;
+
+  /// Deletes the picked items, from a button of its own on the bar.
+  final VoidCallback? onDelete;
   final bool allSelected;
 
   const GlazeListSelection({
@@ -28,6 +31,7 @@ class GlazeListSelection {
     required this.onCancel,
     required this.onMore,
     this.onSelectAll,
+    this.onDelete,
     this.allSelected = false,
   });
 }
@@ -120,6 +124,7 @@ class GlazeListScreen extends ConsumerWidget {
         onCancel: selection.onCancel,
         onMore: selection.onMore,
         onSelectAll: selection.onSelectAll,
+        onDelete: selection.onDelete,
         allSelected: selection.allSelected,
       );
     } else {
@@ -146,6 +151,7 @@ class GlazeListScreen extends ConsumerWidget {
             onCancel: selection.onCancel,
             onMore: selection.onMore,
             onSelectAll: selection.onSelectAll,
+            onDelete: selection.onDelete,
             allSelected: selection.allSelected,
           ),
         ),

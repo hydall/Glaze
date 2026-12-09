@@ -134,7 +134,6 @@
   },
   "action_select_all": "Select all",
   "action_deselect_all": "Deselect all",
-  "regex_delete_all": "Delete all",
   "regex_import_mode_title": "Import scripts",
   "regex_import_mode_desc": "This list already has {existing} scripts. Add {incoming} imported scripts to it, or replace the existing ones?",
   "regex_import_append": "Append to existing",
