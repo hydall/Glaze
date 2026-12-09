@@ -1,5 +1,5 @@
-/// The Windows installer attached to a GitHub Release, as the in-app updater
-/// needs it: where to fetch it, how big it is, and what its SHA-256 must be.
+/// A file the in-app updater installs from a GitHub Release — the Windows
+/// installer or an Android APK — as the updater needs it: where to fetch it, how big it is, and what its SHA-256 must be.
 ///
 /// Built only from the release the update check already read from
 /// `api.github.com` over HTTPS, so the size and digest come from GitHub, not
@@ -58,27 +58,57 @@ class InstallerAsset {
   }) {
     final assets = release['assets'];
     if (assets is! List) return null;
-
-    Map<dynamic, dynamic>? installer;
-    Map<dynamic, dynamic>? checksum;
     for (final a in assets) {
       if (a is! Map) continue;
       final name = a['name'];
       if (name is! String) continue;
-      final lower = name.toLowerCase();
-      if (lower.endsWith(assetSuffix)) installer ??= a;
+      if (name.toLowerCase().endsWith(assetSuffix)) {
+        return _fromEntry(a, assets, owner: owner, repo: repo);
+      }
     }
-    if (installer == null) return null;
+    return null;
+  }
 
-    final name = installer['name'] as String;
+  /// Every Android APK of a `/releases/...` response that can be checked —
+  /// the universal one and the per-ABI splits (`<tag>.apk`,
+  /// `<tag>-arm64-v8a.apk`, `<tag>-armeabi-v7a.apk`). Which of them a phone
+  /// takes is decided on the phone (`AndroidApkInstaller.pickApk`), since
+  /// only it knows its ABIs. Empty when the release has no Android build.
+  static List<InstallerAsset> apksFromRelease(
+    Map<String, dynamic> release, {
+    required String owner,
+    required String repo,
+  }) {
+    final assets = release['assets'];
+    if (assets is! List) return const [];
+    final out = <InstallerAsset>[];
+    for (final a in assets) {
+      if (a is! Map) continue;
+      final name = a['name'];
+      if (name is! String || !name.toLowerCase().endsWith('.apk')) continue;
+      final apk = _fromEntry(a, assets, owner: owner, repo: repo);
+      if (apk != null) out.add(apk);
+    }
+    return out;
+  }
+
+  /// Reads one asset entry, with the `.sha256` sidecar from [assets] when
+  /// there is one. Null when the entry is malformed, points outside the
+  /// release, or has nothing to be checked against.
+  static InstallerAsset? _fromEntry(
+    Map<dynamic, dynamic> entry,
+    List<dynamic> assets, {
+    required String owner,
+    required String repo,
+  }) {
+    final name = entry['name'] as String;
+    Map<dynamic, dynamic>? checksum;
     for (final a in assets) {
       if (a is Map && a['name'] == '$name.sha256') checksum = a;
     }
 
-    final url = Uri.tryParse(
-      installer['browser_download_url'] as String? ?? '',
-    );
-    final size = installer['size'];
+    final url = Uri.tryParse(entry['browser_download_url'] as String? ?? '');
+    final size = entry['size'];
     if (url == null || !isTrustedDownloadUrl(url, owner, repo)) return null;
     if (size is! int || size <= 0) return null;
 
@@ -91,7 +121,7 @@ class InstallerAsset {
       }
     }
 
-    final sha = parseDigest(installer['digest']);
+    final sha = parseDigest(entry['digest']);
     // Without either there is nothing to check the download against, and an
     // unchecked file is never run.
     if (sha == null && checksumUrl == null) return null;

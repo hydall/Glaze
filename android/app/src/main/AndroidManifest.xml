@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <!-- In-app updates hand the verified release APK to the system installer
+         (ApkInstaller.kt). Android still asks the reader to allow it. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Keep Android 13+ predictive back OFF (enableOnBackInvokedCallback below).
          The chat screen is dominated by an InAppWebView platform view; with
          predictive back enabled the WebView hijacks the OnBackInvoked gesture
@@ -67,6 +70,15 @@
             android:exported="false"
             android:stopWithTask="true"
             android:foregroundServiceType="dataSync" />
+        <provider
+            android:name=".UpdateFileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
         <meta-data
             android:name="com.hydall.glaze.ic_generation"
             android:resource="@drawable/ic_stat_icon_config_sample" />

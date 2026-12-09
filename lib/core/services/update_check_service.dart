@@ -50,6 +50,10 @@ class UpdateInfo {
   /// install the update itself instead of only opening the release page.
   final InstallerAsset? installer;
 
+  /// The release's Android APKs (universal and per-ABI). The phone picks the
+  /// one matching its ABI and installs it through the system installer.
+  final List<InstallerAsset> apks;
+
   const UpdateInfo({
     required this.source,
     required this.dismissId,
@@ -59,6 +63,7 @@ class UpdateInfo {
     required this.notes,
     required this.totalNotes,
     this.installer,
+    this.apks = const [],
   });
 
   /// How many notes were dropped from [notes] because of the cap.
@@ -236,6 +241,7 @@ class UpdateCheckService {
         notes: notes.take(_noteCap).toList(),
         totalNotes: notes.length,
         installer: InstallerAsset.fromRelease(data, owner: owner, repo: repo),
+        apks: InstallerAsset.apksFromRelease(data, owner: owner, repo: repo),
       ),
     );
   }
@@ -277,6 +283,7 @@ class UpdateCheckService {
         notes: commits.take(_noteCap).toList(),
         totalNotes: commits.length,
         installer: InstallerAsset.fromRelease(data, owner: owner, repo: repo),
+        apks: InstallerAsset.apksFromRelease(data, owner: owner, repo: repo),
       ),
     );
   }

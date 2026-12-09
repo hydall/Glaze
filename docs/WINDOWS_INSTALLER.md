@@ -133,6 +133,25 @@ Then:
    done. A zip copy opens the setup on its first page instead, since an update
    would go to the setup's folder and leave the zip copy as it was.
 
+## In-app updates on Android
+
+The same sheet offers **Install** on Android when the release carries APKs
+(the stable release and the `nightly-build` pre-release both do):
+
+1. The phone picks the split for its most preferred ABI
+   (`Build.SUPPORTED_ABIS`), else the universal APK
+   (`AndroidApkInstaller.pickApk`).
+2. It is downloaded and checked exactly like the Windows setup (same host
+   rule, size and SHA-256 from the API), into `cache/updates`.
+3. `ApkInstaller.kt` hands it to the system installer through
+   `UpdateFileProvider` (authority `<applicationId>.updates`), which shares
+   only that folder. Android asks once to allow installs from Glaze
+   (`REQUEST_INSTALL_PACKAGES`), then to confirm, and refuses an APK signed
+   with another key. The folder is emptied on every app start.
+
+iOS cannot install an app from inside another one, so the sheet there keeps
+opening the release page.
+
 ## The rolling nightly pre-release
 
 Every published nightly build deletes the `nightly-build` release and its tag
