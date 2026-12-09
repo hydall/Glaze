@@ -344,11 +344,11 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     );
   }
 
-  /// The lorebooks' heading — their count on the left, filter and sort on
-  /// the right, over the folders and rows they act on.
-  Widget _buildControls(PresetSortState sort, int count) => GlazeListControls(
+  /// The lorebooks' heading — its label on the left, filter and sort on the
+  /// right, over the folders and rows they act on.
+  Widget _buildControls(PresetSortState sort) => GlazeListControls(
     leading: Text(
-      '${'lorebook_section_books'.tr()} · $count',
+      'lorebook_section_books'.tr(),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
@@ -431,7 +431,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
       if (all.isNotEmpty || (root && hasFolders))
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: _buildControls(sort, lorebooks.length),
+          child: _buildControls(sort),
         ),
       if (root) ...[
         for (final folder in folders)

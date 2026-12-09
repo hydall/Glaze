@@ -63,7 +63,7 @@ void main() {
     expect(find.text('Worlds'), findsOneWidget);
     // The sort and filter sit under the settings card, over the folders and
     // the lorebooks.
-    final heading = find.text('Lorebooks · 1');
+    final heading = find.text('Lorebooks');
     expect(heading, findsOneWidget);
     double top(Finder f) => tester.getTopLeft(f).dy;
     expect(top(heading), greaterThan(top(find.text('Global Settings'))));
