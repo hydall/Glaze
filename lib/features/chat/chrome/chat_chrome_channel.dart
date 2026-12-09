@@ -142,6 +142,19 @@ class ChatChromeChannel {
     _schedule();
   }
 
+  /// Re-sends [section]'s latest value even if it matches what was last sent.
+  ///
+  /// On Android the native WebView freezes JS while backgrounded, so an inset
+  /// update pushed during the background transition (such as the keyboard
+  /// hiding) can be dropped after [_sent] already recorded it. Calling this on
+  /// app resume forces the page back in sync with Flutter.
+  void resync(String section) {
+    if (_disposed || !_latest.containsKey(section)) return;
+    _sent.remove(section);
+    _dirty.add(section);
+    _schedule();
+  }
+
   /// Records [value] as what the page already holds in [section] — it came
   /// from the page — so it is sent only to the next page attached.
   void remember(String section, Object? value) {
