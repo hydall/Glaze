@@ -174,6 +174,7 @@ String _chatWebViewThemeSyncKey(
     preset.id,
     preset.accentColor,
     preset.uiColor,
+    preset.bgColor,
     preset.userBubbleColor,
     preset.charBubbleColor,
     preset.userBubbleGradient,
@@ -2082,7 +2083,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                         themeSyncKey: _chatWebViewThemeSyncKey(
                           preset,
                           preset.chatLayout,
-                          Theme.of(context).brightness,
+                          ref.watch(themeProvider.select((t) => t.brightness)),
                           preset.avatarRoundness,
                           avatarBannerCrop,
                         ),

@@ -31,6 +31,8 @@ class ChatWebViewThemeInput {
     this.userBubbleGradient,
     this.charBubbleGradient,
     this.textBgOpacity = 0.0,
+    this.glazeColors,
+    this.colorScheme,
   });
 
   final double elementOpacity;
@@ -68,6 +70,13 @@ class ChatWebViewThemeInput {
   /// Desktop-only: opacity of the semi-transparent backdrop painted behind
   /// each message body in layout-default. 0.0 = fully transparent (default).
   final double textBgOpacity;
+
+  /// Optional non-animated colors resolved directly from the active
+  /// [ThemePreset]. When provided, [ChatWebViewThemeBuilder.build] uses them
+  /// instead of `Theme.of(context)`, avoiding stale mid-transition colors from
+  /// [MaterialApp]'s [AnimatedTheme] on the frame a preset changes.
+  final GlazeColors? glazeColors;
+  final ColorScheme? colorScheme;
 }
 
 /// Builds the `Map<String, String>` that [ChatBridgeController.applyTheme]
@@ -83,8 +92,8 @@ class ChatWebViewThemeBuilder {
     BuildContext context,
     ChatWebViewThemeInput input,
   ) {
-    final glaze = context.colors;
-    final cs = context.cs;
+    final glaze = input.glazeColors ?? context.colors;
+    final cs = input.colorScheme ?? context.cs;
     final primary = cs.primary;
     final opacity = input.elementOpacity.clamp(0.0, 1.0);
     return {
