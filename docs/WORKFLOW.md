@@ -208,6 +208,13 @@ announces it (started by `auto-release.yml` for its releases, by its own
   fallback in `site/assets/data.js`.
 - The article is committed straight to `main` and the Pages deploy is
   dispatched and awaited.
+- The article then becomes the GitHub Release's notes
+  (`.github/scripts/release_notes_body.py`): English on top, Russian folded
+  under it, then the download sections build-release.yml wrote. Each language
+  sits between `<!-- glaze-notes:<lang> -->` markers, which is how the app's
+  update sheet finds the article and shows it in the reader's language
+  (`UpdateCheckService.releaseArticle`). A manual run with an older tag fills
+  in that release's notes too.
 - Then `.github/scripts/post_release.sh` posts to the Telegram channel in
   Russian (`TG_RELEASE_CHAT_ID`, the bot must be an admin there) and to the
   Discord channel in English (`DISCORD_RELEASE_WEBHOOK`):
@@ -237,8 +244,9 @@ announces it (started by `auto-release.yml` for its releases, by its own
   message body pings the release role (`DISCORD_ROLE_ID` in
   `post_release.sh`, overridable by the env var of the same name).
 - It runs once per release. Pre-releases get nothing. To fix an article, edit
-  the files on `main`; to post a release again, run the workflow by hand with
-  its tag.
+  the files on `main`, then run the workflow by hand with its tag and `post`
+  off to copy the fix into the release notes; to post a release again, run it
+  with `post` on.
 
 The text is the model's: read the article after a release and correct it on
 `main` if it got something wrong.

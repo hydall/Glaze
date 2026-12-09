@@ -54,6 +54,11 @@ class UpdateInfo {
   /// one matching its ABI and installs it through the system installer.
   final List<InstallerAsset> apks;
 
+  /// The release article in markdown, by language code (`en`, `ru`), when
+  /// the release notes carry it (`.github/scripts/release_notes_body.py`).
+  /// The sheet shows it in place of [notes]. Empty otherwise.
+  final Map<String, String> article;
+
   const UpdateInfo({
     required this.source,
     required this.dismissId,
@@ -64,7 +69,13 @@ class UpdateInfo {
     required this.totalNotes,
     this.installer,
     this.apks = const [],
+    this.article = const {},
   });
+
+  /// The article in [languageCode], or in English, or null when there is
+  /// none.
+  String? articleFor(String languageCode) =>
+      article[languageCode] ?? article['en'];
 
   /// How many notes were dropped from [notes] because of the cap.
   int get extraNotes =>
@@ -225,7 +236,8 @@ class UpdateCheckService {
       return const UpdateCheckResult(UpdateStatus.upToDate);
     }
 
-    final notes = releaseNotes(data['body']);
+    final article = releaseArticle(data['body']);
+    final notes = releaseNotes(article['en'] ?? data['body']);
     return UpdateCheckResult(
       UpdateStatus.available,
       UpdateInfo(
@@ -242,6 +254,7 @@ class UpdateCheckService {
         totalNotes: notes.length,
         installer: InstallerAsset.fromRelease(data, owner: owner, repo: repo),
         apks: InstallerAsset.apksFromRelease(data, owner: owner, repo: repo),
+        article: article,
       ),
     );
   }
@@ -435,6 +448,27 @@ class UpdateCheckService {
       if (x != y) return x < y ? -1 : 1;
     }
     return 0;
+  }
+
+  /// The `<!-- glaze-notes:<lang> -->` … `<!-- /glaze-notes:<lang> -->`
+  /// blocks of a release body, by language code. release-article.yml writes
+  /// them from the release's AI-written site article
+  /// (`.github/scripts/release_notes_body.py`). Empty when the body has none
+  /// — the article is written after the release is published, and older
+  /// releases never got one.
+  @visibleForTesting
+  static Map<String, String> releaseArticle(Object? body) {
+    if (body is! String) return const {};
+    final out = <String, String>{};
+    final block = RegExp(
+      r'<!-- glaze-notes:([a-z]{2}) -->(.*?)<!-- /glaze-notes:\1 -->',
+      dotAll: true,
+    );
+    for (final m in block.allMatches(body.replaceAll('\r\n', '\n'))) {
+      final text = m[2]!.trim();
+      if (text.isNotEmpty) out[m[1]!] = text;
+    }
+    return out;
   }
 
   /// Flattens a release body into displayable lines: drops markdown headings

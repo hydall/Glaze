@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart' show CancelToken;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/platform/desktop_window.dart' show closeDesktopApp;
@@ -209,6 +210,7 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
+    final article = info.articleFor(context.locale.languageCode);
     final meta = info.label.isNotEmpty
         ? '${info.label} · ${_formatDate(info.createdAt)}'
         : _formatDate(info.createdAt);
@@ -227,7 +229,18 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
             ),
           ),
           const SizedBox(height: 16),
-          if (info.notes.isNotEmpty) ...[
+          if (article != null) ...[
+            Text(
+              'update_changes_header'.tr(),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: cs.onSurface,
+              ),
+            ),
+            const SizedBox(height: 10),
+            _ReleaseArticle(markdown: article),
+          ] else if (info.notes.isNotEmpty) ...[
             Text(
               'update_changes_header'.tr(),
               style: TextStyle(
@@ -320,6 +333,48 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The release's AI-written article (what the site and the GitHub Release
+/// show), scrollable inside the sheet so a long release does not push the
+/// buttons off screen.
+class _ReleaseArticle extends StatelessWidget {
+  final String markdown;
+
+  const _ReleaseArticle({required this.markdown});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: GptMarkdown(
+          markdown,
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.4,
+            color: cs.onSurface.withValues(alpha: 0.9),
+          ),
+          onLinkTap: (url, title) async {
+            final uri = Uri.tryParse(url);
+            if (uri != null &&
+                (uri.scheme == 'https' || uri.scheme == 'http')) {
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+            }
+          },
+        ),
       ),
     );
   }
