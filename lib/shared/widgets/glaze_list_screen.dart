@@ -21,6 +21,9 @@ class GlazeListSelection {
   final VoidCallback onCancel;
   final VoidCallback onMore;
   final VoidCallback? onSelectAll;
+
+  /// Deletes the picked items, from a button of its own on the bar.
+  final VoidCallback? onDelete;
   final bool allSelected;
 
   const GlazeListSelection({
@@ -28,6 +31,7 @@ class GlazeListSelection {
     required this.onCancel,
     required this.onMore,
     this.onSelectAll,
+    this.onDelete,
     this.allSelected = false,
   });
 }
@@ -120,6 +124,7 @@ class GlazeListScreen extends ConsumerWidget {
         onCancel: selection.onCancel,
         onMore: selection.onMore,
         onSelectAll: selection.onSelectAll,
+        onDelete: selection.onDelete,
         allSelected: selection.allSelected,
       );
     } else {
@@ -146,6 +151,7 @@ class GlazeListScreen extends ConsumerWidget {
             onCancel: selection.onCancel,
             onMore: selection.onMore,
             onSelectAll: selection.onSelectAll,
+            onDelete: selection.onDelete,
             allSelected: selection.allSelected,
           ),
         ),
@@ -307,12 +313,29 @@ class GlazeListBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final flat = inSidebarPanel(context);
-    final top = MediaQuery.paddingOf(context).top + (flat ? 12 : 8);
+    // Flat, a list that opens on a row (or on groups that bring their own
+    // spacing) starts right under the header, as the preset list does; one
+    // that opens on text keeps a little air above it.
+    final opensOnRow = header.isEmpty
+        ? itemCount > 0
+        : header.first is GlazeFullBleed || headerPadding == 0;
+    final top =
+        MediaQuery.paddingOf(context).top + (flat ? (opensOnRow ? 0 : 12) : 8);
     // Room for the floating add button (and the selection bar) at the end.
     final bottom = MediaQuery.paddingOf(context).bottom + 96;
+    // In a sidebar panel the rows run edge to edge, and so do the header's
+    // rows (folders, a card of their own); the rest of the header keeps the
+    // gutter its text lines up with.
+    final gutter = flat ? 0.0 : 16.0;
+    Widget inset(Widget w) => w is GlazeFullBleed
+        ? w
+        : Padding(
+            padding: EdgeInsets.symmetric(horizontal: headerPadding),
+            child: w,
+          );
 
     Widget row(BuildContext context, int i) => Padding(
-      padding: EdgeInsets.only(bottom: rowGap),
+      padding: EdgeInsets.only(bottom: flat ? 0 : rowGap),
       child: itemBuilder(context, i),
     );
 
@@ -350,11 +373,18 @@ class GlazeListBody extends StatelessWidget {
       controller: controller,
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(headerPadding, top, headerPadding, 0),
-          sliver: SliverList.list(children: header),
+          padding: EdgeInsets.fromLTRB(
+            flat ? 0 : headerPadding,
+            top,
+            flat ? 0 : headerPadding,
+            0,
+          ),
+          sliver: SliverList.list(
+            children: flat ? [for (final w in header) inset(w)] : header,
+          ),
         ),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, bottom),
+          padding: EdgeInsets.fromLTRB(gutter, 0, gutter, bottom),
           sliver: rows,
         ),
       ],
@@ -379,7 +409,7 @@ class GlazeListBody extends StatelessWidget {
 
 /// A folder as a row of a [GlazeListBody] — the same card a row is, with a
 /// chevron — so folders and rows read as one list.
-class GlazeFolderRow extends StatelessWidget {
+class GlazeFolderRow extends StatelessWidget implements GlazeFullBleed {
   final IconData icon;
   final String name;
   final String subtitle;

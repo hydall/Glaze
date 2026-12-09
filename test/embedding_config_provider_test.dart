@@ -258,7 +258,7 @@ void main() {
       // (The lorebook list's embeddings button opens the Embeddings screen,
       // which carries its own setup, so it needs no gate.)
       const routed = [
-        'lib/features/lorebooks/widgets/lorebook_global_settings_section.dart',
+        'lib/features/lorebooks/widgets/lorebook_global_settings_view.dart',
         'lib/features/lorebooks/widgets/lorebook_book_settings_section.dart',
         'lib/features/lorebooks/lorebook_editor_screen.dart',
       ];

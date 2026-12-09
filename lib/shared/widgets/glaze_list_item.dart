@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../shell/desktop/sidebar_sheet_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/ui_scale.dart';
+import 'menu_group.dart';
 
 /// The one row shape every preset/memory list uses.
 ///
@@ -11,7 +13,11 @@ import '../theme/ui_scale.dart';
 /// leading mark, a title with an optional inline badge, an optional subtitle,
 /// and optional trailing actions — highlighted with the primary tint when the
 /// row is active or picked.
-class GlazeListItem extends StatelessWidget {
+///
+/// In a right-sidebar panel the row drops its card the way every other list
+/// there does: no margin, no rounding, a rule under it, and the highlight and
+/// [accent] drawn as a fill and a bar down the leading edge.
+class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
   /// Leading mark, usually a 32 px icon tile. Omitted when null.
   final Widget? leading;
 
@@ -107,6 +113,42 @@ class GlazeListItem extends StatelessWidget {
             ],
           );
 
+    final row = Row(
+      children: [
+        if (leading != null) ...[leading!, const SizedBox(width: 12)],
+        Expanded(child: content),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+      ],
+    );
+
+    if (inSidebarPanel(context)) {
+      final primary = context.cs.primary;
+      return TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: highlighted ? 1.0 : 0.0),
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            // Flat, the text lines up with every other row of the panel.
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: row,
+          ),
+        ),
+        builder: (context, t, child) => FlatGroupSurface(
+          color: primary.withValues(alpha: 0.12 * t),
+          accent: Color.lerp(
+            accent?.withValues(alpha: 0.6) ?? Colors.transparent,
+            primary,
+            t,
+          ),
+          child: child!,
+        ),
+      );
+    }
+
     return Padding(
       padding: margin,
       child: Material(
@@ -132,22 +174,18 @@ class GlazeListItem extends StatelessWidget {
               ),
             ),
             padding: padding,
-            child: Row(
-              children: [
-                if (leading != null) ...[leading!, const SizedBox(width: 12)],
-                Expanded(child: content),
-                if (trailing != null) ...[
-                  const SizedBox(width: 8),
-                  trailing!,
-                ],
-              ],
-            ),
+            child: row,
           ),
         ),
       ),
     );
   }
 }
+
+/// Marks a header widget of a [GlazeListBody] that runs edge to edge in a
+/// sidebar panel, as the list's rows do there, rather than inside the list's
+/// side gutter.
+abstract interface class GlazeFullBleed {}
 
 /// The standard 32 px leading tile of a [GlazeListItem] — a tinted rounded
 /// square holding one glyph.

@@ -44,8 +44,6 @@ import '../../shared/widgets/list_controls.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
 
-const _kDestructiveRed = Color(0xFFFF4444);
-
 /// Where a newly added script lands. [agent] is the Studio list, which takes
 /// the place of [preset] while the Studio master switch is on — a chat preset
 /// and an agentic preset are mutually exclusive, so only one of the two is ever
@@ -849,6 +847,7 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
               onCancel: _clearSelection,
               onMore: () => _showSelectionActions(context),
               onSelectAll: visibleKeys.isNotEmpty ? _toggleSelectAll : null,
+              onDelete: () => _confirmDeleteSelected(context),
               allSelected: allSelected,
             )
           : null,
@@ -1094,8 +1093,6 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
     // while the rows are being picked.
     final draggable = !selecting && visible.length > 1;
 
-    final showDeleteAll = !selecting && scripts.isNotEmpty;
-
     return KeyedSubtree(
       key: const ValueKey('regex-list'),
       child: GlazeListBody(
@@ -1104,35 +1101,19 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
           if (lead != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Align(alignment: Alignment.centerLeft, child: lead),
-                  ),
-                  if (showDeleteAll) ...[
-                    const SizedBox(width: 8),
-                    _DeleteAllChip(
-                      onTap: () => _confirmDeleteAll(context, scope),
-                    ),
-                  ],
-                ],
-              ),
+              child: Align(alignment: Alignment.centerLeft, child: lead),
             ),
           ...folders,
-          if (folders.isNotEmpty) const SizedBox(height: 8),
+          // Flat, the rule under the last folder already separates it from
+          // the rows; text after it still wants some air.
+          if (folders.isNotEmpty &&
+              (!inSidebarPanel(context) ||
+                  description != null ||
+                  visible.isEmpty))
+            const SizedBox(height: 8),
           // Folders hold one kind of script each, so the rows need no
           // label of their own; only the agent list explains itself.
           if (description != null) _ListHint(text: description),
-          if (lead == null && showDeleteAll)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: _DeleteAllChip(
-                  onTap: () => _confirmDeleteAll(context, scope),
-                ),
-              ),
-            ),
           if (visible.isEmpty)
             GlazeListEmptyNote(
               label: scripts.isEmpty && folderId != null
@@ -1484,51 +1465,6 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
     });
   }
 
-  void _confirmDeleteAll(BuildContext context, _RegexScope scope) {
-    final count = _scriptsForTarget(scope).length;
-    if (count == 0) return;
-    GlazeBottomSheet.show<void>(
-      context,
-      title: 'regex_delete_all'.tr(),
-      bigInfo: BottomSheetBigInfo(
-        icon: Icons.delete_sweep_outlined,
-        description: 'regex_delete_many_confirm'.plural(count),
-      ),
-      items: [
-        BottomSheetItem(
-          label: 'btn_delete'.tr(),
-          isDestructive: true,
-          centered: true,
-          onTap: () async {
-            Navigator.of(context, rootNavigator: true).pop();
-            await _deleteAllInCurrentLevel(scope);
-          },
-        ),
-        BottomSheetItem(
-          label: 'btn_cancel'.tr(),
-          centered: true,
-          onTap: () => Navigator.of(context, rootNavigator: true).pop(),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _deleteAllInCurrentLevel(_RegexScope scope) async {
-    if (_selected.isNotEmpty) _clearSelection();
-    switch (scope) {
-      case _RegexScope.preset:
-        await _updatePreset((p) => clearPresetScriptsIn(p, _openPresetFolder));
-      case _RegexScope.agent:
-        await ref.read(studioRegexProvider.notifier).replaceAll(const []);
-      case _RegexScope.global:
-        final gone = {
-          for (final r in _scriptsForTarget(_RegexScope.global)) r.id,
-        };
-        if (gone.isEmpty) return;
-        await _replaceGlobalScripts(gone);
-    }
-  }
-
   Future<void> _replaceGlobalScripts(
     Set<String> gone, {
     List<PresetRegex> incoming = const [],
@@ -1653,15 +1589,6 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
               if (mounted) _clearSelection();
             },
           ),
-        BottomSheetItem(
-          icon: Icons.delete_rounded,
-          label: 'action_delete'.tr(),
-          isDestructive: true,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            _confirmDeleteSelected(context);
-          },
-        ),
       ],
     );
   }
@@ -1855,51 +1782,6 @@ class _PresetChip extends StatelessWidget {
                   color: context.cs.primary.withValues(alpha: 0.7),
                 ),
               ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DeleteAllChip extends StatelessWidget {
-  final VoidCallback onTap;
-  const _DeleteAllChip({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Ink(
-          padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
-          decoration: BoxDecoration(
-            color: _kDestructiveRed.withValues(alpha: 0.12),
-            border: Border.all(
-              color: _kDestructiveRed.withValues(alpha: 0.25),
-            ),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.delete_sweep_outlined,
-                size: 14,
-                color: _kDestructiveRed,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'regex_delete_all'.tr(),
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: _kDestructiveRed,
-                ),
-              ),
             ],
           ),
         ),

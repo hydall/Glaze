@@ -14,18 +14,19 @@ import 'lorebook_option_sheet.dart';
 import 'lorebook_search_type.dart';
 import 'vector_setup_gate.dart';
 
-/// The global lorebook knobs, as a collapsible block at the top of the
-/// lorebook list.
-class LorebookGlobalSettingsSection extends ConsumerStatefulWidget {
-  const LorebookGlobalSettingsSection({super.key});
+/// The global lorebook knobs, laid out in full as their own level of the
+/// lorebook list (the way the Regex screen opens a preset's scripts): the
+/// list shows a card for them, and that card opens this page.
+class LorebookGlobalSettingsView extends ConsumerStatefulWidget {
+  const LorebookGlobalSettingsView({super.key});
 
   @override
-  ConsumerState<LorebookGlobalSettingsSection> createState() =>
-      _LorebookGlobalSettingsSectionState();
+  ConsumerState<LorebookGlobalSettingsView> createState() =>
+      _LorebookGlobalSettingsViewState();
 }
 
-class _LorebookGlobalSettingsSectionState
-    extends ConsumerState<LorebookGlobalSettingsSection> {
+class _LorebookGlobalSettingsViewState
+    extends ConsumerState<LorebookGlobalSettingsView> {
   late final TextEditingController _scanDepthCtrl;
   late final TextEditingController _maxEntriesCtrl;
   late final TextEditingController _reserveCtrl;
@@ -65,8 +66,8 @@ class _LorebookGlobalSettingsSectionState
   Widget build(BuildContext context) {
     final s = ref.watch(lorebookSettingsProvider);
 
-    return MenuCollapsibleSection(
-      label: 'section_global_settings'.tr(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: _buildGroups(s),
     );
   }

@@ -7,7 +7,8 @@ import '../theme/ui_scale.dart';
 
 /// Selection bar shown while a list is multi-selecting (presets, regex scripts). Mirrors the chat's
 /// message-selection bar: a glass pill with a cancel button, the selected
-/// count, and a "more" button that opens the bulk-actions sheet.
+/// count, and a "more" button that opens the bulk-actions sheet. A list that
+/// passes [onDelete] gets a delete button of its own beside "select all".
 ///
 /// [compact] is the desktop form that stands in for the header's controls row:
 /// the same buttons at the row's 32 px height, without the pill around them,
@@ -17,6 +18,9 @@ class GlazeSelectionBar extends StatelessWidget {
   final VoidCallback onCancel;
   final VoidCallback onMore;
   final VoidCallback? onSelectAll;
+
+  /// Deletes the picked items; shown beside "select all" when set.
+  final VoidCallback? onDelete;
   final bool allSelected;
   final bool compact;
 
@@ -26,14 +30,24 @@ class GlazeSelectionBar extends StatelessWidget {
     required this.onCancel,
     required this.onMore,
     this.onSelectAll,
+    this.onDelete,
     this.allSelected = false,
     this.compact = false,
   });
 
   Widget _buildSelectAllBtn({double size = 40}) => _CircleIconBtn(
     icon: allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
-    tooltip: allSelected ? 'action_deselect_all'.tr() : 'action_select_all'.tr(),
+    tooltip: allSelected
+        ? 'action_deselect_all'.tr()
+        : 'action_select_all'.tr(),
     onTap: onSelectAll,
+    size: size,
+  );
+
+  Widget _buildDeleteBtn({double size = 40}) => _CircleIconBtn(
+    icon: Icons.delete_outline_rounded,
+    tooltip: 'action_delete'.tr(),
+    onTap: count > 0 ? onDelete : null,
     size: size,
   );
 
@@ -63,6 +77,10 @@ class GlazeSelectionBar extends StatelessWidget {
             ),
             if (onSelectAll != null) ...[
               _buildSelectAllBtn(size: 32),
+              const SizedBox(width: 8),
+            ],
+            if (onDelete != null) ...[
+              _buildDeleteBtn(size: 32),
               const SizedBox(width: 8),
             ],
             _CircleIconBtn(
@@ -103,6 +121,10 @@ class GlazeSelectionBar extends StatelessWidget {
               ),
               if (onSelectAll != null) ...[
                 _buildSelectAllBtn(),
+                const SizedBox(width: 8),
+              ],
+              if (onDelete != null) ...[
+                _buildDeleteBtn(),
                 const SizedBox(width: 8),
               ],
               _CircleIconBtn(
