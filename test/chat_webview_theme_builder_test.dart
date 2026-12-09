@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/features/chat/bridge/chat_webview_theme_builder.dart';
 import 'package:glaze_flutter/shared/theme/banner_crop.dart';
+import 'package:glaze_flutter/shared/theme/app_colors.dart';
+import 'package:glaze_flutter/shared/theme/app_theme.dart';
+import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 
 void main() {
   const input = ChatWebViewThemeInput(
@@ -134,4 +137,93 @@ void main() {
     expect(theme['avatar-banner-pos'], '25.0% 75.0%');
     expect(theme['avatar-banner-zoom'], '1.80');
   });
+  testWidgets(
+    'explicit glazeColors and colorScheme bypass stale Theme.of(context) colors',
+    (tester) async {
+      final preset = const ThemePreset(
+        id: 'custom',
+        name: 'Custom',
+        userTextColor: '#112233',
+        charTextColor: '#445566',
+        userQuoteColor: '#AA1122',
+        charQuoteColor: '#22AA33',
+        userItalicColor: '#998877',
+        charItalicColor: '#778899',
+      );
+      final directGlaze = GlazeColors.fromPreset(preset, isDark: true);
+      final directCs = AppTheme.colorSchemeFor(preset, isDark: true);
+
+      late Map<String, String> theme;
+      await tester.pumpWidget(
+        MaterialApp(
+          // Simulate stale AnimatedTheme still holding old colors on frame 0.
+          theme: ThemeData(
+            colorScheme: const ColorScheme.dark(primary: Color(0xFF0000FF)),
+            extensions: const [
+              GlazeColors(
+                accent: Color(0xFF0000FF),
+                userBubble: Color(0xFF0000FF),
+                charBubble: Color(0xFF111111),
+                userText: Color(0xFFFFFFFF),
+                charText: Color(0xFFFFFFFF),
+                userQuote: Color(0xFFFFFFFF),
+                charQuote: Color(0xFFFFFFFF),
+                userItalic: Color(0xFFFFFFFF),
+                charItalic: Color(0xFFFFFFFF),
+              ),
+            ],
+          ),
+          home: Builder(
+            builder: (context) {
+              theme = ChatWebViewThemeBuilder.build(
+                context,
+                ChatWebViewThemeInput(
+                  elementOpacity: preset.elementOpacity,
+                  elementBlur: preset.elementBlur,
+                  chatFontSize: 15,
+                  chatLayout: preset.chatLayout,
+                  bgDim: 0,
+                  uiFontWeight: preset.uiFontWeight,
+                  userMessageFontWeight: preset.userMessageFontWeight,
+                  charMessageFontWeight: preset.charMessageFontWeight,
+                  userBubbleRadius: preset.userBubbleRadius,
+                  charBubbleRadius: preset.charBubbleRadius,
+                  showUserAvatar: preset.showUserAvatar,
+                  showCharAvatar: preset.showCharAvatar,
+                  showUserName: preset.showUserName,
+                  showCharName: preset.showCharName,
+                  glazeColors: directGlaze,
+                  colorScheme: directCs,
+                ),
+              );
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+
+      expect(theme['user-text-color'], '#112233');
+      expect(theme['char-text-color'], '#445566');
+      expect(theme['user-quote-color'], '#aa1122');
+      expect(theme['char-quote-color'], '#22aa33');
+      expect(theme['user-italic-color'], '#998877');
+      expect(theme['char-italic-color'], '#778899');
+    },
+  );
+
+  test(
+    'GlazeColors.fromPreset honors explicit low-contrast text colors and auto-contrasts null',
+    () {
+      const lowContrast = ThemePreset(
+        id: 'dark-custom',
+        name: 'Dark Custom',
+        charBubbleColor: '#1E1E1E',
+        charTextColor: '#2A2A2A',
+        userTextColor: null,
+      );
+      final colors = GlazeColors.fromPreset(lowContrast, isDark: true);
+      expect(colors.charText, const Color(0xFF2A2A2A));
+      expect(colors.userText, isNotNull);
+    },
+  );
 }

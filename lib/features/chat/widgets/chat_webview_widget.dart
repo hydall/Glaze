@@ -11,8 +11,11 @@ import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/persona_resolution.dart';
 import '../../../../shared/theme/banner_crop.dart';
+import '../../../../shared/theme/app_colors.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/theme/theme_font_provider.dart';
 import '../../../../shared/theme/theme_preset.dart';
+import '../../../../shared/theme/theme_provider.dart';
 import '../bridge/chat_bridge_controller.dart';
 import '../bridge/chat_overlay_blur_region.dart';
 import '../chrome/chat_chrome_channel.dart';
@@ -1535,6 +1538,9 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
   }
 
   Map<String, String> _buildThemeMap() {
+    final themeSettings = ref.read(themeProvider);
+    final preset = themeSettings.activePreset;
+    final directColors = !preset.isMaterialYou;
     final theme = ChatWebViewThemeBuilder.build(
       context,
       ChatWebViewThemeInput(
@@ -1559,6 +1565,12 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
         avatarScale: widget.avatarScale,
         avatarStyle: widget.avatarStyle,
         avatarBannerCrop: widget.avatarBannerCrop,
+        glazeColors: directColors
+            ? GlazeColors.fromPreset(preset, isDark: themeSettings.isDark)
+            : null,
+        colorScheme: directColors
+            ? AppTheme.colorSchemeFor(preset, isDark: themeSettings.isDark)
+            : null,
       ),
     );
     return {
