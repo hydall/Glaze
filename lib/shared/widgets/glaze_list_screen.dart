@@ -307,7 +307,14 @@ class GlazeListBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final flat = inSidebarPanel(context);
-    final top = MediaQuery.paddingOf(context).top + (flat ? 12 : 8);
+    // Flat, a list that opens on a row (or on groups that bring their own
+    // spacing) starts right under the header, as the preset list does; one
+    // that opens on text keeps a little air above it.
+    final opensOnRow = header.isEmpty
+        ? itemCount > 0
+        : header.first is GlazeFullBleed || headerPadding == 0;
+    final top =
+        MediaQuery.paddingOf(context).top + (flat ? (opensOnRow ? 0 : 12) : 8);
     // Room for the floating add button (and the selection bar) at the end.
     final bottom = MediaQuery.paddingOf(context).bottom + 96;
     // In a sidebar panel the rows run edge to edge, and so do the header's

@@ -1119,7 +1119,14 @@ class _RegexSheetState extends ConsumerState<RegexSheet> {
               ),
             ),
           ...folders,
-          if (folders.isNotEmpty) const SizedBox(height: 8),
+          // Flat, the rule under the last folder already separates it from
+          // the rows; text after it still wants some air.
+          if (folders.isNotEmpty &&
+              (!inSidebarPanel(context) ||
+                  description != null ||
+                  (lead == null && showDeleteAll) ||
+                  visible.isEmpty))
+            const SizedBox(height: 8),
           // Folders hold one kind of script each, so the rows need no
           // label of their own; only the agent list explains itself.
           if (description != null) _ListHint(text: description),
@@ -1878,9 +1885,7 @@ class _DeleteAllChip extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
           decoration: BoxDecoration(
             color: _kDestructiveRed.withValues(alpha: 0.12),
-            border: Border.all(
-              color: _kDestructiveRed.withValues(alpha: 0.25),
-            ),
+            border: Border.all(color: _kDestructiveRed.withValues(alpha: 0.25)),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Row(

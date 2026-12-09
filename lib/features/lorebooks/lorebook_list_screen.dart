@@ -442,7 +442,8 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
             onTap: selecting ? null : () => _openFolder(folder.id),
             onMenu: () => showFolderActions(context, ref, folder),
           ),
-        if (hasFolders) const SizedBox(height: 4),
+        // Flat, the rule under the last folder already separates them.
+        if (hasFolders && !inSidebarPanel(context)) const SizedBox(height: 4),
       ],
       if (lorebooks.isEmpty)
         if (searching || _filters.isActive)
