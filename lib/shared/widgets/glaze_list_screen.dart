@@ -310,9 +310,19 @@ class GlazeListBody extends StatelessWidget {
     final top = MediaQuery.paddingOf(context).top + (flat ? 12 : 8);
     // Room for the floating add button (and the selection bar) at the end.
     final bottom = MediaQuery.paddingOf(context).bottom + 96;
+    // In a sidebar panel the rows run edge to edge, and so do the header's
+    // rows (folders, a card of their own); the rest of the header keeps the
+    // gutter its text lines up with.
+    final gutter = flat ? 0.0 : 16.0;
+    Widget inset(Widget w) => w is GlazeFullBleed
+        ? w
+        : Padding(
+            padding: EdgeInsets.symmetric(horizontal: headerPadding),
+            child: w,
+          );
 
     Widget row(BuildContext context, int i) => Padding(
-      padding: EdgeInsets.only(bottom: rowGap),
+      padding: EdgeInsets.only(bottom: flat ? 0 : rowGap),
       child: itemBuilder(context, i),
     );
 
@@ -350,11 +360,18 @@ class GlazeListBody extends StatelessWidget {
       controller: controller,
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(headerPadding, top, headerPadding, 0),
-          sliver: SliverList.list(children: header),
+          padding: EdgeInsets.fromLTRB(
+            flat ? 0 : headerPadding,
+            top,
+            flat ? 0 : headerPadding,
+            0,
+          ),
+          sliver: SliverList.list(
+            children: flat ? [for (final w in header) inset(w)] : header,
+          ),
         ),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, bottom),
+          padding: EdgeInsets.fromLTRB(gutter, 0, gutter, bottom),
           sliver: rows,
         ),
       ],
@@ -379,7 +396,7 @@ class GlazeListBody extends StatelessWidget {
 
 /// A folder as a row of a [GlazeListBody] — the same card a row is, with a
 /// chevron — so folders and rows read as one list.
-class GlazeFolderRow extends StatelessWidget {
+class GlazeFolderRow extends StatelessWidget implements GlazeFullBleed {
   final IconData icon;
   final String name;
   final String subtitle;
