@@ -251,6 +251,13 @@ ThemeData _withPointerCursors(ThemeData theme) {
 }
 
 class AppTheme {
+  /// Pure [ColorScheme] derived directly from [preset] without waiting on
+  /// [MaterialApp]'s animated theme transition.
+  static ColorScheme colorSchemeFor(
+    ThemePreset preset, {
+    required bool isDark,
+  }) => _buildColorScheme(preset, isDark: isDark);
+
   static ThemeData dark(
     ThemePreset preset, {
     String? fontFamily,
