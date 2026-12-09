@@ -345,7 +345,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
   }
 
   /// The lorebooks' heading — their count on the left, filter and sort on
-  /// the right, over the rows they act on.
+  /// the right, over the folders and rows they act on.
   Widget _buildControls(PresetSortState sort, int count) => GlazeListControls(
     leading: Text(
       '${'lorebook_section_books'.tr()} · $count',
@@ -421,13 +421,19 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
     final reordering = sort.mode == PresetSortMode.manual && _reorderArmed;
     final selecting = _selected.isNotEmpty;
 
+    final root = folderId == null && !searching;
     final header = <Widget>[
       // The top level reads top to bottom: the settings card that applies to
-      // every lorebook, the folders, then the lorebooks under their own
-      // heading — the sort and filter sit on that heading, next to what they
-      // sort. A search shows only its hits.
-      if (folderId == null && !searching) ...[
-        LorebookSettingsCard(onTap: selecting ? null : _openSettings),
+      // every lorebook, then the lorebooks' heading with the filter and sort,
+      // then what they act on — the folders and the lorebooks. A search shows
+      // only its hits.
+      if (root) LorebookSettingsCard(onTap: selecting ? null : _openSettings),
+      if (all.isNotEmpty || (root && hasFolders))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _buildControls(sort, lorebooks.length),
+        ),
+      if (root) ...[
         for (final folder in folders)
           GlazeFolderRow(
             key: ValueKey('folder:${folder.id}'),
@@ -436,15 +442,8 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
             onTap: selecting ? null : () => _openFolder(folder.id),
             onMenu: () => showFolderActions(context, ref, folder),
           ),
+        if (hasFolders) const SizedBox(height: 4),
       ],
-      if (all.isNotEmpty)
-        Padding(
-          padding: EdgeInsets.only(
-            top: folderId == null && !searching ? 8 : 0,
-            bottom: 10,
-          ),
-          child: _buildControls(sort, lorebooks.length),
-        ),
       if (lorebooks.isEmpty)
         if (searching || _filters.isActive)
           GlazeListEmptyNote(label: 'search_no_results'.tr())
