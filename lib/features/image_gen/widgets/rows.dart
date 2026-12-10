@@ -144,11 +144,26 @@ class ImageGenTextFieldItem extends StatefulWidget {
 class _ImageGenTextFieldItemState extends State<ImageGenTextFieldItem> {
   late final _controller = TextEditingController(text: widget.value);
   bool _obscured = true;
+  bool _focused = false;
 
   @override
   void didUpdateWidget(covariant ImageGenTextFieldItem oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // While the user types, the value handed back is the parsed and clamped
+    // form of the text (a numeric field turns "0" into "1" on its way to
+    // "0.5"). Writing it into the field mid-edit wipes what they are typing,
+    // so the field is only resynced once it loses focus.
+    if (_focused) return;
     if (widget.value != oldWidget.value && widget.value != _controller.text) {
+      _controller.text = widget.value;
+    }
+  }
+
+  void _onFocusChange(bool focused) {
+    _focused = focused;
+    // Leaving the field shows what was actually stored: the clamped number,
+    // or the previous value when the text did not parse.
+    if (!focused && widget.value != _controller.text) {
       _controller.text = widget.value;
     }
   }
@@ -161,13 +176,18 @@ class _ImageGenTextFieldItemState extends State<ImageGenTextFieldItem> {
 
   @override
   Widget build(BuildContext context) {
-    return MenuFieldItem(
-      label: widget.label,
-      controller: _controller,
-      placeholder: widget.hint,
-      obscure: widget.obscure && _obscured,
-      onChanged: widget.onChanged,
-      suffix: _suffix(context),
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: _onFocusChange,
+      child: MenuFieldItem(
+        label: widget.label,
+        controller: _controller,
+        placeholder: widget.hint,
+        obscure: widget.obscure && _obscured,
+        onChanged: widget.onChanged,
+        suffix: _suffix(context),
+      ),
     );
   }
 
