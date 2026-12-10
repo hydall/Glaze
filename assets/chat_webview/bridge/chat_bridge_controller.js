@@ -1621,9 +1621,22 @@ export class Bridge {
   _reconcileBottomInset(insetDiff = 0) {
     const container = document.getElementById('chat-container') || document.body;
     const target = this._targetBottomPadding();
+    this._updateEditorHeight(container, target);
     const prevPadding = parseFloat(container.style.paddingBottom) || 0;
     const paddingChanged = Math.abs(target - prevPadding) >= 0.1;
     if (!paddingChanged && Math.abs(insetDiff) < 0.1) return;
+
+    // The browser is already scrolling to reveal the inline caret. Running
+    // the composer-follow animation at the same time fights that scroll.
+    if (this._bottomInsetApplied && document.activeElement?.classList.contains('edit-textarea')) {
+      if (this._repinAnimating) {
+        cancelAnimationFrame(this._repinRaf);
+        this._repinAnimating = false;
+        this._finishRepin(container);
+      }
+      this._repadWithoutScroll();
+      return;
+    }
 
     // Ported from Vue ChatView.updateContentPadding(). We shift scrollTop by the
     // inset delta so the content the user is reading stays anchored to the
@@ -1694,6 +1707,7 @@ export class Bridge {
   _repadWithoutScroll() {
     const container = document.getElementById('chat-container') || document.body;
     const target = this._targetBottomPadding();
+    this._updateEditorHeight(container, target);
     const prevPadding = parseFloat(container.style.paddingBottom) || 0;
     if (Math.abs(target - prevPadding) < 0.1) return;
     // Mid-glide a reduction could clamp the glide's own target; let it wait
@@ -1761,6 +1775,36 @@ export class Bridge {
   _applyBottomPadding(container, target) {
     container.style.paddingBottom = target + 'px';
     container.style.scrollPaddingBottom = target + CARET_REVEAL_GUTTER_PX + 'px';
+  }
+
+  /* While the soft keyboard is up, an edited message's textarea is capped to
+   * the part of the chat the keyboard and the header leave visible, and
+   * scrolls inside itself past that. Uncapped, a long message's caret could
+   * sit behind the keyboard, and Android answered every caret move there by
+   * panning the whole window to reveal it, then dropping back: the screen
+   * jumped with each move. Inside a box that fits on screen the caret is
+   * always revealed by the textarea's own scroll instead. */
+  setEditKeyboardVisible(visible) {
+    this._editKeyboardVisible = visible;
+    this._updateEditorHeight(this.virtualList.container, this._targetBottomPadding());
+  }
+
+  _updateEditorHeight(container, bottomPadding) {
+    if (!this._editKeyboardVisible) {
+      if (container.style.getPropertyValue('--edit-max-height')) {
+        container.style.removeProperty('--edit-max-height');
+      }
+      return;
+    }
+    const height = Math.min(
+      container.clientHeight - bottomPadding,
+      window.visualViewport?.height ?? Infinity,
+    );
+    const header = parseFloat(container.style.paddingTop) || 0;
+    const limit = Math.max(48, Math.floor(height - header - 64)) + 'px';
+    if (container.style.getPropertyValue('--edit-max-height') !== limit) {
+      container.style.setProperty('--edit-max-height', limit);
+    }
   }
 
   // The offset that parks the newest message on the input bar, once everything
@@ -1842,6 +1886,7 @@ export class Bridge {
     // reveal that parks its target under it is just as invisible — see
     // _applyBottomPadding.
     container.style.scrollPaddingTop = px + CARET_REVEAL_GUTTER_PX + 'px';
+    this._updateEditorHeight(container, this._targetBottomPadding());
   }
 
   /* ---------- Overlay blur regions (Flutter glass over the WebView) ----------
