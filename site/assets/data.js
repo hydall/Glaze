@@ -9,21 +9,21 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.12.4',
-    date: '2026-12-09',
+    tag: 'v26.12.5',
+    date: '2026-12-10',
     assets: [
-      { name: 'v26.12.4-arm64-v8a.apk', size: 50184066 },
-      { name: 'v26.12.4-armeabi-v7a.apk', size: 49605624 },
-      { name: 'v26.12.4-linux.pkg.tar.zst', size: 26055515 },
-      { name: 'v26.12.4-linux.tar.zst', size: 24948839 },
-      { name: 'v26.12.4-windows-setup.exe', size: 42014008 },
-      { name: 'v26.12.4-windows.zip', size: 29615842 },
-      { name: 'v26.12.4.apk', size: 91645831 },
-      { name: 'v26.12.4.ipa', size: 26203857 },
+      { name: 'v26.12.5-arm64-v8a.apk', size: 50250834 },
+      { name: 'v26.12.5-armeabi-v7a.apk', size: 49656008 },
+      { name: 'v26.12.5-linux.pkg.tar.zst', size: 26070670 },
+      { name: 'v26.12.5-linux.tar.zst', size: 24958524 },
+      { name: 'v26.12.5-windows-setup.exe', size: 42017781 },
+      { name: 'v26.12.5-windows.zip', size: 29619405 },
+      { name: 'v26.12.5.apk', size: 91761755 },
+      { name: 'v26.12.5.ipa', size: 26213960 },
     ],
   },
 
-  devVersion: '26.12.4',
+  devVersion: '26.12.5',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -138,7 +138,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.4.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.5.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -290,7 +290,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.4.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.5.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -603,6 +603,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.5',
+      kind: 'changelog',
+      date: '2026-12-10',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.5',
+      title: { ru: 'Glaze 26.12.5', en: 'Glaze 26.12.5' },
+      lead: {
+        ru: 'Обновления на Android теперь устанавливаются прямо из приложения, плагин, импортированный из файла, может сразу подключиться к обновлениям Tavo Hub, а экран в чате больше не прыгает при перемещении курсора в поле редактирования.',
+        en: 'Android updates can now be installed right inside the app, a plugin imported from a file can start following Tavo Hub updates, and the chat screen no longer jumps when you move the caret in the message editor.',
+      },
+    },
+    {
       slug: '26.12.4',
       kind: 'changelog',
       date: '2026-12-09',
@@ -826,9 +839,51 @@ window.GLAZE = {
       ],
     },
     {
+      version: '26.12.5',
+      date: '2026-12-10',
+      status: 'latest',
+      tag: 'v26.12.5',
+      article: '26.12.5',
+      title: { ru: 'Android, плагины и чат', en: 'Android, plugins and chat' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              '**установка обновлений на Android** прямо в приложении',
+              'после импорта плагина из файла — предложение включить автообновления с Tavo Hub',
+              'уведомление об обновлениях называет автора плагина в хабе',
+            ],
+            en: [
+              '**in-app update install on Android**',
+              'after importing a plugin from a file, an offer to follow its Tavo Hub updates',
+              'the update notice names the plugin\'s hub author',
+            ],
+          },
+        },
+        {
+          title: { ru: 'Исправления', en: 'Fixes' },
+          items: {
+            ru: [
+              'память в промпте укладывается в окно истории, а не вытесняет её',
+              'на Android поле редактирования сообщения больше не дёргает экран',
+              'числовые поля генерации изображений не подменяют значение при вводе',
+              'время чата считается, пока чат открыт',
+            ],
+            en: [
+              'prompt memory fits the history window instead of crowding it out',
+              'on Android the message editor no longer makes the screen jump',
+              'image generation number fields keep what you type',
+              'chat time is counted for as long as the chat is open',
+            ],
+          },
+        },
+      ],
+    },
+    {
       version: '26.12.4',
       date: '2026-12-09',
-      status: 'latest',
+      status: 'released',
       tag: 'v26.12.4',
       article: '26.12.4',
       title: { ru: 'Лорбуки, аватары и плагины', en: 'Lorebooks, avatars and plugins' },
