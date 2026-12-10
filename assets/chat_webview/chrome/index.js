@@ -496,6 +496,9 @@ function applyLayout(l) {
   for (const k in l) layout[k] = l[k];
   const prev = ctx.layout;
   ctx.layout = layout;
+  if (prev.softKeyboard !== layout.softKeyboard) {
+    window.bridge?.setEditKeyboardVisible(!!layout.softKeyboard);
+  }
   // For theme layouts: the page and the chrome can keep their own frame while
   // still clearing the status bar, without a gap above the window.
   css(rootEl, '--gc-safe-top', px(layout.safeTop || 0));

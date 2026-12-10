@@ -1315,6 +1315,8 @@
   font-family: inherit;
   font-size: inherit;
   resize: none;
+  max-height: var(--edit-max-height, none);
+  overflow-y: auto;
   outline: none;
   line-height: 1.6;
   field-sizing: content;
