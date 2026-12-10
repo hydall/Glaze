@@ -3527,6 +3527,8 @@
   "memory_chunks_of": "{} из {}",
   "memory_chunks_count": "{} ч",
   "tab_requests": "Запросы",
+  "requests_share": "Поделиться JSON",
+  "requests_share_failed": "Не удалось поделиться запросом",
   "requests_none": "Запросов пока не было.",
   "requests_history": "Запросы",
   "requests_app_restart": "Перезапуск приложения",

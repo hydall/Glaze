@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/llm/history_trim.dart';
@@ -13,7 +12,6 @@ import '../../../../features/settings/api_list_provider.dart';
 import '../../../../features/settings/tokenizer_provider.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/widgets/glaze_tab_bar.dart';
-import '../../../../shared/widgets/glaze_toast.dart';
 import '../../services/prompt_capture_view_service.dart';
 import '../../state/request_timeline.dart';
 import 'inspector_insets.dart';
@@ -22,6 +20,7 @@ import 'request_stage_label.dart';
 import 'inspector_toolbar.dart';
 import 'request_body_view.dart';
 import 'request_coverage_block.dart';
+import 'request_share.dart';
 
 /// One captured request, opened from the Requests list.
 ///
@@ -119,9 +118,13 @@ class _RequestDetailViewState extends ConsumerState<RequestDetailView> {
           actions: [
             IconButton(
               visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.copy, size: 20, color: context.cs.primary),
-              tooltip: 'action_copy'.tr(),
-              onPressed: () => _copy(_copyText(capture)),
+              icon: Icon(
+                Icons.ios_share_rounded,
+                size: 20,
+                color: context.cs.primary,
+              ),
+              tooltip: 'requests_share'.tr(),
+              onPressed: () => RequestShare.share(context, capture),
             ),
             const SizedBox(width: 4),
             InspectorViewToggle(
@@ -180,16 +183,6 @@ class _RequestDetailViewState extends ConsumerState<RequestDetailView> {
       ],
     );
   }
-
-  void _copy(String text) {
-    if (text.isEmpty) return;
-    Clipboard.setData(ClipboardData(text: text));
-    GlazeToast.show(context, 'chat_copied'.tr());
-  }
-
-  /// Whatever the open tab is showing, in the shape it is showing it.
-  String _copyText(PromptCaptureView capture) =>
-      _tab == 1 ? _responseText(capture) : capture.formattedJson;
 
   /// The window the request had to fit into. The capture does not record it, so
   /// it comes from the connection that is active now — and when there is none,

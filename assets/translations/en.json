@@ -3496,6 +3496,8 @@
   "memory_chunks_of": "{} of {}",
   "memory_chunks_count": "{} ch",
   "tab_requests": "Requests",
+  "requests_share": "Share as JSON",
+  "requests_share_failed": "Could not share the request",
   "requests_none": "No requests yet.",
   "requests_history": "Requests",
   "requests_app_restart": "App restart",

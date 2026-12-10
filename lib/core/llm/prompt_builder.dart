@@ -59,6 +59,11 @@ const _stToInternalBlockId = <String, String>{
   'chatHistory': 'chat_history',
 };
 
+/// How many times the history cutoff and the memory block are fitted to each
+/// other before the prompt settles on the last fit (see `_buildPromptOnce`).
+/// Each step can only narrow the window, so a handful is plenty in practice.
+const _maxMemoryWindowSteps = 6;
+
 String normalizeBlockId(String blockId) {
   return _stToInternalBlockId[blockId] ?? blockId;
 }
@@ -889,24 +894,37 @@ PromptResult _assembleMessages({
   );
   var historyOnly = messages.where((m) => m.isHistory).toList();
 
-  // Pre-account for memory tokens so the initial history cutoff matches
-  // the post-memory-injection cutoff. Without this, the first calculate()
-  // uses memoryTokens=0, producing a wider visible window than the final
-  // breakdown — messages in that "phantom zone" get excluded from memory
-  // (sourceWindowExclusion) yet also dropped from history, so the model
-  // sees neither. Reserve the packed content including expanded temporal
-  // headers; the body-only selection cost undercounts that envelope.
+  // Pre-account for memory tokens so the history cutoff and the memory block
+  // agree before the memory is finalized. The two depend on each other:
+  // source-window exclusion drops every entry whose messages the history
+  // still shows, so a wider window means a smaller memory block, and a
+  // bigger block means a narrower window.
+  //
+  // Start from the window the history gets with no memory at all and walk
+  // down from there to the widest window the memory still fits beside.
+  // Reserving the unfiltered selection up front instead (every candidate, as
+  // if no message were visible) lands on the opposite end: entries that
+  // retell the latest scenes take the room, push those very scenes out of
+  // the history, and the model gets their summary in place of the chat. A
+  // fresh memory entry over the newest messages was enough to flip a reroll
+  // into that state while the reply before it kept the whole chat.
+  //
+  // Each step measures the packed content, expanded temporal headers
+  // included, so the reserve matches what finalization injects. A window
+  // that narrows between steps is refiltered on the next one, so no message
+  // ends up excluded from memory and cut from the history at once.
   final requestClock = GameTimeState(
     time: payload.gameTime,
     date: payload.gameDate,
     day: int.tryParse(payload.gameDay ?? ''),
   );
-  final estimatedMemoryTokens = payload.memorySelection == null
+  int memoryTokensFor(Set<String> visibleMessageIds) =>
+      payload.memorySelection == null
       ? 0
       : const MemoryContextResolver()
             .resolve(
               selection: payload.memorySelection!,
-              visibleMessageIds: const {},
+              visibleMessageIds: visibleMessageIds,
               disableSourceWindowExclusion:
                   payload.disableSourceWindowExclusion,
               excerptingEnabled: payload.memoryExcerptingEnabled,
@@ -920,14 +938,32 @@ PromptResult _assembleMessages({
             .excerptSelection
             .totalTokens;
 
-  var breakdown = calculator.calculate(
+  TokenBreakdown calculateWithMemory(int memoryTokens) => calculator.calculate(
     staticBlocks: attributionBlocks,
     historyMessages: historyOnly,
     lorebookReserveTokens: lorebookReserve,
     macroTokens: macroTokens,
     vectorLoreTokens: vectorLoreTokens,
-    memoryTokens: estimatedMemoryTokens,
+    memoryTokens: memoryTokens,
   );
+
+  var estimatedMemoryTokens = 0;
+  var breakdown = calculateWithMemory(0);
+  if (payload.memorySelection != null) {
+    // Studio names the window itself; the cutoff does not move it.
+    final studioWindow = payload.sourceWindowVisibleMessageIds;
+    if (studioWindow.isNotEmpty) {
+      estimatedMemoryTokens = memoryTokensFor(studioWindow);
+      breakdown = calculateWithMemory(estimatedMemoryTokens);
+    } else {
+      for (var step = 0; step < _maxMemoryWindowSteps; step++) {
+        final tokens = memoryTokensFor(breakdown.visibleMessageIds);
+        if (step > 0 && tokens == estimatedMemoryTokens) break;
+        estimatedMemoryTokens = tokens;
+        breakdown = calculateWithMemory(tokens);
+      }
+    }
+  }
 
   // Inject <recalled_messages> after the first cutoff calculation so raw
   // message recall can exclude chunks whose source messages are already
@@ -951,14 +987,7 @@ PromptResult _assembleMessages({
       recalledMessagesContent,
     );
     historyOnly = messages.where((m) => m.isHistory).toList();
-    breakdown = calculator.calculate(
-      staticBlocks: attributionBlocks,
-      historyMessages: historyOnly,
-      lorebookReserveTokens: lorebookReserve,
-      macroTokens: macroTokens,
-      vectorLoreTokens: vectorLoreTokens,
-      memoryTokens: estimatedMemoryTokens,
-    );
+    breakdown = calculateWithMemory(estimatedMemoryTokens);
   }
   var finalMemorySelection = payload.memorySelection;
   MemoryExcerptSelection? finalExcerptSelection;
@@ -979,11 +1008,7 @@ PromptResult _assembleMessages({
       calculator: calculator,
       lorebookReserve: lorebookReserve,
       vectorLoreTokens: vectorLoreTokens,
-      gameTime: GameTimeState(
-        time: payload.gameTime,
-        date: payload.gameDate,
-        day: int.tryParse(payload.gameDay ?? ''),
-      ),
+      gameTime: requestClock,
     );
     breakdown = result.breakdown;
     finalMemorySelection = result.finalMemorySelection;
