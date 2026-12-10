@@ -4134,6 +4134,7 @@
   "plugins_hub_open_browser": "Open in the browser",
   "plugins_hub_source": "Tavo Hub",
   "plugins_hub_update_available": "Update available: {version}",
+  "plugins_hub_follow_desc": "This plugin is published on Tavo Hub. Turn on automatic updates for it?",
   "plugins_hub_update_chip": "Update",
   "plugins_more": "More",
   "plugins_description": "Description",
