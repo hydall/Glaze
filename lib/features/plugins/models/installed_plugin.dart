@@ -105,6 +105,7 @@ class InstalledPlugin {
     bool? localNetwork,
     int? dataRevision,
     bool? suspended,
+    String? hubSlug,
   }) => InstalledPlugin(
     manifest: manifest,
     directory: directory,
@@ -117,7 +118,7 @@ class InstalledPlugin {
     networkHosts: networkHosts == null ? this.networkHosts : networkHosts(),
     blockedHosts: blockedHosts ?? this.blockedHosts,
     localNetwork: localNetwork ?? this.localNetwork,
-    hubSlug: hubSlug,
+    hubSlug: hubSlug ?? this.hubSlug,
     foundInCode: foundInCode,
     dataRevision: dataRevision ?? this.dataRevision,
     suspended: suspended ?? this.suspended,

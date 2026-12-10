@@ -100,6 +100,11 @@ class PluginLibraryNotifier extends AsyncNotifier<List<InstalledPlugin>> {
     }
   }
 
+  /// Marks [id] as the hub plugin [slug], so its updates are looked up there
+  /// like those of a plugin installed from the hub.
+  Future<void> setHubSlug(String id, String slug) =>
+      _update(id, (x) => x.copyWith(hubSlug: slug));
+
   Future<void> setEnabled(String id, bool enabled) =>
       _update(id, (x) => x.copyWith(enabled: enabled));
 
