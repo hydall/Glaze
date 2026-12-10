@@ -4175,7 +4175,7 @@
   "plugins_hub_open_browser": "Открыть в браузере",
   "plugins_hub_source": "Tavo Hub",
   "plugins_hub_update_available": "Есть обновление: {version}",
-  "plugins_hub_follow_desc": "Данный плагин размещён на Tavo Hub. Включить для него автоматические обновления?",
+  "plugins_hub_follow_desc": "Этот плагин есть на Tavo Hub, его опубликовал {author}. Показывать здесь его новые версии с хаба? Каждое обновление ставится только после вашего подтверждения.",
   "plugins_hub_update_chip": "Обновить",
   "plugins_more": "Ещё",
   "plugins_description": "Описание",

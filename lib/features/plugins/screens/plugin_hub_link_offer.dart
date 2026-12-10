@@ -56,7 +56,11 @@ Future<void> offerHubUpdates(
     title: name,
     bigInfo: BottomSheetBigInfo(
       icon: Icons.storefront_outlined,
-      description: 'plugins_hub_follow_desc'.tr(),
+      // The author is whatever name the hub shows, not a verified account:
+      // naming it lets the user judge, and updates still ask before installing.
+      description: 'plugins_hub_follow_desc'.tr(
+        namedArgs: {'author': hub.author?.trim() ?? ''},
+      ),
     ),
     items: [
       BottomSheetItem(
