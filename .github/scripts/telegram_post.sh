@@ -18,7 +18,9 @@
 #   PIN           "true" to pin the announcement (default: false)
 #   RUN_URL       workflow run URL, referenced when a file is too large to upload
 #
-# Exits non-zero when the Telegram API rejects a call. A file that exceeds the
+# Network errors are retried a few times. Exits non-zero when the Telegram API
+# rejects a call or a call still cannot get through after the retries; a failed
+# upload does not stop the remaining ones. A file that exceeds the
 # Bot API upload limit is not an API failure: it is announced in the chat as a
 # reply pointing at the workflow run, and the script keeps going.
 set -euo pipefail
@@ -37,6 +39,11 @@ API="https://api.telegram.org/bot${TG_BOT_TOKEN}"
 MAX_BYTES=$((50 * 1024 * 1024))
 
 FAILED=0
+
+# A dropped connection (curl exit 35/52/56, "connection reset by peer") is a
+# transient network fault, not an API rejection: retry it instead of letting
+# set -e end the script half-way through the uploads.
+CURL_RETRY=(--retry 3 --retry-all-errors --retry-delay 5)
 
 html_escape() {
   printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'
@@ -62,8 +69,11 @@ send_message() {
     '. + {text: $text, parse_mode: "HTML"}
        + (if $reply == "" then {} else {reply_to_message_id: ($reply | tonumber)} end)')
 
-  response=$(curl -sS -X POST "$API/sendMessage" \
-    -H 'Content-Type: application/json' -d "$payload")
+  if ! response=$(curl -sS "${CURL_RETRY[@]}" -X POST "$API/sendMessage" \
+    -H 'Content-Type: application/json' -d "$payload"); then
+    echo "::warning::sendMessage to chat $CHAT_ID failed: network error." >&2
+    return 1
+  fi
 
   if [ "$(jq -r '.ok' <<<"$response")" != "true" ]; then
     api_failed sendMessage "$response"
@@ -82,11 +92,11 @@ echo "Announcement posted to chat $CHAT_ID${TOPIC_ID:+ (topic $TOPIC_ID)} as mes
 # A pin needs can_pin_messages, which the bot only has in a group it administers.
 # Losing the pin must not fail the build, so this one is a warning.
 if [ "$PIN" = "true" ]; then
-  PIN_RESPONSE=$(curl -sS -X POST "$API/pinChatMessage" \
+  PIN_RESPONSE=$(curl -sS "${CURL_RETRY[@]}" -X POST "$API/pinChatMessage" \
     -H 'Content-Type: application/json' \
     -d "$(jq -n --arg cid "$CHAT_ID" --arg mid "$MSG_ID" \
-      '{chat_id: $cid, message_id: ($mid | tonumber), disable_notification: true}')")
-  if [ "$(jq -r '.ok' <<<"$PIN_RESPONSE")" != "true" ]; then
+      '{chat_id: $cid, message_id: ($mid | tonumber), disable_notification: true}')") || true
+  if [ "$(jq -r '.ok' <<<"$PIN_RESPONSE" 2>/dev/null)" != "true" ]; then
     api_failed pinChatMessage "$PIN_RESPONSE"
   fi
 fi
@@ -123,8 +133,10 @@ for FILE in "${FILES[@]}"; do
         -F "document=@$FILE")
   [ -n "$TOPIC_ID" ] && ARGS+=(--form-string "message_thread_id=$TOPIC_ID")
 
-  RESPONSE=$(curl -sS -X POST "$API/sendDocument" "${ARGS[@]}")
-  if [ "$(jq -r '.ok' <<<"$RESPONSE")" != "true" ]; then
+  if ! RESPONSE=$(curl -sS "${CURL_RETRY[@]}" -X POST "$API/sendDocument" "${ARGS[@]}"); then
+    echo "::warning::sendDocument of $NAME to chat $CHAT_ID failed: network error."
+    FAILED=1
+  elif [ "$(jq -r '.ok' <<<"$RESPONSE")" != "true" ]; then
     api_failed sendDocument "$RESPONSE"
     FAILED=1
   else
