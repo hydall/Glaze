@@ -8,7 +8,8 @@ enum FolderDomain {
   lorebook,
   persona,
   imageStyle,
-  regex;
+  regex,
+  theme;
 
   /// Stable wire name stored in the `domain` column.
   String get wireName => name;
