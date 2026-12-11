@@ -27,6 +27,7 @@ import '../services/janitor_webview_proxy.dart';
 import '../services/janny_provider.dart';
 import '../third_party_providers_provider.dart';
 import 'catalog_creator_screen.dart';
+import 'chub_login_sheet.dart';
 import 'datacat_phase_label.dart';
 import 'janitor_login_sheet.dart';
 import 'janitor_lorebook_capture_sheet.dart';
@@ -85,6 +86,10 @@ class _CatalogDetailLauncherState
   /// notice replaces the card.
   bool _loginRequired = false;
 
+  /// chub.ai refused this character to us in the visitor's region; drives the
+  /// sign-in / verify-age notice. See [ChubAccessRestricted].
+  ChubAccessRestricted? _chubRestricted;
+
   @override
   void initState() {
     super.initState();
@@ -114,6 +119,8 @@ class _CatalogDetailLauncherState
       if (mounted) setState(() => _downloaded = result);
     } on _JanitorLoginRequired {
       if (mounted) setState(() => _loginRequired = true);
+    } on ChubAccessRestricted catch (e) {
+      if (mounted) setState(() => _chubRestricted = e);
     } catch (e) {
       if (mounted) setState(() => _error = formatError(e));
     }
@@ -514,6 +521,20 @@ class _CatalogDetailLauncherState
     await _fetch();
   }
 
+  /// The action on the Chub restriction notice: sign in, or — when the refused
+  /// request was already signed in — verify the account's age on chub.ai, then
+  /// read the card again.
+  Future<void> _chubUnlockAndRetry() async {
+    final signedIn = _chubRestricted?.signedIn ?? false;
+    await showChubLoginSheet(context, verifyAge: signedIn);
+    if (!mounted) return;
+    setState(() {
+      _chubRestricted = null;
+      _error = null;
+    });
+    await _fetch();
+  }
+
   /// Runs on the Import tap, before the mode is chosen: a character JanitorAI
   /// will not assemble a prompt for cannot be recovered at all, so say that
   /// first rather than after the user has picked what to pull. Returns whether
@@ -529,6 +550,19 @@ class _CatalogDetailLauncherState
 
   @override
   Widget build(BuildContext context) {
+    final chubRestricted = _chubRestricted;
+    if (chubRestricted != null) {
+      return _ErrorView(
+        icon: Icons.lock_outline_rounded,
+        message: chubRestricted.signedIn
+            ? 'catalog_chub_age_required'.tr()
+            : 'catalog_chub_login_required'.tr(),
+        actionLabel: chubRestricted.signedIn
+            ? 'catalog_chub_age_required_btn'.tr()
+            : 'catalog_chub_login_required_btn'.tr(),
+        onRetry: _chubUnlockAndRetry,
+      );
+    }
     if (_loginRequired) {
       return _ErrorView(
         icon: Icons.lock_outline_rounded,
