@@ -112,7 +112,7 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a long press selects entries and offers the vector actions', (
+  testWidgets('a long press selects entries and offers the bulk actions', (
     tester,
   ) async {
     await open(tester);
@@ -126,9 +126,10 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.more_horiz_rounded).last);
     await pumpNavigation(tester);
-    expect(find.text('Turn vector search on'), findsOneWidget);
-    expect(find.text('Index vectors'), findsOneWidget);
-    expect(find.text('Delete Vector Indexes'), findsOneWidget);
+    expect(find.text('Enable entries'), findsOneWidget);
+    // Vector options live on the lorebook, not on entries.
+    expect(find.text('Turn vector search on'), findsNothing);
+    expect(find.text('Index vectors'), findsNothing);
     await finish(tester);
   });
 }

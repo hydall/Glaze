@@ -9,18 +9,12 @@ import '../../../shared/widgets/glaze_bottom_sheet.dart';
 class LorebookEntryMenuActions {
   final VoidCallback? onEdit;
   final void Function(bool enabled) onSetEnabled;
-  final void Function(bool on) onSetVectorSearch;
-  final VoidCallback onIndex;
-  final VoidCallback onDeleteIndex;
   final VoidCallback? onMatchGlobal;
   final VoidCallback onDelete;
 
   const LorebookEntryMenuActions({
     this.onEdit,
     required this.onSetEnabled,
-    required this.onSetVectorSearch,
-    required this.onIndex,
-    required this.onDeleteIndex,
     this.onMatchGlobal,
     required this.onDelete,
   });
@@ -31,13 +25,10 @@ void _run(BuildContext context, VoidCallback action) {
   action();
 }
 
-/// The ⋮ menu of one entry: edit, its vector search and index, delete.
-/// [indexed] says whether the entry has an index row to delete.
+/// The ⋮ menu of one entry: edit, delete.
 void showLorebookEntryMenu(
   BuildContext context, {
   required LorebookEntry entry,
-  required bool indexable,
-  required bool indexed,
   required LorebookEntryMenuActions actions,
 }) {
   GlazeBottomSheet.show<void>(
@@ -49,30 +40,6 @@ void showLorebookEntryMenu(
           label: 'btn_edit'.tr(),
           icon: Icons.edit_outlined,
           onTap: () => _run(context, onEdit),
-        ),
-      // Constant entries are always in, so they never search by meaning.
-      if (!entry.constant)
-        BottomSheetItem(
-          label: entry.vectorSearch
-              ? 'lorebook_entry_vector_off'.tr()
-              : 'lorebook_entry_vector_on'.tr(),
-          icon: entry.vectorSearch ? Icons.hub_outlined : Icons.hub_rounded,
-          onTap: () => _run(
-            context,
-            () => actions.onSetVectorSearch(!entry.vectorSearch),
-          ),
-        ),
-      if (indexable)
-        BottomSheetItem(
-          label: 'btn_index_entry'.tr(),
-          icon: Icons.sync_rounded,
-          onTap: () => _run(context, actions.onIndex),
-        ),
-      if (indexed)
-        BottomSheetItem(
-          label: 'lorebook_entry_delete_index'.tr(),
-          icon: Icons.layers_clear_outlined,
-          onTap: () => _run(context, actions.onDeleteIndex),
         ),
       BottomSheetItem(
         label: 'btn_delete'.tr(),
@@ -104,26 +71,6 @@ void showLorebookEntriesSelectionMenu(
         label: 'lorebook_entries_disable'.tr(),
         icon: Icons.toggle_off_outlined,
         onTap: () => _run(context, () => actions.onSetEnabled(false)),
-      ),
-      BottomSheetItem(
-        label: 'lorebook_entry_vector_on'.tr(),
-        icon: Icons.hub_rounded,
-        onTap: () => _run(context, () => actions.onSetVectorSearch(true)),
-      ),
-      BottomSheetItem(
-        label: 'lorebook_entry_vector_off'.tr(),
-        icon: Icons.hub_outlined,
-        onTap: () => _run(context, () => actions.onSetVectorSearch(false)),
-      ),
-      BottomSheetItem(
-        label: 'lorebook_action_index'.tr(),
-        icon: Icons.sync_rounded,
-        onTap: () => _run(context, actions.onIndex),
-      ),
-      BottomSheetItem(
-        label: 'action_delete_indexes'.tr(),
-        icon: Icons.layers_clear_outlined,
-        onTap: () => _run(context, actions.onDeleteIndex),
       ),
       if (actions.onMatchGlobal case final onMatchGlobal?)
         BottomSheetItem(
