@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/utils/platform_paths.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/services/model_usage_service.dart';
+import '../../../core/services/usage_stats_ledger.dart';
 import '../../../core/state/shared_prefs_provider.dart';
 import '../../../core/models/character.dart';
 import '../../../core/models/chat_message.dart';
@@ -182,14 +183,14 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
     int charTime = 0;
     int generalTime = 0;
 
-    for (final key in prefs.getKeys()) {
-      if (key.startsWith('chat_time_')) {
-        final t = prefs.getInt(key) ?? 0;
-        generalTime += t;
-        final cid = key.replaceFirst('chat_time_', '');
-        if (cid == _selectedCharId) charTime += t;
-        if (cid == chatCharId) chatTime += t;
-      }
+    // Summed over every synced device, so time spent elsewhere (or before a
+    // reinstall, once cloud sync brought it back) counts too.
+    final totals = await UsageStatsLedger.chatTimeTotals(prefs);
+    for (final entry in totals.entries) {
+      final t = entry.value;
+      generalTime += t;
+      if (entry.key == _selectedCharId) charTime += t;
+      if (entry.key == chatCharId) chatTime += t;
     }
 
     if (!mounted) return;

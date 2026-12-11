@@ -1319,8 +1319,16 @@ Characters, sessions, personas, presets, API configs, lorebooks, MemoryBooks,
 themes, extension presets/settings, InfoBlocks, Studio configs and presets,
 summaries, character folders, tracker snapshots, live tracker values, character
 knowledge, compatible Memory Graph collections, selected global local-storage
-settings, and supported binary assets. **Not synced:** embedding vectors,
-generation state, transient UI state, and debug traces.
+settings, usage statistics, and supported binary assets. **Not synced:**
+embedding vectors, generation state, transient UI state, and debug traces.
+
+Usage statistics (time spent per character, generations per model) travel as
+the merge-only `usage_stats` singleton (`core/services/usage_stats_ledger.dart`).
+Each device counts only its own usage in SharedPreferences and owns one slot in
+the cloud payload; a pull or push first folds the cloud slots into a local cache
+(per-key maximum, never lowering a count), and the stats sheet shows the sum of
+all slots. It never raises a conflict and is never deleted, so a reinstall gets
+its old counts back and two devices add up rather than overwrite each other.
 
 Core repositories implement the neutral ports and must not import
 `features/cloud_sync`; `sync_provider.dart` supplies those repositories and the

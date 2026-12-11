@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/services/usage_stats_ledger.dart';
 import '../../settings/app_settings_provider.dart';
 import 'sync_serialization.dart';
 import '../sync_models.dart';
@@ -802,6 +803,27 @@ class SyncManifestBuilder implements SyncManifestProvider {
         id: type,
         path: cloudPath(type, type),
         updatedAt: updatedAt,
+        hash: hash,
+      );
+    }
+
+    // Usage statistics — merge-only singleton. The hash alone decides whether
+    // it is pushed; it never takes part in conflict detection.
+    {
+      const type = usageStatsType;
+      final payload = await UsageStatsLedger.payload(prefs);
+      final hash = SyncSerialization.computeSyncHash(payload);
+      final key = entryKey(type, type);
+      entries[key] = SyncManifestEntry(
+        type: type,
+        id: type,
+        path: cloudPath(type, type),
+        updatedAt: _resolveUpdatedAt(
+          hash: hash,
+          prevEntry: previous.entries[key],
+          cloudEntry: cloudManifest?.entries[key],
+          now: now,
+        ),
         hash: hash,
       );
     }
