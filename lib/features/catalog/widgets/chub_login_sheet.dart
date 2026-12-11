@@ -51,13 +51,23 @@ Future<void> openChubAccountSheet(BuildContext context, WidgetRef ref) async {
 
 /// Opens the Chub login sheet. The user can sign in through the site's own
 /// WebView (which captures the key automatically) or paste a key by hand.
-Future<void> showChubLoginSheet(BuildContext context) {
+///
+/// With [verifyAge] the WebView opens chub.ai's own age-verification page
+/// instead, for an account chub.ai refuses content to until its age is
+/// verified. That page sends a visitor who is not signed in to the login page
+/// first, so a key that appears on the way is still captured — but the sheet
+/// stays open until the user closes it, since verification ends on chub.ai's
+/// side, not with a key.
+Future<void> showChubLoginSheet(
+  BuildContext context, {
+  bool verifyAge = false,
+}) {
   return showGlazeSheet<void>(
     context: context,
     isScrollControlled: true,
     useRootNavigator: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => const ChubLoginSheet(),
+    builder: (_) => ChubLoginSheet(verifyAge: verifyAge),
   );
 }
 
@@ -69,9 +79,12 @@ Future<void> showChubLoginSheet(BuildContext context) {
 /// and hands it to [chubAccountProvider]. From then on catalog requests carry it
 /// straight from Dio. A "paste key" action switches to manual entry.
 class ChubLoginSheet extends ConsumerStatefulWidget {
-  const ChubLoginSheet({super.key});
+  final bool verifyAge;
+
+  const ChubLoginSheet({super.key, this.verifyAge = false});
 
   static const _loginUrl = 'https://chub.ai/login';
+  static const _verifyAgeUrl = 'https://chub.ai/verify/age';
 
   @override
   ConsumerState<ChubLoginSheet> createState() => _ChubLoginSheetState();
@@ -111,6 +124,16 @@ class _ChubLoginSheetState extends ConsumerState<ChubLoginSheet> {
     }
     final session = parseChubSessionProbe(raw);
     if (session == null || _closing || !mounted) return;
+    if (widget.verifyAge) {
+      // Verification finishes on chub.ai, not with a key: keep the page open
+      // and only pick up a key that is new (the user signed in on the way).
+      if (session.token == ref.read(chubAccountProvider).apiKey) return;
+      await ref
+          .read(chubAccountProvider.notifier)
+          .setApiKey(session.token, userName: session.userName);
+      resetChubTagCache();
+      return;
+    }
     _closing = true;
     await ref
         .read(chubAccountProvider.notifier)
@@ -138,6 +161,10 @@ class _ChubLoginSheetState extends ConsumerState<ChubLoginSheet> {
       child: Column(
         children: [
           _Header(
+            title: widget.verifyAge
+                ? 'chub_verify_age_title'.tr()
+                : 'chub_auth_title'.tr(),
+            showManual: !widget.verifyAge,
             manual: _manual,
             onClose: () => Navigator.of(context).pop(),
             onManual: () => setState(() => _manual = true),
@@ -151,7 +178,11 @@ class _ChubLoginSheetState extends ConsumerState<ChubLoginSheet> {
                   )
                 : InAppWebView(
                     initialUrlRequest: URLRequest(
-                      url: WebUri(ChubLoginSheet._loginUrl),
+                      url: WebUri(
+                        widget.verifyAge
+                            ? ChubLoginSheet._verifyAgeUrl
+                            : ChubLoginSheet._loginUrl,
+                      ),
                     ),
                     initialSettings: InAppWebViewSettings(
                       javaScriptEnabled: true,
@@ -190,12 +221,16 @@ class _ChubLoginSheetState extends ConsumerState<ChubLoginSheet> {
 }
 
 class _Header extends StatelessWidget {
+  final String title;
+  final bool showManual;
   final bool manual;
   final VoidCallback onClose;
   final VoidCallback onManual;
   final VoidCallback onBack;
 
   const _Header({
+    required this.title,
+    required this.showManual,
     required this.manual,
     required this.onClose,
     required this.onManual,
@@ -215,7 +250,7 @@ class _Header extends StatelessWidget {
           ),
           Expanded(
             child: Text(
-              'chub_auth_title'.tr(),
+              title,
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
@@ -223,7 +258,7 @@ class _Header extends StatelessWidget {
               ),
             ),
           ),
-          if (!manual)
+          if (showManual && !manual)
             GlazeActionChip(
               icon: Icons.keyboard_rounded,
               label: 'chub_login_manual'.tr(),

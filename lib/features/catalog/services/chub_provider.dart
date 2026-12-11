@@ -304,14 +304,44 @@ Future<Map<String, dynamic>> chubFetchUser(
   return (data['node'] ?? data) as Map<String, dynamic>;
 }
 
+/// chub.ai refused to show a character to this visitor.
+///
+/// chub.ai gates content by the visitor's country: in regions with
+/// age-verification laws (much of the EU, the UK, Australia, some US states)
+/// search still answers, but the character endpoint answers 403 to anyone who
+/// is not signed in with an age-verified account. The site itself verifies age
+/// through Persona at `chub.ai/verify/age`, which needs an account.
+///
+/// [signedIn] records whether the refused request carried an account key, so
+/// the preview can ask for the step that is actually missing: signing in, or
+/// verifying the age of the account that is already signed in.
+class ChubAccessRestricted implements Exception {
+  final bool signedIn;
+  const ChubAccessRestricted({required this.signedIn});
+
+  @override
+  String toString() => 'ChubAccessRestricted(signedIn: $signedIn)';
+}
+
+/// The character card for [fullPath].
+///
+/// Throws [ChubAccessRestricted] when chub.ai answers 403 — see there.
 Future<DownloadedCharacter> chubGetCharacter(
   String fullPath, {
   String? apiKey,
 }) async {
-  final data = await catalogGet(
-    '$_apiBase/api/characters/$fullPath?full=true',
-    chubHeaders(apiKey: apiKey),
-  );
+  final Map<String, dynamic> data;
+  try {
+    data = await catalogGet(
+      '$_apiBase/api/characters/$fullPath?full=true',
+      chubHeaders(apiKey: apiKey),
+    );
+  } catch (e) {
+    if (catalogErrorStatus(e) != 403) rethrow;
+    throw ChubAccessRestricted(
+      signedIn: apiKey != null && apiKey.isNotEmpty,
+    );
+  }
   final node = (data['node'] ?? data) as Map<String, dynamic>;
   return DownloadedCharacter(
     charData: chubCharacterData(node),
