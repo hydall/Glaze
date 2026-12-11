@@ -17,26 +17,33 @@ import '../../core/utils/cast_helpers.dart';
 import '../../core/utils/id_generator.dart';
 import '../../core/utils/time_helpers.dart';
 import '../../shared/shell/desktop/desktop_floating_provider.dart';
+import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
+import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_fab.dart';
+import '../../shared/widgets/glaze_list_screen.dart';
 import '../../shared/widgets/glaze_scaffold.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_text_field.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/menu_group.dart';
+import '../../shared/widgets/selection_bar.dart';
 import '../../shared/widgets/sheet_view.dart';
 import 'lorebook_connections_sheet.dart';
 import 'lorebook_update_from_file.dart';
+import 'lorebook_vector_actions.dart';
+import 'widgets/lorebook_book_settings_card.dart';
 import 'widgets/lorebook_book_settings_section.dart';
+import 'widgets/lorebook_entry_menus.dart';
 import 'widgets/lorebook_entry_tile.dart';
 import 'widgets/lorebook_option_sheet.dart';
 import 'widgets/vector_setup_gate.dart';
 
-enum _View { entries, editEntry }
+enum _View { entries, settings, editEntry }
 
 /// Opens lorebook [lorebookId]'s editor from outside the Lorebooks list: on
 /// desktop in a floating window of its own (opening one already open brings it
@@ -66,6 +73,9 @@ class LorebookEditorChrome {
   final Widget? headerBottom;
   final Widget? fab;
 
+  /// Laid over the body: the entries' selection bar on a phone.
+  final Widget? floating;
+
   /// A step back inside the editor (an entry back to the entries), while it
   /// has one to take.
   final VoidCallback? innerBack;
@@ -76,6 +86,7 @@ class LorebookEditorChrome {
     this.actions = const [],
     this.headerBottom,
     this.fab,
+    this.floating,
     this.innerBack,
   });
 }
@@ -117,6 +128,18 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
       _closeEdit();
       return true;
     }
+    if (_view == _View.settings) {
+      _closeSettings();
+      return true;
+    }
+    if (_selectedIds.isNotEmpty) {
+      setState(_selectedIds.clear);
+      return true;
+    }
+    if (_searchOpen) {
+      _closeSearch();
+      return true;
+    }
     _flushSave();
     return false;
   }
@@ -128,6 +151,13 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
   bool _loaded = false;
 
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+
+  /// The magnifier in the header swaps the title for the search field.
+  bool _searchOpen = false;
+
+  /// Entry ids picked while multi-selecting. Empty = not selecting.
+  final Set<String> _selectedIds = {};
 
   // Per-entry vector status, shown on the rows. Indexes themselves are
   // built and cleared in the Vectors screen, not here.
@@ -177,6 +207,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _searchFocus.dispose();
     _saveDebounce?.cancel();
     _disposeEditControllers();
     super.dispose();
@@ -296,15 +327,6 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     _save();
   }
 
-  void _deleteEntry(int index) {
-    final entry = _entries[index];
-    setState(() => _entries.removeAt(index));
-    _save();
-    ref
-        .read(embeddingRepoProvider)
-        .deleteByEntryId('${widget.lorebookId}_${entry.id}');
-  }
-
   void _addEntryMenu() {
     GlazeBottomSheet.show<void>(
       context,
@@ -420,31 +442,195 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     _openEntry(_entries.length - 1);
   }
 
-  void _entryMenu(int index) {
+  // ── Search, settings level, selection ──────────────────────────────────────
+
+  void _openSearch() {
+    setState(() => _searchOpen = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.requestFocus();
+    });
+  }
+
+  void _closeSearch() {
+    _searchController.clear();
+    setState(() => _searchOpen = false);
+  }
+
+  void _openSettings() => setState(() {
+    _selectedIds.clear();
+    _view = _View.settings;
+  });
+
+  void _closeSettings() => setState(() => _view = _View.entries);
+
+  void _toggleSelected(String id) => setState(() {
+    if (!_selectedIds.remove(id)) _selectedIds.add(id);
+  });
+
+  /// Runs a bulk action on [ids] and leaves the selection.
+  void _finishSelection() {
+    if (_selectedIds.isNotEmpty) setState(_selectedIds.clear);
+  }
+
+  void _setEntriesEnabled(Set<String> ids, bool enabled) {
+    setState(() {
+      for (var i = 0; i < _entries.length; i++) {
+        if (ids.contains(_entries[i].id)) {
+          _entries[i] = _entries[i].copyWith(enabled: enabled);
+        }
+      }
+    });
+    _finishSelection();
+    unawaited(_save());
+  }
+
+  /// Switching vector search on first checks the embedding connection;
+  /// constant entries keep it off.
+  Future<void> _setEntriesVectorSearch(Set<String> ids, bool on) async {
+    if (on && !await ensureVectorsReady(context, ref)) return;
+    if (!mounted) return;
+    setState(() {
+      for (var i = 0; i < _entries.length; i++) {
+        final e = _entries[i];
+        if (ids.contains(e.id) && !e.constant) {
+          _entries[i] = e.copyWith(vectorSearch: on);
+        }
+      }
+    });
+    _finishSelection();
+    await _save();
+    if (!mounted) return;
+    unawaited(_loadEmbeddingStatuses());
+    GlazeToast.show(
+      context,
+      on ? 'action_enable_vector_all'.tr() : 'action_disable_vector_all'.tr(),
+    );
+  }
+
+  /// Indexes [ids] now. One entry is re-embedded even when its index is
+  /// current — that is what asking for it means; a batch skips those.
+  Future<void> _indexEntries(Set<String> ids) async {
+    _flushSave();
+    final entries = _entries.where((e) => ids.contains(e.id)).toList();
+    _finishSelection();
+    final ran = await indexLorebookVectors(
+      context,
+      ref,
+      lorebookId: widget.lorebookId,
+      entries: entries,
+      settings: _settings,
+      force: entries.length == 1,
+    );
+    if (ran && mounted) unawaited(_loadEmbeddingStatuses());
+  }
+
+  Future<void> _deleteEntryIndexes(Set<String> ids) async {
+    _finishSelection();
+    await deleteLorebookEntryIndexes(
+      ref,
+      lorebookId: widget.lorebookId,
+      entryIds: ids,
+    );
+    if (mounted) unawaited(_loadEmbeddingStatuses());
+  }
+
+  /// Hands the picked entries' matching back to the book's settings.
+  void _entriesMatchGlobal(Set<String> ids) {
+    setState(() {
+      for (var i = 0; i < _entries.length; i++) {
+        if (ids.contains(_entries[i].id)) {
+          _entries[i] = _entries[i].copyWith(
+            caseSensitive: null,
+            matchWholeWords: null,
+            position: 'matchGlobal',
+          );
+        }
+      }
+    });
+    _finishSelection();
+    unawaited(_save());
+    GlazeToast.show(context, 'action_reset'.tr());
+  }
+
+  void _deleteEntries(Set<String> ids) {
+    setState(() {
+      _entries.removeWhere((e) => ids.contains(e.id));
+      _selectedIds.removeAll(ids);
+    });
+    unawaited(_save());
+    final repo = ref.read(embeddingRepoProvider);
+    for (final id in ids) {
+      unawaited(repo.deleteByEntryId('${widget.lorebookId}_$id'));
+    }
+  }
+
+  void _confirmDeleteSelected() {
+    final ids = Set<String>.of(_selectedIds);
+    if (ids.isEmpty) return;
     GlazeBottomSheet.show<void>(
       context,
-      title: _entries[index].comment.isNotEmpty
-          ? _entries[index].comment
-          : 'unnamed_entry'.tr(),
+      title: 'action_delete'.tr(),
+      bigInfo: BottomSheetBigInfo(
+        icon: Icons.delete_outline,
+        description: 'lorebook_entries_delete_confirm'.tr(
+          args: ['${ids.length}'],
+        ),
+      ),
       items: [
         BottomSheetItem(
-          label: 'btn_edit'.tr(),
-          icon: Icons.edit_outlined,
+          label: 'btn_delete'.tr(),
+          isDestructive: true,
+          centered: true,
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();
-            _openEntry(index);
+            _deleteEntries(ids);
           },
         ),
         BottomSheetItem(
-          label: 'btn_delete'.tr(),
-          icon: Icons.delete_outline,
-          isDestructive: true,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            _deleteEntry(index);
-          },
+          label: 'btn_cancel'.tr(),
+          centered: true,
+          onTap: () => Navigator.of(context, rootNavigator: true).pop(),
         ),
       ],
+    );
+  }
+
+  LorebookEntryMenuActions _actionsFor(
+    Set<String> ids, {
+    VoidCallback? onEdit,
+    VoidCallback? onDelete,
+  }) {
+    return LorebookEntryMenuActions(
+      onEdit: onEdit,
+      onSetEnabled: (v) => _setEntriesEnabled(ids, v),
+      onSetVectorSearch: (v) => unawaited(_setEntriesVectorSearch(ids, v)),
+      onIndex: () => unawaited(_indexEntries(ids)),
+      onDeleteIndex: () => unawaited(_deleteEntryIndexes(ids)),
+      onMatchGlobal: () => _entriesMatchGlobal(ids),
+      onDelete: onDelete ?? () => _deleteEntries(ids),
+    );
+  }
+
+  void _entryMenu(int index) {
+    final entry = _entries[index];
+    final status = _embeddingStatuses[entry.id];
+    showLorebookEntryMenu(
+      context,
+      entry: entry,
+      indexable: isLorebookEntryIndexable(entry, vectorizeAll: _vectorizeAll),
+      indexed: status == 'indexed' || status == 'error',
+      actions: _actionsFor({entry.id}, onEdit: () => _openEntry(index)),
+    );
+  }
+
+  void _selectionMenu() {
+    showLorebookEntriesSelectionMenu(
+      context,
+      count: _selectedIds.length,
+      actions: _actionsFor(
+        Set<String>.of(_selectedIds),
+        onDelete: _confirmDeleteSelected,
+      ),
     );
   }
 
@@ -597,41 +783,6 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     _commitEdit(immediate: true);
   }
 
-  void _resetEntriesToGlobal() {
-    setState(() {
-      for (int i = 0; i < _entries.length; i++) {
-        _entries[i] = _entries[i].copyWith(
-          caseSensitive: null,
-          matchWholeWords: null,
-          position: 'matchGlobal',
-        );
-      }
-    });
-    _save();
-    GlazeToast.show(context, 'action_reset'.tr());
-  }
-
-  Future<void> _enableVectorForAll() async {
-    final alreadyAll = _entries.every((e) => e.vectorSearch || e.constant);
-    if (!alreadyAll && !await ensureVectorsReady(context, ref)) return;
-    if (!mounted) return;
-    setState(() {
-      for (int i = 0; i < _entries.length; i++) {
-        if (!_entries[i].constant) {
-          _entries[i] = _entries[i].copyWith(vectorSearch: !alreadyAll);
-        }
-      }
-    });
-    unawaited(_save());
-    unawaited(_loadEmbeddingStatuses());
-    GlazeToast.show(
-      context,
-      alreadyAll
-          ? 'action_disable_vector_all'.tr()
-          : 'action_enable_vector_all'.tr(),
-    );
-  }
-
   void _renameLorebook() {
     GlazeBottomSheet.show<void>(
       context,
@@ -665,47 +816,6 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     }
   }
 
-  void _entriesMenu() {
-    GlazeBottomSheet.show<void>(
-      context,
-      title: _name,
-      items: [
-        BottomSheetItem(
-          label: 'lorebook_rename'.tr(),
-          icon: Icons.drive_file_rename_outline,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            _renameLorebook();
-          },
-        ),
-        BottomSheetItem(
-          label: 'header_connections'.tr(),
-          icon: Icons.link,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            showLorebookConnections(context, widget.lorebookId);
-          },
-        ),
-        BottomSheetItem(
-          label: 'btn_test_connection'.tr(),
-          icon: Icons.science_outlined,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            _showTestDialog();
-          },
-        ),
-        BottomSheetItem(
-          label: 'action_update_from_file'.tr(),
-          icon: Icons.upload_file_rounded,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            unawaited(_updateFromFile());
-          },
-        ),
-      ],
-    );
-  }
-
   Future<void> _updateFromFile() async {
     _flushSave();
     final existing = ref
@@ -714,8 +824,9 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
         ?.where((l) => l.id == widget.lorebookId)
         .firstOrNull;
     final trimmedName = _name.trim();
-    final effectiveName =
-        trimmedName.isEmpty ? 'new_lorebook'.tr() : trimmedName;
+    final effectiveName = trimmedName.isEmpty
+        ? 'new_lorebook'.tr()
+        : trimmedName;
     final entriesSnapshot = List<LorebookEntry>.of(_entries);
     final current = existing != null
         ? existing.copyWith(
@@ -808,54 +919,117 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
       }
     });
 
-    final entryTitle = isEntries
-        ? null
-        : (_entries[_editIndex].comment.isNotEmpty
-              ? _entries[_editIndex].comment
-              : 'unnamed_entry'.tr());
-    final actions = isEntries
-        ? [
-            SheetViewAction(
-              icon: const Icon(Icons.more_vert, size: 20),
-              onPressed: _entriesMenu,
-            ),
-          ]
-        : [
-            SheetViewAction(
-              icon: Icon(
-                _eEnabled ? Icons.toggle_on : Icons.toggle_off,
-                size: 28,
-              ),
-              color: _eEnabled
-                  ? context.cs.primary
-                  : context.cs.onSurfaceVariant,
-              tooltip: 'label_enabled'.tr(),
-              onPressed: () {
-                setState(() => _eEnabled = !_eEnabled);
-                _commitEdit(immediate: true);
-              },
-            ),
-          ];
-    final fab = isEntries
+    final isSettings = _view == _View.settings;
+    final selecting = isEntries && _selectedIds.isNotEmpty;
+    final desktop = isDesktopLayout(context);
+
+    final String? title;
+    final Widget? titleWidget;
+    if (_view == _View.editEntry) {
+      title = _entries[_editIndex].comment.isNotEmpty
+          ? _entries[_editIndex].comment
+          : 'unnamed_entry'.tr();
+      titleWidget = null;
+    } else if (isSettings) {
+      title = 'title_lorebook_settings'.tr();
+      titleWidget = null;
+    } else {
+      title = null;
+      titleWidget = _searchOpen ? _searchField() : _entriesTitle();
+    }
+
+    final List<SheetViewAction> actions;
+    if (isEntries) {
+      actions = [
+        SheetViewAction(
+          icon: Icon(
+            _searchOpen ? Icons.close_rounded : Icons.search,
+            size: 20,
+          ),
+          tooltip:
+              (_searchOpen ? 'btn_close' : 'lorebook_search_entries_tooltip')
+                  .tr(),
+          onPressed: _searchOpen ? _closeSearch : _openSearch,
+        ),
+      ];
+    } else if (isSettings) {
+      actions = const [];
+    } else {
+      actions = [
+        SheetViewAction(
+          icon: Icon(_eEnabled ? Icons.toggle_on : Icons.toggle_off, size: 28),
+          color: _eEnabled ? context.cs.primary : context.cs.onSurfaceVariant,
+          tooltip: 'label_enabled'.tr(),
+          onPressed: () {
+            setState(() => _eEnabled = !_eEnabled);
+            _commitEdit(immediate: true);
+          },
+        ),
+      ];
+    }
+
+    final selectionBar = selecting
+        ? GlazeSelectionBar(
+            compact: desktop,
+            count: _selectedIds.length,
+            onCancel: () => setState(_selectedIds.clear),
+            onMore: _selectionMenu,
+            onSelectAll: _toggleSelectAll,
+            allSelected: _allFilteredSelected,
+            onDelete: _confirmDeleteSelected,
+          )
+        : null;
+    // On desktop the bar takes the header's bottom row; on a phone it floats
+    // where the add button was.
+    final headerBottom = desktop ? selectionBar : null;
+    Widget? floating;
+    if (selectionBar != null && !desktop) {
+      final navHeight = ref.watch(navHeightProvider);
+      final inset = MediaQuery.paddingOf(context).bottom;
+      floating = Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            (navHeight > inset ? navHeight : inset) + 16,
+          ),
+          child: selectionBar,
+        ),
+      );
+    }
+    final fab = isEntries && !selecting
         ? GlazeFab(
             label: 'lorebook_new_entry'.tr(),
             tooltip: 'lorebook_new_entry'.tr(),
             onTap: _addEntryMenu,
           )
         : null;
-    final body = isEntries ? _entriesBody() : _editBody();
+    final body = switch (_view) {
+      _View.entries => _entriesBody(),
+      _View.settings => _settingsBody(),
+      _View.editEntry => _editBody(),
+    };
+    final innerBack = switch (_view) {
+      _View.entries => null,
+      _View.settings => _closeSettings,
+      _View.editEntry => _closeEdit,
+    };
 
     if (_hosted) {
       _publishChrome(
         LorebookEditorChrome(
-          title: entryTitle,
-          titleWidget: isEntries ? _entriesTitle() : null,
+          title: title,
+          titleWidget: titleWidget,
           actions: actions,
-          headerBottom: isEntries ? _searchBar() : null,
+          headerBottom: headerBottom,
           fab: fab,
-          innerBack: isEntries ? null : _closeEdit,
+          floating: floating,
+          innerBack: innerBack,
         ),
-        '$_view|$_editIndex|$_name|$entryTitle|$_eEnabled',
+        '$_view|$_editIndex|$_name|$title|$_eEnabled|$_searchOpen|'
+        '${_selectedIds.length}|$_allFilteredSelected|$desktop',
       );
       return body;
     }
@@ -865,21 +1039,35 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
       shellBranchIndex: 2,
       showBack: true,
       onBack: () {
-        if (_view == _View.editEntry) {
-          _closeEdit();
-        } else {
-          closeSheet(context);
-        }
+        if (!handleBack()) closeSheet(context);
       },
-      // In a desktop window its title bar steps back from an entry.
-      innerBack: _view == _View.editEntry ? _closeEdit : null,
-      title: entryTitle,
-      titleWidget: isEntries ? _entriesTitle() : null,
-      headerBottom: isEntries ? _searchBar() : null,
+      // In a desktop window its title bar steps back inside the editor.
+      innerBack: innerBack,
+      title: title,
+      titleWidget: titleWidget,
+      headerBottom: headerBottom,
       actions: actions,
+      floating: floating,
       floatingActionButton: fab,
       body: body,
     );
+  }
+
+  bool get _allFilteredSelected {
+    final filtered = _filteredEntries;
+    return filtered.isNotEmpty &&
+        filtered.every((e) => _selectedIds.contains(e.id));
+  }
+
+  void _toggleSelectAll() {
+    final all = _allFilteredSelected;
+    setState(() {
+      if (all) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds.addAll(_filteredEntries.map((e) => e.id));
+      }
+    });
   }
 
   /// Hands [chrome] to the host after this frame when what it shows changed
@@ -912,27 +1100,85 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     );
   }
 
-  Widget _searchBar() {
+  /// The header's search field, in the title's place while search is open.
+  Widget _searchField() {
     return TextField(
       controller: _searchController,
-      style: TextStyle(color: context.cs.onSurface, fontSize: 14),
+      focusNode: _searchFocus,
+      textInputAction: TextInputAction.search,
+      cursorColor: context.cs.primary,
+      style: TextStyle(color: context.cs.onSurface, fontSize: 16),
       decoration: InputDecoration(
-        hintText: 'placeholder_search_lore'.tr(),
-        hintStyle: TextStyle(
-          color: context.cs.onSurfaceVariant.withValues(alpha: 0.5),
-        ),
-        prefixIcon: Icon(
-          Icons.search,
-          size: 18,
-          color: context.cs.onSurfaceVariant,
-        ),
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.05),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        border: InputBorder.none,
+        hintText: 'placeholder_search_lore'.tr(),
+        hintStyle: TextStyle(color: context.cs.onSurfaceVariant, fontSize: 16),
       ),
       onChanged: (_) => setState(() {}),
+    );
+  }
+
+  // ── Settings body ──────────────────────────────────────────────────────────
+
+  /// The book's settings level: its own actions (once behind the header's ⋮),
+  /// then the settings that were folded above the entries.
+  Widget _settingsBody() {
+    return Builder(
+      builder: (context) => ListView(
+        padding: EdgeInsets.only(
+          top: MediaQuery.paddingOf(context).top + 16,
+          bottom: MediaQuery.paddingOf(context).bottom + 40,
+        ),
+        children: [
+          LorebookBookSettingsView(
+            settings: _settings,
+            onChanged: _onSettingsChanged,
+            actions: [
+              MenuItem(
+                icon: Icons.drive_file_rename_outline,
+                label: 'lorebook_rename'.tr(),
+                onTap: _renameLorebook,
+              ),
+              MenuItem(
+                icon: Icons.link,
+                label: 'header_connections'.tr(),
+                onTap: () =>
+                    showLorebookConnections(context, widget.lorebookId),
+              ),
+              MenuItem(
+                icon: Icons.science_outlined,
+                label: 'btn_test_connection'.tr(),
+                onTap: _showTestDialog,
+              ),
+              MenuItem(
+                icon: Icons.upload_file_rounded,
+                label: 'action_update_from_file'.tr(),
+                onTap: () => unawaited(_updateFromFile()),
+              ),
+            ],
+            vectorActions: [
+              MenuItem(
+                icon: Icons.sync_rounded,
+                label: 'lorebook_action_index'.tr(),
+                onTap: () =>
+                    unawaited(_indexEntries({for (final e in _entries) e.id})),
+              ),
+              MenuItem(
+                icon: Icons.layers_clear_outlined,
+                label: 'action_delete_indexes'.tr(),
+                onTap: () => confirmDeleteLorebookIndexes(
+                  context,
+                  ref,
+                  lorebookIds: [widget.lorebookId],
+                  onDone: () {
+                    if (mounted) unawaited(_loadEmbeddingStatuses());
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -941,8 +1187,9 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
   Widget _entriesBody() {
     final filtered = _filteredEntries;
     // The vector actions stay on screen without embeddings and lead to their
-    // setup; only the reindex nag and the status badges wait for a connection.
+    // setup; only the status badges wait for a connection.
     final configured = ref.watch(embeddingConfiguredProvider);
+    final selecting = _selectedIds.isNotEmpty;
     return Builder(
       builder: (context) => ListView(
         padding: const EdgeInsets.fromLTRB(0, 0, 0, 100).add(
@@ -952,11 +1199,14 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
           ),
         ),
         children: [
-          LorebookBookSettingsSection(
-            settings: _settings,
-            onChanged: _onSettingsChanged,
-          ),
-          if (_entries.isNotEmpty) _toolbar(),
+          if (!_searchOpen)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: LorebookBookSettingsCard(
+                settings: _settings,
+                onTap: selecting ? null : _openSettings,
+              ),
+            ),
           if (filtered.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 48, 16, 16),
@@ -989,41 +1239,20 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
                       status: _embeddingStatuses[entry.id],
                       showVectorBadges: configured,
                       vectorizeAll: _vectorizeAll,
-                      onTap: () => _openEntry(_entries.indexOf(entry)),
+                      selecting: selecting,
+                      selected: _selectedIds.contains(entry.id),
+                      onTap: selecting
+                          ? () => _toggleSelected(entry.id)
+                          : () => _openEntry(_entries.indexOf(entry)),
+                      onLongPress: selecting
+                          ? null
+                          : () => _toggleSelected(entry.id),
                       onToggle: () => _toggleEntry(_entries.indexOf(entry)),
                       onMore: () => _entryMenu(_entries.indexOf(entry)),
                     ),
                 ],
               ),
             ),
-        ],
-      ),
-    );
-  }
-
-  /// The vector actions here check the embedding connection when tapped and
-  /// send the user to its setup when it is missing or failing.
-  Widget _toolbar() {
-    final allVector = _entries.every((e) => e.vectorSearch || e.constant);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      child: Row(
-        children: [
-          _ToolbarButton(
-            icon: Icons.check_circle_outline,
-            label: allVector
-                ? 'btn_disable_vector_all'.tr()
-                : 'btn_enable_vector_all'.tr(),
-            onTap: _entries.isEmpty ? null : _enableVectorForAll,
-          ),
-          const SizedBox(width: 8),
-          _ToolbarButton(
-            icon: Icons.restore,
-            label: 'match_global'.tr(),
-            secondary: true,
-            onTap: _resetEntriesToGlobal,
-          ),
         ],
       ),
     );
@@ -1448,7 +1677,13 @@ class _EntryRow extends StatelessWidget {
   /// The book embeds every entry, so the `vec` badge is earned without the
   /// entry's own flag.
   final bool vectorizeAll;
+
+  /// While multi-selecting, the row shows a check in place of its switch and
+  /// menu, and a tap picks it.
+  final bool selecting;
+  final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final VoidCallback onToggle;
   final VoidCallback onMore;
 
@@ -1457,7 +1692,10 @@ class _EntryRow extends StatelessWidget {
     required this.status,
     required this.showVectorBadges,
     required this.vectorizeAll,
+    required this.selecting,
+    required this.selected,
     required this.onTap,
+    required this.onLongPress,
     required this.onToggle,
     required this.onMore,
   });
@@ -1471,8 +1709,14 @@ class _EntryRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: GlassSurface(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        tint: selected ? context.cs.primary.withValues(alpha: 0.12) : null,
+        border: Border.all(
+          color: selected
+              ? context.cs.primary.withValues(alpha: 0.6)
+              : Colors.white.withValues(alpha: 0.05),
+        ),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
@@ -1539,84 +1783,37 @@ class _EntryRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Switch(
-                value: entry.enabled,
-                onChanged: (_) => onToggle(),
-                activeThumbColor: context.cs.primary,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onMore,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 8, 0, 8),
-                    child: Icon(
-                      Icons.more_vert,
-                      size: 20,
-                      color: context.cs.onSurfaceVariant.withValues(alpha: 0.6),
+              if (selecting)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: GlazeSelectionCheck(selected: selected),
+                )
+              else ...[
+                Switch(
+                  value: entry.enabled,
+                  onChanged: (_) => onToggle(),
+                  activeThumbColor: context.cs.primary,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onMore,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 8, 0, 8),
+                      child: Icon(
+                        Icons.more_vert,
+                        size: 20,
+                        color: context.cs.onSurfaceVariant.withValues(
+                          alpha: 0.6,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Toolbar pill ─────────────────────────────────────────────────────────────
-
-class _ToolbarButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final bool secondary;
-
-  const _ToolbarButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.secondary = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    final fg = secondary ? Colors.orange : context.cs.onSurfaceVariant;
-    return Opacity(
-      opacity: enabled ? 1 : 0.4,
-      child: Material(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          mouseCursor: SystemMouseCursors.click,
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 16, color: fg),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: fg,
-                  ),
-                ),
               ],
-            ),
+            ],
           ),
         ),
       ),

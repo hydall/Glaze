@@ -33,6 +33,41 @@ class LorebookSettingsCard extends ConsumerWidget implements GlazeFullBleed {
     // the card says what actually happens.
     final configured = ref.watch(embeddingConfiguredProvider);
     final type = configured ? s.searchType : 'keyword';
+    return LorebookSettingsCardFrame(
+      title: 'section_global_settings'.tr(),
+      hint: 'lorebook_settings_card_hint'.tr(),
+      stats: [
+        ('lorebook_stat_search'.tr(), lorebookSearchTypeLabel(type)),
+        ('lorebook_stat_depth'.tr(), '${s.scanDepth}'),
+        ('lorebook_stat_max'.tr(), '${s.maxInjectedEntries}'),
+      ],
+      onTap: onTap,
+    );
+  }
+}
+
+/// The look shared by the settings cards — the global one on the lorebook
+/// list and a book's own over its entries: an accent-tinted card with an
+/// icon, a title and a hint, a chevron, and a row of [stats] (caption, value).
+class LorebookSettingsCardFrame extends StatelessWidget
+    implements GlazeFullBleed {
+  final String title;
+  final String hint;
+  final List<(String, String)> stats;
+  final VoidCallback? onTap;
+  final IconData icon;
+
+  const LorebookSettingsCardFrame({
+    super.key,
+    required this.title,
+    required this.hint,
+    required this.stats,
+    required this.onTap,
+    this.icon = Icons.tune_rounded,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final primary = context.cs.primary;
 
     final body = Column(
@@ -47,7 +82,7 @@ class LorebookSettingsCard extends ConsumerWidget implements GlazeFullBleed {
                 color: primary.withValues(alpha: 0.18),
                 borderRadius: context.glazeBorderRadius(10),
               ),
-              child: Icon(Icons.tune_rounded, size: 20, color: primary),
+              child: Icon(icon, size: 20, color: primary),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -55,7 +90,7 @@ class LorebookSettingsCard extends ConsumerWidget implements GlazeFullBleed {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'section_global_settings'.tr(),
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -66,7 +101,7 @@ class LorebookSettingsCard extends ConsumerWidget implements GlazeFullBleed {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'lorebook_settings_card_hint'.tr(),
+                    hint,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -80,34 +115,22 @@ class LorebookSettingsCard extends ConsumerWidget implements GlazeFullBleed {
             Icon(Icons.chevron_right_rounded, size: 22, color: primary),
           ],
         ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: _Stat(
-                  label: 'lorebook_stat_search'.tr(),
-                  value: lorebookSearchTypeLabel(type),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _Stat(
-                  label: 'lorebook_stat_depth'.tr(),
-                  value: '${s.scanDepth}',
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _Stat(
-                  label: 'lorebook_stat_max'.tr(),
-                  value: '${s.maxInjectedEntries}',
-                ),
-              ),
-            ],
+        if (stats.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Row(
+              children: [
+                for (var i = 0; i < stats.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: _Stat(label: stats[i].$1, value: stats[i].$2),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
 

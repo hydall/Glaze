@@ -11,28 +11,37 @@ import '../../../shared/widgets/menu_group.dart';
 import 'lorebook_option_sheet.dart';
 import 'vector_setup_gate.dart';
 
-/// One lorebook's own overrides, as a collapsible block above its entries.
+/// One lorebook's own settings, laid out in full as the editor's settings
+/// level (the card over the entries opens it).
 ///
 /// [settings] null means the book follows the global settings; the rows then
 /// show the global values, and the first change turns them into the book's
 /// own copy. [onChanged] receives the new overrides, or null after a reset.
-class LorebookBookSettingsSection extends ConsumerStatefulWidget {
+///
+/// [actions] are the book's own actions (rename, bindings, test, update from
+/// file), shown as the first group; [vectorActions] are added to the vector
+/// group while the book's vector search is on.
+class LorebookBookSettingsView extends ConsumerStatefulWidget {
   final LorebookSettings? settings;
   final ValueChanged<LorebookSettings?> onChanged;
+  final List<Widget> actions;
+  final List<Widget> vectorActions;
 
-  const LorebookBookSettingsSection({
+  const LorebookBookSettingsView({
     super.key,
     required this.settings,
     required this.onChanged,
+    this.actions = const [],
+    this.vectorActions = const [],
   });
 
   @override
-  ConsumerState<LorebookBookSettingsSection> createState() =>
-      _LorebookBookSettingsSectionState();
+  ConsumerState<LorebookBookSettingsView> createState() =>
+      _LorebookBookSettingsViewState();
 }
 
-class _LorebookBookSettingsSectionState
-    extends ConsumerState<LorebookBookSettingsSection> {
+class _LorebookBookSettingsViewState
+    extends ConsumerState<LorebookBookSettingsView> {
   final _scanDepthCtrl = TextEditingController();
   final _maxEntriesCtrl = TextEditingController();
   final _topKCtrl = TextEditingController();
@@ -44,7 +53,7 @@ class _LorebookBookSettingsSectionState
   }
 
   @override
-  void didUpdateWidget(LorebookBookSettingsSection old) {
+  void didUpdateWidget(LorebookBookSettingsView old) {
     super.didUpdateWidget(old);
     if (old.settings != widget.settings) _syncControllers();
   }
@@ -97,9 +106,10 @@ class _LorebookBookSettingsSectionState
     // embedding setup instead of taking effect.
     final configured = ref.watch(embeddingConfiguredProvider);
 
-    return MenuCollapsibleSection(
-      label: 'title_lorebook_settings'.tr(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.actions.isNotEmpty) MenuGroup(items: widget.actions),
         MenuGroup(
           header: 'section_scan_recursion'.tr(),
           helpTerm: 'lorebook-recursion',
@@ -267,6 +277,7 @@ class _LorebookBookSettingsSectionState
               }
             },
           ),
+          if (configured) ...widget.vectorActions,
         ],
       ],
     );
