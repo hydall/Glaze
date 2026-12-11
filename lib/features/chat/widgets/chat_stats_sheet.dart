@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/utils/platform_paths.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/services/model_usage_service.dart';
+import '../../../core/services/usage_stats_ledger.dart';
 import '../../../core/state/shared_prefs_provider.dart';
 import '../../../core/models/character.dart';
 import '../../../core/models/chat_message.dart';
@@ -19,6 +20,7 @@ import '../../../shared/widgets/glaze_tab_bar.dart';
 import '../../../shared/widgets/swipe_tab_switcher.dart';
 import '../../../shared/widgets/tab_slide_switcher.dart';
 import '../chat_provider.dart';
+import 'chat_stats_device_picker.dart';
 
 class _StatsData {
   final int tokens;
@@ -85,6 +87,26 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
 
   /// Top 10 most-used models (global), highest count first.
   List<MapEntry<String, int>> _topModels = const [];
+
+  /// Devices in the synced usage data. The General tab offers a picker
+  /// between them only when there are two or more.
+  List<DeviceUsage> _devices = const [];
+
+  /// Device the General tab is narrowed to; null for Overall.
+  String? _selectedDeviceId;
+
+  DeviceUsage? get _selectedDevice => _devices
+      .where((d) => d.id == _selectedDeviceId)
+      .firstOrNull;
+
+  /// Top models of the device picked on the General tab, or of all devices.
+  List<MapEntry<String, int>> get _visibleTopModels {
+    final device = _selectedDevice;
+    if (device == null) return _topModels;
+    final sorted = device.modelUsage.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return sorted.take(10).toList();
+  }
 
   Timer? _updateInterval;
 
@@ -182,21 +204,30 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
     int charTime = 0;
     int generalTime = 0;
 
-    for (final key in prefs.getKeys()) {
-      if (key.startsWith('chat_time_')) {
-        final t = prefs.getInt(key) ?? 0;
-        generalTime += t;
-        final cid = key.replaceFirst('chat_time_', '');
-        if (cid == _selectedCharId) charTime += t;
-        if (cid == chatCharId) chatTime += t;
-      }
+    // Summed over every synced device, so time spent elsewhere (or before a
+    // reinstall, once cloud sync brought it back) counts too.
+    final totals = await UsageStatsLedger.chatTimeTotals(prefs);
+    final devices = await UsageStatsLedger.deviceBreakdown(prefs);
+    // A device that left the data (or a single device left) means Overall.
+    final selectedDevice = devices.length > 1
+        ? devices.where((d) => d.id == _selectedDeviceId).firstOrNull
+        : null;
+    for (final entry in totals.entries) {
+      final t = entry.value;
+      generalTime += t;
+      if (entry.key == _selectedCharId) charTime += t;
+      if (entry.key == chatCharId) chatTime += t;
     }
 
     if (!mounted) return;
     setState(() {
-      _generalStats = _generalStats.copyWith(timeSpent: generalTime);
+      _generalStats = _generalStats.copyWith(
+        timeSpent: selectedDevice?.chatSeconds ?? generalTime,
+      );
       _charStats = _charStats.copyWith(timeSpent: charTime);
       _chatStats = _chatStats.copyWith(timeSpent: chatTime);
+      _devices = devices;
+      _selectedDeviceId = selectedDevice?.id;
     });
   }
 
@@ -489,7 +520,8 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
   }
 
   Widget _buildTopModels() {
-    final maxCount = _topModels.isEmpty ? 1 : _topModels.first.value;
+    final topModels = _visibleTopModels;
+    final maxCount = topModels.isEmpty ? 1 : topModels.first.value;
     return Container(
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.05),
@@ -520,7 +552,7 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
               ],
             ),
           ),
-          if (_topModels.isEmpty)
+          if (topModels.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
               child: Text(
@@ -532,8 +564,8 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
               ),
             )
           else
-            for (var i = 0; i < _topModels.length; i++)
-              _buildModelRow(i, _topModels[i], maxCount),
+            for (var i = 0; i < topModels.length; i++)
+              _buildModelRow(i, topModels[i], maxCount),
           const SizedBox(height: 6),
         ],
       ),
@@ -1006,6 +1038,43 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
     );
   }
 
+  Widget _buildDevicePicker() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ChatStatsDevicePicker(
+          devices: _devices,
+          selectedId: _selectedDeviceId,
+          onChanged: (id) {
+            // Switch the time from the loaded devices at once; the next
+            // refresh recomputes it from prefs anyway.
+            final picked = _devices.where((d) => d.id == id).firstOrNull;
+            setState(() {
+              _selectedDeviceId = picked?.id;
+              _generalStats = _generalStats.copyWith(
+                timeSpent:
+                    picked?.chatSeconds ??
+                    _devices.fold<int>(0, (sum, d) => sum + d.chatSeconds),
+              );
+            });
+          },
+        ),
+        // Messages carry no device, so only time and models narrow down.
+        if (_selectedDeviceId != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+            child: Text(
+              'stats_device_shared_note'.tr(),
+              style: TextStyle(
+                fontSize: 12,
+                color: context.cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _buildInitials(String name) {
     return Center(
       child: Text(
@@ -1073,6 +1142,10 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
                 ],
                 if (_currentTab == 'char') ...[
                   _buildCharPicker(),
+                  const SizedBox(height: 12),
+                ],
+                if (_currentTab == 'general' && _devices.length > 1) ...[
+                  _buildDevicePicker(),
                   const SizedBox(height: 12),
                 ],
                 _buildHero(stats),

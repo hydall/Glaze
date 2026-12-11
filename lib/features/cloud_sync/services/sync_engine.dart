@@ -19,6 +19,7 @@ import '../../../core/models/api_config.dart';
 import '../../../core/models/preset.dart';
 import '../../../core/models/studio_agent_codec.dart';
 import '../../../core/models/studio_preset_codec.dart';
+import '../../../core/services/usage_stats_ledger.dart';
 import '../../../core/application/session_deletion_store.dart';
 import '../../../core/application/character_deletion_store.dart';
 import '../../../shared/theme/theme_preset.dart';
@@ -162,6 +163,9 @@ class SyncEngine {
       rethrow;
     }
     await _mergeCloudReconciliationState(cloudManifest, previousManifest);
+    // Fold the other devices' counters in first, so the upload is the union
+    // rather than this device's view alone.
+    await _mergeCloudUsageStats(cloudManifest, previousManifest);
     final localManifest = await _manifestBuilder.buildLocalManifest(
       cloudManifest: cloudManifest,
     );
@@ -363,6 +367,7 @@ class SyncEngine {
     if (cloudManifest == null) return;
     final previousManifest = await _manifestBuilder.readLocalManifest();
     final isFirstSync = previousManifest.lastSync == 0;
+    await _mergeCloudUsageStats(cloudManifest, previousManifest);
     final localManifest = await _manifestBuilder.buildLocalManifest(
       cloudManifest: cloudManifest,
     );
@@ -373,6 +378,8 @@ class SyncEngine {
     final acceptedCloudEntries = <SyncManifestEntry>[];
 
     for (final cloudEntry in entries) {
+      // Already merged above; never a conflict, never pulled over local.
+      if (cloudEntry.type == usageStatsType) continue;
       final localEntry = localManifest.entries[cloudEntry.key];
       final previouslyAccepted = previousManifest.entries[cloudEntry.key];
 
@@ -480,6 +487,7 @@ class SyncEngine {
         await _downloadCloudManifest();
     if (cloudManifest == null) return;
     final previousManifest = await _manifestBuilder.readLocalManifest();
+    await _mergeCloudUsageStats(cloudManifest, previousManifest);
     final localManifest = await _manifestBuilder.buildLocalManifest(
       cloudManifest: cloudManifest,
     );
@@ -488,6 +496,7 @@ class SyncEngine {
     final acceptedCloudEntries = <SyncManifestEntry>[];
 
     for (final cloudEntry in cloudManifest.entries.values) {
+      if (cloudEntry.type == usageStatsType) continue;
       final localEntry = localManifest.entries[cloudEntry.key];
       final previouslyAccepted = previousManifest.entries[cloudEntry.key];
       if (_isAlreadyCurrentOrAccepted(
@@ -1022,6 +1031,10 @@ class SyncEngine {
         case 'plugins':
           if (_pluginStore == null) return null;
           return {'__singleton': true, ...await _pluginStore.read()};
+        case usageStatsType:
+          return UsageStatsLedger.payload(
+            await SharedPreferences.getInstance(),
+          );
         case 'info_block':
           // id == sessionId for info_block entries
           final blocks = await _infoBlockStore.getBySessionId(id);
@@ -1118,6 +1131,12 @@ class SyncEngine {
           break;
         case 'local_storage':
           await _applyLocalStorage(data);
+          break;
+        case usageStatsType:
+          await UsageStatsLedger.merge(
+            await SharedPreferences.getInstance(),
+            data,
+          );
           break;
         case 'plugins':
           if (_pluginStore != null) {
@@ -1528,6 +1547,30 @@ class SyncEngine {
         // extensions_settings has no meaningful "delete" — it's always present.
       }
     } catch (_) {}
+  }
+
+  /// Folds the cloud's usage counters into the local ones. Skipped when the
+  /// cloud copy is the one this device last pushed or merged.
+  ///
+  /// A failed download stops the sync: pushing without the merge would upload
+  /// a copy missing the other devices' counters, and the counters of a device
+  /// that is gone (an old install) would then be lost for good.
+  Future<void> _mergeCloudUsageStats(
+    SyncManifest? cloudManifest,
+    SyncManifest previousManifest,
+  ) async {
+    final key = entryKey(usageStatsType, usageStatsType);
+    final entry = cloudManifest?.entries[key];
+    if (entry == null || entry.deleted) return;
+    if (previousManifest.entries[key]?.hash == entry.hash) return;
+    final Map<String, dynamic> data;
+    try {
+      data = await SyncSerialization.readRequiredCloudEntity(_adapter, entry);
+    } on CloudFileNotFoundException {
+      // Listed but missing: nothing to merge, and the push re-uploads it.
+      return;
+    }
+    await UsageStatsLedger.merge(await SharedPreferences.getInstance(), data);
   }
 
   Future<void> _mergeCloudReconciliationState(

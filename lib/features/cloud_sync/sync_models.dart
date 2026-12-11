@@ -111,7 +111,9 @@ class SyncManifest {
   ///  13 — added immutable reconciliation effects to reconciliation state.
   ///  14 — added current session-local lorebook overlay projections.
   ///  15 — added the `plugins` singleton (installed plugins and their data).
-  static const int currentVersion = 15;
+  ///  16 — added the merge-only `usage_stats` singleton (time spent per
+  ///         character and generations per model, one slot per device).
+  static const int currentVersion = 16;
 
   final int version;
   final String deviceId;
@@ -193,6 +195,11 @@ class SyncManifest {
 
 String entryKey(String type, String id) => '$type:$id';
 
+/// Merge-only singleton with every device's usage counters (time spent, model
+/// usage). Never conflicts and is never deleted: a pull folds the cloud copy
+/// into the local one, and a push uploads the union.
+const String usageStatsType = 'usage_stats';
+
 /// Name of the Glaze root folder in the cloud provider.
 ///
 /// Reuses [glazeDataFolderName] so the cloud tree is named exactly like the
@@ -263,6 +270,8 @@ String cloudPath(String type, String id) {
       return '$cloudBase/local_storage.json';
     case 'plugins':
       return '$cloudBase/plugins.json';
+    case usageStatsType:
+      return '$cloudBase/usage_stats.json';
     case 'manifest':
       return '$cloudBase/manifest.json';
     default:

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/generation_notification_service.dart';
+import '../../../core/services/usage_stats_ledger.dart';
 import '../../../core/state/shared_prefs_provider.dart';
 import '../../extensions/services/periodic_trigger_scheduler.dart';
 import '../chat_provider.dart';
@@ -184,7 +185,7 @@ class _SessionLifecycleTrackerState
     _writeChain = _writeChain.then((_) async {
       try {
         final prefs = await _prefsFuture;
-        final key = 'chat_time_$charId';
+        final key = '${UsageStatsLedger.chatTimePrefix}$charId';
         final prev = prefs.getInt(key) ?? 0;
         await prefs.setInt(key, prev + seconds);
       } catch (_) {

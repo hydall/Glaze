@@ -15,6 +15,8 @@ import 'package:glaze_flutter/core/models/memory_book.dart';
 import 'package:glaze_flutter/core/models/persona.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/core/models/studio_config.dart';
+import 'package:glaze_flutter/core/services/model_usage_service.dart';
+import 'package:glaze_flutter/core/services/usage_stats_ledger.dart';
 import 'package:glaze_flutter/core/utils/cast_helpers.dart';
 import 'package:glaze_flutter/core/utils/sync_deletion_tracker.dart';
 import 'package:glaze_flutter/core/application/session_deletion_store.dart';
@@ -3957,4 +3959,104 @@ void main() {
       );
     },
   );
+
+  group('usage stats', () {
+    final statsPath = cloudPath(usageStatsType, usageStatsType);
+
+    Future<Map<String, Object>> snapshotPrefs() async {
+      final prefs = await SharedPreferences.getInstance();
+      return {
+        for (final key in prefs.getKeys())
+          if (prefs.get(key) != null) key: prefs.get(key)!,
+      };
+    }
+
+    Future<Map<String, int>> chatTimeTotals() async =>
+        UsageStatsLedger.chatTimeTotals(await SharedPreferences.getInstance());
+
+    test(
+      'a reinstall gets its time and model counts back from the cloud',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'chat_time_alice': 3600,
+          UsageStatsLedger.modelUsageKey: jsonEncode({'gpt': 7}),
+        });
+        final old = SyncWorld();
+        await old.engine.pushEntities(onProgress: (_) {});
+        expect(old.cloud.files[statsPath], isNotNull);
+
+        // Fresh install: empty prefs, same cloud.
+        SharedPreferences.setMockInitialValues({});
+        final fresh = SyncWorld();
+        fresh.cloud.files.addAll(old.cloud.files);
+        final conflicts = <SyncConflict>[];
+        await fresh.engine.pullEntities(
+          onProgress: (_) {},
+          onConflict: conflicts.add,
+        );
+
+        expect(conflicts, isEmpty);
+        expect(await chatTimeTotals(), {'alice': 3600});
+        expect(await ModelUsageService().getUsageCounts(), {'gpt': 7});
+      },
+    );
+
+    test('two devices add up instead of overwriting each other', () async {
+      SharedPreferences.setMockInitialValues({'chat_time_alice': 100});
+      final desktop = SyncWorld();
+      await desktop.engine.pushEntities(onProgress: (_) {});
+      final desktopPrefs = await snapshotPrefs();
+
+      // The phone chatted too, then syncs: pull, push.
+      SharedPreferences.setMockInitialValues({'chat_time_alice': 40});
+      final phone = SyncWorld();
+      phone.cloud.files.addAll(desktop.cloud.files);
+      final conflicts = <SyncConflict>[];
+      await phone.engine.pullEntities(
+        onProgress: (_) {},
+        onConflict: conflicts.add,
+      );
+      await phone.engine.pushEntities(onProgress: (_) {});
+      expect(conflicts, isEmpty);
+      expect(await chatTimeTotals(), {'alice': 140});
+
+      // The desktop chats more before it syncs again, and must not lose the
+      // phone's share to its own newer copy (or the other way round).
+      SharedPreferences.setMockInitialValues({
+        ...desktopPrefs,
+        'chat_time_alice': 160,
+      });
+      desktop.cloud.files
+        ..clear()
+        ..addAll(phone.cloud.files);
+      await desktop.engine.pullEntities(
+        onProgress: (_) {},
+        onConflict: conflicts.add,
+      );
+      await desktop.engine.pushEntities(onProgress: (_) {});
+      expect(conflicts, isEmpty);
+      expect(await chatTimeTotals(), {'alice': 200});
+
+      final devices =
+          (jsonDecode(desktop.cloud.files[statsPath]!) as Map)['devices']
+              as Map;
+      expect(devices, hasLength(2));
+    });
+
+    test('a push without a pull first still keeps the other devices', () async {
+      SharedPreferences.setMockInitialValues({'chat_time_alice': 100});
+      final desktop = SyncWorld();
+      await desktop.engine.pushEntities(onProgress: (_) {});
+
+      SharedPreferences.setMockInitialValues({'chat_time_bob': 5});
+      final phone = SyncWorld();
+      phone.cloud.files.addAll(desktop.cloud.files);
+      await phone.engine.pushEntities(onProgress: (_) {});
+
+      final devices =
+          (jsonDecode(phone.cloud.files[statsPath]!) as Map)['devices'] as Map;
+      expect(devices, hasLength(2));
+      expect(await chatTimeTotals(), {'alice': 100, 'bob': 5});
+    });
+  });
 }
