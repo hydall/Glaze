@@ -9,21 +9,21 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.12.5',
-    date: '2026-12-10',
+    tag: 'v26.12.6',
+    date: '2026-12-11',
     assets: [
-      { name: 'v26.12.5-arm64-v8a.apk', size: 50250834 },
-      { name: 'v26.12.5-armeabi-v7a.apk', size: 49656008 },
-      { name: 'v26.12.5-linux.pkg.tar.zst', size: 26070670 },
-      { name: 'v26.12.5-linux.tar.zst', size: 24958524 },
-      { name: 'v26.12.5-windows-setup.exe', size: 42017781 },
-      { name: 'v26.12.5-windows.zip', size: 29619405 },
-      { name: 'v26.12.5.apk', size: 91761755 },
-      { name: 'v26.12.5.ipa', size: 26213960 },
+      { name: 'v26.12.6-arm64-v8a.apk', size: 50385062 },
+      { name: 'v26.12.6-armeabi-v7a.apk', size: 49741084 },
+      { name: 'v26.12.6-linux.pkg.tar.zst', size: 26107700 },
+      { name: 'v26.12.6-linux.tar.zst', size: 24992066 },
+      { name: 'v26.12.6-windows-setup.exe', size: 42074274 },
+      { name: 'v26.12.6-windows.zip', size: 29676244 },
+      { name: 'v26.12.6.apk', size: 91977903 },
+      { name: 'v26.12.6.ipa', size: 26257464 },
     ],
   },
 
-  devVersion: '26.12.5',
+  devVersion: '26.12.6',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -138,7 +138,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.5.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.6.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -290,7 +290,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.5.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.6.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -603,6 +603,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.6',
+      kind: 'changelog',
+      date: '2026-12-11',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.6',
+      title: { ru: 'Glaze 26.12.6', en: 'Glaze 26.12.6' },
+      lead: {
+        ru: 'В этом выпуске — папки, фильтры, поиск и мультивыбор в темах, отдельные настройки лорбука с действиями с векторами, статистика по устройствам и понятное объяснение вместо ошибки 403 от Chub.',
+        en: 'This release brings folders, filters, search and multi-select to themes, a settings level for lorebooks with vector actions, per-device statistics and a clear explanation instead of a 403 from Chub.',
+      },
+    },
+    {
       slug: '26.12.5',
       kind: 'changelog',
       date: '2026-12-10',
@@ -839,9 +852,53 @@ window.GLAZE = {
       ],
     },
     {
+      version: '26.12.6',
+      date: '2026-12-11',
+      status: 'latest',
+      tag: 'v26.12.6',
+      article: '26.12.6',
+      title: { ru: 'Темы, лорбуки и статистика', en: 'Themes, lorebooks and stats' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              'Папки, фильтры, поиск и мультивыбор в списке тем',
+              'Перетаскивание для ручной сортировки тем',
+              'Поиск в шапке редактора лорбука и карточка «Настройки лорбука»',
+              'Действия с векторами в меню лорбука, записи и мультивыборе',
+              'Переключатель «Общее / по устройствам» и разбивка статистики по устройствам',
+            ],
+            en: [
+              'Folders, filters, search and multi-select in the theme list',
+              'Drag reordering for manual theme sorting',
+              'Search in the lorebook editor header and a lorebook settings card',
+              'Vector actions in lorebook, entry and multi-select menus',
+              'An Overall / per-device picker and a per-device stats breakdown',
+            ],
+          },
+        },
+        {
+          title: { ru: 'Исправления', en: 'Fixes' },
+          items: {
+            ru: [
+              'Вход в Chub или проверка возраста вместо ошибки 403',
+              'Редактируемое сообщение сохраняет полную высоту при поднятой клавиатуре',
+              'Статистика использования переживает переустановку и синхронизируется',
+            ],
+            en: [
+              'Chub sign-in or age verification instead of a 403 error',
+              'The edited message keeps its full height with the keyboard up',
+              'Usage statistics survive reinstalls and sync',
+            ],
+          },
+        },
+      ],
+    },
+    {
       version: '26.12.5',
       date: '2026-12-10',
-      status: 'latest',
+      status: 'released',
       tag: 'v26.12.5',
       article: '26.12.5',
       title: { ru: 'Android, плагины и чат', en: 'Android, plugins and chat' },
