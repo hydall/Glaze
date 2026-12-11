@@ -8,7 +8,7 @@ import '../../utils/time_helpers.dart';
 /// Generic folders + membership shared by the non-legacy list domains.
 ///
 /// Every query is scoped by [FolderDomain] so the same tables back lorebook,
-/// persona, image-style and regex folders without crossing wires.
+/// persona, image-style, regex and theme folders without crossing wires.
 class FolderRepo {
   final AppDatabase _db;
   FolderRepo(this._db);
