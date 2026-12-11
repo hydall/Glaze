@@ -105,7 +105,13 @@ void main() {
     test('message copy preserves source markdown', () {
       final idx = bridgeControllerJs.indexOf('_extractText(section)');
       final body = bridgeControllerJs.substring(idx, idx + 500);
-      expect(body, contains("return section.dataset.rawText || '';"));
+      // The stored text, not the display form display regexes rewrote.
+      expect(
+        body,
+        contains(
+          "return section.dataset.sourceText ?? section.dataset.rawText ?? '';",
+        ),
+      );
       expect(body, isNot(contains('root.innerText')));
     });
 
