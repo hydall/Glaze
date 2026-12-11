@@ -20,6 +20,7 @@ import '../character_detail_screen.dart';
 import '../character_editor_screen.dart';
 import '../character_update_from_file_helper.dart';
 import 'character_hiding_onboarding_sheet.dart';
+import 'fitted_card_name.dart';
 import 'character_variations_sheet.dart';
 import '../../../shared/widgets/variation_chip.dart';
 import '../../../shared/utils/variant_label.dart';
@@ -824,10 +825,9 @@ class _CardInfo extends StatelessWidget {
                 const SizedBox(width: 6),
               ],
               Expanded(
-                child: Text(
-                  _displayName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                // Long names shrink (down to 11) before they ellipsize.
+                child: FittedCardName(
+                  name: _displayName,
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 15,

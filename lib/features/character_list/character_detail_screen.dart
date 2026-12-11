@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -15,6 +14,7 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/character.dart';
+import 'widgets/hero_name_marquee.dart';
 import '../../core/services/character_export_helper.dart';
 import '../../core/services/chat_import_export.dart';
 import '../../shared/widgets/glaze_spinner.dart';
@@ -1187,22 +1187,33 @@ class _HeroSection extends StatelessWidget {
                 ),
               ),
             ),
+            // Full width, so a long name can run as a ticker tape out to the
+            // screen edges; everything else keeps the 16 px inset.
             Positioned(
-              left: 16,
-              right: 16,
+              left: 0,
+              right: 0,
               bottom: 16,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (variationLabel != null) ...[
-                    VariationChip(name: variationLabel!, maxWidth: 180),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: VariationChip(
+                        name: variationLabel!,
+                        maxWidth: 180,
+                      ),
+                    ),
                     const SizedBox(height: 6),
                   ],
-                  _HeroName(name: _displayName),
+                  HeroNameMarquee(name: _displayName, style: _kHeroNameStyle),
                   if (character.creator != null &&
                       character.creator!.isNotEmpty)
-                    _buildAuthorLabel(context),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: _buildAuthorLabel(context),
+                    ),
                 ],
               ),
             ),
@@ -1254,189 +1265,12 @@ class _HeroSection extends StatelessWidget {
   }
 }
 
-/// The character's name over the hero image.
-///
-/// The caption column is pinned to the *bottom* of a fixed-height image, so
-/// every extra line a long name wraps onto pushes the name upward — past the
-/// top of the hero and under the back button. This caps it at
-/// [_kHeroNameMaxLines] and, when the name needs more room than that, scrolls
-/// it from the top to the bottom and starts over instead of growing.
-class _HeroName extends StatefulWidget {
-  final String name;
-
-  const _HeroName({required this.name});
-
-  @override
-  State<_HeroName> createState() => _HeroNameState();
-}
-
-const _kHeroNameMaxLines = 2;
 const _kHeroNameStyle = TextStyle(
   fontSize: 22,
   fontWeight: FontWeight.w700,
   color: Colors.white,
   shadows: [Shadow(blurRadius: 6, color: Color(0xCC000000))],
 );
-
-/// How long the name rests at each end before the next leg of the loop.
-const _kHeroNameHold = Duration(milliseconds: 1600);
-
-/// Scroll speed, in logical pixels per second. Slow enough to read.
-const _kHeroNameSpeed = 26.0;
-
-/// Measures a hero name capped to [maxLines] and reports the height of that
-/// cap ([viewport]) plus how much taller the name is than the cap ([overflow]).
-///
-/// The measurement has to use the *rendered* style and text scale. A bare
-/// [TextPainter] ignores both the ambient [DefaultTextStyle] (which [Text]
-/// merges in, including any `height`) and the accessibility text scale [Text]
-/// applies — so at a larger system font the painter thinks a name needs two
-/// lines while it is really laid out taller, and the fixed clip cuts through
-/// the second line.
-({double viewport, double overflow}) measureHeroName({
-  required String name,
-  required TextStyle style,
-  required double maxWidth,
-  required ui.TextDirection textDirection,
-  required TextScaler textScaler,
-  int maxLines = _kHeroNameMaxLines,
-}) {
-  final painter = TextPainter(
-    text: TextSpan(text: name, style: style),
-    textDirection: textDirection,
-    textScaler: textScaler,
-  )..layout(maxWidth: maxWidth);
-  final viewport = painter.preferredLineHeight * maxLines;
-  final overflow = painter.height - viewport;
-  painter.dispose();
-  return (viewport: viewport, overflow: overflow);
-}
-
-/// Where the name sits in its loop after [elapsedMs]: held at the top for
-/// [holdMs], scrolled down over [scrollMs], held at the bottom for another
-/// [holdMs], then back to the top. Returns the distance scrolled, from 0 to
-/// [overflow].
-double heroNameScrollOffset({
-  required double elapsedMs,
-  required double overflow,
-  required double holdMs,
-  required double scrollMs,
-}) {
-  if (overflow <= 0 || scrollMs <= 0) return 0;
-  final t = elapsedMs % (holdMs * 2 + scrollMs);
-  if (t < holdMs) return 0;
-  if (t >= holdMs + scrollMs) return overflow;
-  return overflow * ((t - holdMs) / scrollMs);
-}
-
-class _HeroNameState extends State<_HeroName>
-    with SingleTickerProviderStateMixin {
-  late final _ticker = createTicker(_onTick);
-
-  /// Milliseconds since the ticker started. A plain notifier rather than
-  /// setState: the offset changes every frame and nothing else in the hero
-  /// needs to rebuild for it.
-  final ValueNotifier<double> _elapsedMs = ValueNotifier(0);
-
-  void _onTick(Duration elapsed) {
-    _elapsedMs.value = elapsed.inMicroseconds / 1000.0;
-  }
-
-  /// Whether the name is long enough to scroll is known only once it has been
-  /// laid out, so the ticker is started (and stopped again) after the frame
-  /// that measured it rather than from [initState].
-  void _setTicking(bool ticking) {
-    if (ticking == _ticker.isActive) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || ticking == _ticker.isActive) return;
-      if (ticking) {
-        _ticker.start();
-      } else {
-        _ticker.stop();
-        _elapsedMs.value = 0;
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker.dispose();
-    _elapsedMs.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // A reader who has asked the platform to reduce motion gets the name
-    // clipped to the same height instead — still better than a name climbing
-    // off the top of the image. Battery Saver is deliberately *not* consulted:
-    // it defaults to on, so honouring it here would leave the overflowing name
-    // unreadable for almost everyone, and this ticker only runs while a sheet
-    // whose name actually overflows is on screen.
-    final animate = !MediaQuery.disableAnimationsOf(context);
-    // Match what [Text] actually renders: the ambient style merged with the
-    // hero style, at the ambient text scale.
-    final style = DefaultTextStyle.of(context).style.merge(_kHeroNameStyle);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final layout = measureHeroName(
-          name: widget.name,
-          style: style,
-          maxWidth: constraints.maxWidth,
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        );
-
-        final text = Text(widget.name, style: style);
-        if (layout.overflow <= 0.5) {
-          _setTicking(false);
-          return text;
-        }
-
-        // The text has to lay out at its full height inside the capped box:
-        // squeezed to the viewport, [Text] clips its own paint to that height
-        // and the scroll would only move the already-cut-off first lines.
-        final clipped = SizedBox(
-          height: layout.viewport,
-          child: OverflowBox(
-            alignment: AlignmentDirectional.topStart,
-            minHeight: 0,
-            maxHeight: double.infinity,
-            child: text,
-          ),
-        );
-        if (!animate) {
-          _setTicking(false);
-          return ClipRect(child: clipped);
-        }
-
-        _setTicking(true);
-        final scrollMs = layout.overflow / _kHeroNameSpeed * 1000.0;
-        final holdMs = _kHeroNameHold.inMilliseconds.toDouble();
-
-        return ClipRect(
-          child: ValueListenableBuilder<double>(
-            valueListenable: _elapsedMs,
-            child: clipped,
-            builder: (context, elapsed, child) => Transform.translate(
-              offset: Offset(
-                0,
-                -heroNameScrollOffset(
-                  elapsedMs: elapsed,
-                  overflow: layout.overflow,
-                  holdMs: holdMs,
-                  scrollMs: scrollMs,
-                ),
-              ),
-              child: child,
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
 
 class _HeroPlaceholder extends StatelessWidget {
   final String name;
