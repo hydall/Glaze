@@ -6,6 +6,7 @@ import { refreshImgGenPlaceholderState } from '../renderer/imggen_placeholder.js
 import { MessageUpdateBatcher } from './message_update_batcher.js';
 import { SelectionManager } from './selection_manager.js';
 import { EditController } from './edit_controller.js';
+import { textareaCaretRect } from './textarea_caret.js';
 import { SwipeGestureHandler } from './swipe_gesture_handler.js';
 import { ScrollRelay } from './scroll_relay.js';
 import { InteractionDispatch } from './interaction_dispatch.js';
@@ -798,6 +799,7 @@ export class Bridge {
     document.addEventListener('click', (e) => this._interaction.handleClick(e));
 
     document.addEventListener('selectionchange', () => this._selectionManager.handleSelectionChange());
+    this._setupEditCaretKeeper();
 
     document.addEventListener('contextmenu', (e) => this._selectionManager.handleContextMenu(e));
   }
@@ -1621,7 +1623,6 @@ export class Bridge {
   _reconcileBottomInset(insetDiff = 0) {
     const container = document.getElementById('chat-container') || document.body;
     const target = this._targetBottomPadding();
-    this._updateEditorHeight(container, target);
     const prevPadding = parseFloat(container.style.paddingBottom) || 0;
     const paddingChanged = Math.abs(target - prevPadding) >= 0.1;
     if (!paddingChanged && Math.abs(insetDiff) < 0.1) return;
@@ -1707,7 +1708,6 @@ export class Bridge {
   _repadWithoutScroll() {
     const container = document.getElementById('chat-container') || document.body;
     const target = this._targetBottomPadding();
-    this._updateEditorHeight(container, target);
     const prevPadding = parseFloat(container.style.paddingBottom) || 0;
     if (Math.abs(target - prevPadding) < 0.1) return;
     // Mid-glide a reduction could clamp the glide's own target; let it wait
@@ -1777,34 +1777,51 @@ export class Bridge {
     container.style.scrollPaddingBottom = target + CARET_REVEAL_GUTTER_PX + 'px';
   }
 
-  /* While the soft keyboard is up, an edited message's textarea is capped to
-   * the part of the chat the keyboard and the header leave visible, and
-   * scrolls inside itself past that. Uncapped, a long message's caret could
-   * sit behind the keyboard, and Android answered every caret move there by
-   * panning the whole window to reveal it, then dropping back: the screen
-   * jumped with each move. Inside a box that fits on screen the caret is
-   * always revealed by the textarea's own scroll instead. */
+  /* While the soft keyboard is up, the caret of an edited message is kept in
+   * the part of the chat the header, the composer and the keyboard leave
+   * visible, by scrolling the chat after every caret move. The textarea itself
+   * keeps the full height of its message.
+   *
+   * Left alone, a caret moved line by line (keyboard arrows, the space-bar
+   * swipe, a dragged handle) could walk down past the composer and behind the
+   * keyboard. Android answered every caret move there by panning the whole
+   * window up to reveal it and dropping it back: the screen jumped with each
+   * move. Revealed after each move, the caret never gets further than one
+   * line past the visible part, which is still above the keyboard: the
+   * composer sits between the two. */
   setEditKeyboardVisible(visible) {
     this._editKeyboardVisible = visible;
-    this._updateEditorHeight(this.virtualList.container, this._targetBottomPadding());
   }
 
-  _updateEditorHeight(container, bottomPadding) {
-    if (!this._editKeyboardVisible) {
-      if (container.style.getPropertyValue('--edit-max-height')) {
-        container.style.removeProperty('--edit-max-height');
-      }
-      return;
-    }
-    const height = Math.min(
-      container.clientHeight - bottomPadding,
-      window.visualViewport?.height ?? Infinity,
-    );
-    const header = parseFloat(container.style.paddingTop) || 0;
-    const limit = Math.max(48, Math.floor(height - header - 64)) + 'px';
-    if (container.style.getPropertyValue('--edit-max-height') !== limit) {
-      container.style.setProperty('--edit-max-height', limit);
-    }
+  _setupEditCaretKeeper() {
+    let scheduled = false;
+    document.addEventListener('selectionchange', () => {
+      if (!this._editKeyboardVisible || scheduled) return;
+      if (!document.activeElement?.classList.contains('edit-textarea')) return;
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        this._keepEditCaretVisible();
+      });
+    });
+  }
+
+  _keepEditCaretVisible() {
+    if (!this._editKeyboardVisible) return;
+    const textarea = document.activeElement;
+    if (!textarea?.classList.contains('edit-textarea')) return;
+    const caret = textareaCaretRect(textarea);
+    if (!caret) return;
+    const container = this.virtualList.container;
+    const box = container.getBoundingClientRect();
+    const top = box.top + (parseFloat(container.style.scrollPaddingTop) || 0);
+    const bottom = box.top + container.clientHeight
+      - (parseFloat(container.style.scrollPaddingBottom) || 0);
+    if (bottom - top < caret.bottom - caret.top) return;
+    let delta = 0;
+    if (caret.bottom > bottom) delta = caret.bottom - bottom;
+    else if (caret.top < top) delta = caret.top - top;
+    if (Math.abs(delta) >= 1) container.scrollTop += delta;
   }
 
   // The offset that parks the newest message on the input bar, once everything
@@ -1886,7 +1903,6 @@ export class Bridge {
     // reveal that parks its target under it is just as invisible — see
     // _applyBottomPadding.
     container.style.scrollPaddingTop = px + CARET_REVEAL_GUTTER_PX + 'px';
-    this._updateEditorHeight(container, this._targetBottomPadding());
   }
 
   /* ---------- Overlay blur regions (Flutter glass over the WebView) ----------
