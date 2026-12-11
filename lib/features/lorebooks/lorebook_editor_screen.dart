@@ -318,6 +318,15 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
   /// for vector search (SillyTavern's `enabled_for_all`).
   bool get _vectorizeAll => _settings?.vectorizeAllEntries ?? false;
 
+  /// Whether vectors are on for this book: embeddings are set up and the
+  /// book's vector search is on (a book with no settings of its own follows
+  /// the global search type). The entry menus offer vector items only then.
+  bool get _vectorsOn {
+    if (!ref.read(embeddingConfiguredProvider)) return false;
+    return _settings?.vectorSearchEnabled ??
+        ref.read(lorebookSettingsProvider).searchType != 'keyword';
+  }
+
   void _toggleEntry(int index) {
     setState(() {
       _entries[index] = _entries[index].copyWith(
@@ -484,7 +493,31 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     unawaited(_save());
   }
 
-  /// Indexes the book's entries now; entries already current are skipped.
+  /// Switching vector search on first checks the embedding connection;
+  /// constant entries keep it off.
+  Future<void> _setEntriesVectorSearch(Set<String> ids, bool on) async {
+    if (on && !await ensureVectorsReady(context, ref)) return;
+    if (!mounted) return;
+    setState(() {
+      for (var i = 0; i < _entries.length; i++) {
+        final e = _entries[i];
+        if (ids.contains(e.id) && !e.constant) {
+          _entries[i] = e.copyWith(vectorSearch: on);
+        }
+      }
+    });
+    _finishSelection();
+    await _save();
+    if (!mounted) return;
+    unawaited(_loadEmbeddingStatuses());
+    GlazeToast.show(
+      context,
+      on ? 'action_enable_vector_all'.tr() : 'action_disable_vector_all'.tr(),
+    );
+  }
+
+  /// Indexes [ids] now. One entry is re-embedded even when its index is
+  /// current — that is what asking for it means; a batch skips those.
   Future<void> _indexEntries(Set<String> ids) async {
     _flushSave();
     final entries = _entries.where((e) => ids.contains(e.id)).toList();
@@ -495,8 +528,19 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
       lorebookId: widget.lorebookId,
       entries: entries,
       settings: _settings,
+      force: entries.length == 1,
     );
     if (ran && mounted) unawaited(_loadEmbeddingStatuses());
+  }
+
+  Future<void> _deleteEntryIndexes(Set<String> ids) async {
+    _finishSelection();
+    await deleteLorebookEntryIndexes(
+      ref,
+      lorebookId: widget.lorebookId,
+      entryIds: ids,
+    );
+    if (mounted) unawaited(_loadEmbeddingStatuses());
   }
 
   /// Hands the picked entries' matching back to the book's settings.
@@ -568,6 +612,9 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     return LorebookEntryMenuActions(
       onEdit: onEdit,
       onSetEnabled: (v) => _setEntriesEnabled(ids, v),
+      onSetVectorSearch: (v) => unawaited(_setEntriesVectorSearch(ids, v)),
+      onIndex: () => unawaited(_indexEntries(ids)),
+      onDeleteIndex: () => unawaited(_deleteEntryIndexes(ids)),
       onMatchGlobal: () => _entriesMatchGlobal(ids),
       onDelete: onDelete ?? () => _deleteEntries(ids),
     );
@@ -575,9 +622,13 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
 
   void _entryMenu(int index) {
     final entry = _entries[index];
+    final status = _embeddingStatuses[entry.id];
     showLorebookEntryMenu(
       context,
       entry: entry,
+      vectors: _vectorsOn,
+      indexable: isLorebookEntryIndexable(entry, vectorizeAll: _vectorizeAll),
+      indexed: status == 'indexed' || status == 'error',
       actions: _actionsFor({entry.id}, onEdit: () => _openEntry(index)),
     );
   }
@@ -586,6 +637,7 @@ class LorebookEditorScreenState extends ConsumerState<LorebookEditorScreen> {
     showLorebookEntriesSelectionMenu(
       context,
       count: _selectedIds.length,
+      vectors: _vectorsOn,
       actions: _actionsFor(
         Set<String>.of(_selectedIds),
         onDelete: _confirmDeleteSelected,

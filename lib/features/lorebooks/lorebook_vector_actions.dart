@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/llm/lorebook_embedding_service.dart';
 import '../../core/llm/lorebook_embedding_text.dart';
 import '../../core/models/lorebook.dart';
+import '../../core/state/db_provider.dart';
 import '../../core/state/lorebook_embedding_provider.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_toast.dart';
@@ -170,4 +171,17 @@ void confirmDeleteLorebookIndexes(
       ),
     ],
   );
+}
+
+/// Drops the vector index of [entryIds] in lorebook [lorebookId].
+Future<void> deleteLorebookEntryIndexes(
+  WidgetRef ref, {
+  required String lorebookId,
+  required Iterable<String> entryIds,
+}) async {
+  final repo = ref.read(embeddingRepoProvider);
+  for (final id in entryIds) {
+    await repo.deleteByEntryId('${lorebookId}_$id');
+  }
+  GlazeToast.showWithoutContext('lorebook_indexes_deleted'.tr());
 }

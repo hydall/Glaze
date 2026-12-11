@@ -7,6 +7,7 @@ import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/navigation/router.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
+import 'package:glaze_flutter/core/state/lorebook_embedding_provider.dart';
 
 import 'helpers/pump_glaze_app.dart';
 
@@ -17,11 +18,15 @@ import 'helpers/pump_glaze_app.dart';
 void main() {
   setUpAll(initLocalizationOnce);
 
-  Future<ProviderContainer> open(WidgetTester tester) async {
+  Future<ProviderContainer> open(
+    WidgetTester tester, {
+    bool vectors = false,
+  }) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final container = ProviderContainer(
       overrides: [
         appDbProvider.overrideWithValue(db),
+        if (vectors) embeddingConfiguredProvider.overrideWithValue(true),
         routerProvider.overrideWithValue(
           buildRouter(GlobalKey<NavigatorState>(), isForceMobile: () => true),
         ),
@@ -34,10 +39,11 @@ void main() {
     await container
         .read(lorebookRepoProvider)
         .put(
-          const Lorebook(
+          Lorebook(
             id: 'lb1',
             name: 'Eldoria world',
-            entries: [
+            settings: LorebookSettings(vectorSearchEnabled: vectors),
+            entries: const [
               LorebookEntry(id: 'e1', comment: 'Capital city', keys: ['city']),
               LorebookEntry(id: 'e2', comment: 'Old forest', keys: ['forest']),
             ],
@@ -112,24 +118,50 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a long press selects entries and offers the bulk actions', (
-    tester,
-  ) async {
-    await open(tester);
-
+  Future<void> openSelectionMenu(WidgetTester tester) async {
     await tester.longPress(find.text('Capital city'));
     await pumpNavigation(tester);
     expect(find.text('1 selected'), findsOneWidget);
     await tester.tap(find.text('Old forest'));
     await pumpNavigation(tester);
     expect(find.text('2 selected'), findsOneWidget);
-
     await tester.tap(find.byIcon(Icons.more_horiz_rounded).last);
     await pumpNavigation(tester);
-    expect(find.text('Enable entries'), findsOneWidget);
-    // Vector options live on the lorebook, not on entries.
+  }
+
+  testWidgets('with vectors on, the entry menus offer the vector actions', (
+    tester,
+  ) async {
+    await open(tester, vectors: true);
+
+    await openSelectionMenu(tester);
+    expect(find.text('Disable entries'), findsOneWidget);
+    expect(find.text('Turn vector search on'), findsOneWidget);
+    expect(find.text('Index vectors'), findsOneWidget);
+    expect(find.text('Delete Vector Indexes'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('with vectors off, the entry menus leave them out', (
+    tester,
+  ) async {
+    await open(tester);
+
+    await openSelectionMenu(tester);
+    expect(find.text('Disable entries'), findsOneWidget);
     expect(find.text('Turn vector search on'), findsNothing);
     expect(find.text('Index vectors'), findsNothing);
+    expect(find.text('Delete Vector Indexes'), findsNothing);
+    await tester.tapAt(const Offset(200, 60));
+    await pumpNavigation(tester);
+    await tester.tap(find.byIcon(Icons.close_rounded).last);
+    await pumpNavigation(tester);
+
+    await tester.tap(find.byIcon(Icons.more_vert).first);
+    await pumpNavigation(tester);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Turn vector search on'), findsNothing);
+    expect(find.text('Index Entry'), findsNothing);
     await finish(tester);
   });
 }
