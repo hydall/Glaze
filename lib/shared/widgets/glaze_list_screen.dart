@@ -78,6 +78,9 @@ class GlazeListScreen extends ConsumerWidget {
   final Widget? editorHeaderBottom;
   final Widget? editorFab;
 
+  /// Laid over the body while [editing], as [SheetView.floating].
+  final Widget? editorFloating;
+
   /// A step back inside the editor, for a desktop window's title bar.
   final VoidCallback? innerBack;
 
@@ -102,6 +105,7 @@ class GlazeListScreen extends ConsumerWidget {
     this.editorActions = const [],
     this.editorHeaderBottom,
     this.editorFab,
+    this.editorFloating,
     this.innerBack,
     required this.body,
   });
@@ -182,7 +186,7 @@ class GlazeListScreen extends ConsumerWidget {
                 ),
             ],
       headerBottom: headerBottom,
-      floating: floating,
+      floating: editing ? editorFloating : floating,
       body: body,
       floatingActionButton: editing
           ? editorFab

@@ -33,6 +33,7 @@ import 'lorebook_connections_sheet.dart';
 import 'lorebook_editor_screen.dart';
 import 'lorebook_list_controls.dart';
 import 'lorebook_update_from_file.dart';
+import 'lorebook_vector_actions.dart';
 import 'widgets/lorebook_global_settings_view.dart';
 import 'widgets/lorebook_settings_card.dart';
 
@@ -322,6 +323,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
       editorActions: _editorChrome.actions,
       editorHeaderBottom: _editorChrome.headerBottom,
       editorFab: _editorChrome.fab,
+      editorFloating: _editorChrome.floating,
       innerBack: editing ? _editorChrome.innerBack : null,
       body: editing
           ? LorebookEditorScreen(
@@ -511,6 +513,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
   void _showSelectionActions(BuildContext context) {
     final folderId = _currentFolderId;
     final ids = _selected.toList();
+    final all = ref.read(lorebooksProvider).value ?? const <Lorebook>[];
     GlazeBottomSheet.show<void>(
       context,
       title: '${ids.length} ${'selected_count'.tr()}',
@@ -528,6 +531,13 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
                 if (mounted) setState(_selected.clear);
               },
             );
+          },
+        ),
+        ..._vectorItems(
+          context,
+          all.where((lb) => ids.contains(lb.id)).toList(),
+          onDone: () {
+            if (mounted) setState(_selected.clear);
           },
         ),
         if (folderId != null)
@@ -789,6 +799,7 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
             unawaited(updateLorebookFromFile(context, ref, lb));
           },
         ),
+        ..._vectorItems(context, [lb]),
         BottomSheetItem(
           label: 'btn_delete'.tr(),
           icon: Icons.delete_outline,
@@ -800,6 +811,46 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
         ),
       ],
     );
+  }
+
+  /// The vector index actions of [books]: index them now, or drop their
+  /// index. [onDone] runs once the action has started (it leaves a
+  /// selection).
+  List<BottomSheetItem> _vectorItems(
+    BuildContext context,
+    List<Lorebook> books, {
+    VoidCallback? onDone,
+  }) {
+    return [
+      BottomSheetItem(
+        label: 'lorebook_action_index'.tr(),
+        icon: Icons.sync_rounded,
+        onTap: () {
+          Navigator.of(context, rootNavigator: true).pop();
+          onDone?.call();
+          unawaited(
+            indexLorebooksVectors(
+              context,
+              ref,
+              jobs: [for (final lb in books) LorebookIndexJob.of(lb)],
+            ),
+          );
+        },
+      ),
+      BottomSheetItem(
+        label: 'action_delete_indexes'.tr(),
+        icon: Icons.layers_clear_outlined,
+        onTap: () {
+          Navigator.of(context, rootNavigator: true).pop();
+          confirmDeleteLorebookIndexes(
+            context,
+            ref,
+            lorebookIds: [for (final lb in books) lb.id],
+            onDone: onDone,
+          );
+        },
+      ),
+    ];
   }
 
   Future<void> _exportLorebook(BuildContext context, Lorebook lb) async {
