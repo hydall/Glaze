@@ -179,7 +179,7 @@ void main() {
     expect(devices.first.name, 'Windows · DESKTOP');
     expect(devices[1].name, 'Android');
     expect(devices[1].chatSeconds, 500);
-    expect(devices[1].generations, 5);
+    expect(devices[1].modelUsage, {'gpt': 1, 'claude': 4});
     // A slot from a version that did not sync names stays unnamed.
     expect(devices[2].name, isNull);
   });

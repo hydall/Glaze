@@ -51,8 +51,6 @@ class UsageCounters {
 
   int get totalChatSeconds => chatTime.values.fold(0, (a, b) => a + b);
 
-  int get totalGenerations => modelUsage.values.fold(0, (a, b) => a + b);
-
   static Map<String, int> _maxMaps(Map<String, int> a, Map<String, int> b) {
     final out = Map<String, int>.from(a);
     b.forEach((key, value) {
@@ -68,20 +66,20 @@ class UsageCounters {
   }
 }
 
-/// One device's share of the totals, for the stats sheet's breakdown.
+/// One device's share of the totals, for the stats sheet's device picker.
 class DeviceUsage {
   final String id;
   final String? name;
   final bool isThisDevice;
   final int chatSeconds;
-  final int generations;
+  final Map<String, int> modelUsage;
 
   const DeviceUsage({
     required this.id,
     required this.name,
     required this.isThisDevice,
     required this.chatSeconds,
-    required this.generations,
+    required this.modelUsage,
   });
 }
 
@@ -197,7 +195,8 @@ class UsageStatsLedger {
   ) async => _sum(await _allDevices(prefs), (c) => c.modelUsage);
 
   /// Every device with any usage: this one first, then the others by time
-  /// spent. The stats sheet shows it only when there is more than one.
+  /// spent. The stats sheet offers a device picker only when there is more
+  /// than one.
   static Future<List<DeviceUsage>> deviceBreakdown(
     SharedPreferences prefs,
   ) async {
@@ -211,7 +210,7 @@ class UsageStatsLedger {
             name: entry.value.name,
             isThisDevice: entry.key == ownId,
             chatSeconds: entry.value.totalChatSeconds,
-            generations: entry.value.totalGenerations,
+            modelUsage: entry.value.modelUsage,
           ),
     ];
     out.sort((a, b) {
