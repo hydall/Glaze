@@ -20,6 +20,7 @@ import '../../../shared/widgets/glaze_tab_bar.dart';
 import '../../../shared/widgets/swipe_tab_switcher.dart';
 import '../../../shared/widgets/tab_slide_switcher.dart';
 import '../chat_provider.dart';
+import 'chat_stats_devices_card.dart';
 
 class _StatsData {
   final int tokens;
@@ -86,6 +87,9 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
 
   /// Top 10 most-used models (global), highest count first.
   List<MapEntry<String, int>> _topModels = const [];
+
+  /// Per-device split of the General totals; shown only with 2+ devices.
+  List<DeviceUsage> _devices = const [];
 
   Timer? _updateInterval;
 
@@ -186,6 +190,7 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
     // Summed over every synced device, so time spent elsewhere (or before a
     // reinstall, once cloud sync brought it back) counts too.
     final totals = await UsageStatsLedger.chatTimeTotals(prefs);
+    final devices = await UsageStatsLedger.deviceBreakdown(prefs);
     for (final entry in totals.entries) {
       final t = entry.value;
       generalTime += t;
@@ -198,6 +203,7 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
       _generalStats = _generalStats.copyWith(timeSpent: generalTime);
       _charStats = _charStats.copyWith(timeSpent: charTime);
       _chatStats = _chatStats.copyWith(timeSpent: chatTime);
+      _devices = devices;
     });
   }
 
@@ -1124,6 +1130,10 @@ class _ChatStatsSheetState extends ConsumerState<ChatStatsSheet> {
                   ),
                 ),
                 if (_currentTab == 'general') ...[
+                  if (_devices.length > 1) ...[
+                    const SizedBox(height: 12),
+                    ChatStatsDevicesCard(devices: _devices),
+                  ],
                   const SizedBox(height: 12),
                   _buildTopModels(),
                 ],

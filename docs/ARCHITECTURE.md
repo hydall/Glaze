@@ -1329,6 +1329,9 @@ the cloud payload; a pull or push first folds the cloud slots into a local cache
 (per-key maximum, never lowering a count), and the stats sheet shows the sum of
 all slots. It never raises a conflict and is never deleted, so a reinstall gets
 its old counts back and two devices add up rather than overwrite each other.
+Each slot also carries the device's display name (the OS, plus the computer
+name on desktop); the General tab lists the devices in a Devices card when the
+data holds more than one.
 
 Core repositories implement the neutral ports and must not import
 `features/cloud_sync`; `sync_provider.dart` supplies those repositories and the

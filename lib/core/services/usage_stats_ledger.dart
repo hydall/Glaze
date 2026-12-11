@@ -1,15 +1,21 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Usage counters of one device: seconds spent per character and successful
-/// generations per model.
+/// generations per model, plus the device's display [name] (absent in slots
+/// written before names were synced).
 class UsageCounters {
+  final String? name;
   final Map<String, int> chatTime;
   final Map<String, int> modelUsage;
 
   const UsageCounters({
+    this.name,
     this.chatTime = const <String, int>{},
     this.modelUsage = const <String, int>{},
   });
@@ -18,7 +24,9 @@ class UsageCounters {
 
   /// Per-key maximum. Counters only ever grow, so the larger value of two
   /// copies of the same device's counter is the newer one.
+  /// The name follows [other], the copy being merged in, when it has one.
   UsageCounters maxWith(UsageCounters other) => UsageCounters(
+    name: other.name ?? name,
     chatTime: _maxMaps(chatTime, other.chatTime),
     modelUsage: _maxMaps(modelUsage, other.modelUsage),
   );
@@ -26,17 +34,24 @@ class UsageCounters {
   /// Keys sorted, so the same counters always encode to the same JSON (and
   /// therefore the same sync hash) whatever order they were recorded in.
   Map<String, dynamic> toJson() => {
+    if (name != null) 'name': name,
     'chatTime': _sorted(chatTime),
     'modelUsage': _sorted(modelUsage),
   };
 
   static UsageCounters fromJson(Object? raw) {
     if (raw is! Map) return const UsageCounters();
+    final name = raw['name'];
     return UsageCounters(
+      name: name is String && name.trim().isNotEmpty ? name.trim() : null,
       chatTime: _decodeCounts(raw['chatTime']),
       modelUsage: _decodeCounts(raw['modelUsage']),
     );
   }
+
+  int get totalChatSeconds => chatTime.values.fold(0, (a, b) => a + b);
+
+  int get totalGenerations => modelUsage.values.fold(0, (a, b) => a + b);
 
   static Map<String, int> _maxMaps(Map<String, int> a, Map<String, int> b) {
     final out = Map<String, int>.from(a);
@@ -51,6 +66,23 @@ class UsageCounters {
     final keys = map.keys.toList()..sort();
     return {for (final key in keys) key: map[key]!};
   }
+}
+
+/// One device's share of the totals, for the stats sheet's breakdown.
+class DeviceUsage {
+  final String id;
+  final String? name;
+  final bool isThisDevice;
+  final int chatSeconds;
+  final int generations;
+
+  const DeviceUsage({
+    required this.id,
+    required this.name,
+    required this.isThisDevice,
+    required this.chatSeconds,
+    required this.generations,
+  });
 }
 
 /// Usage statistics that outlive the device they were counted on.
@@ -93,6 +125,34 @@ class UsageStatsLedger {
     return id;
   }
 
+  /// Overrides [ownDeviceName] in tests.
+  @visibleForTesting
+  static String? debugDeviceName;
+
+  /// How this device is labelled on the other devices: the OS, plus the
+  /// computer name on desktop (to tell two PCs apart). Phones report no
+  /// useful host name, so they get the OS alone.
+  static String ownDeviceName() {
+    final override = debugDeviceName;
+    if (override != null) return override;
+    final os = switch (Platform.operatingSystem) {
+      'windows' => 'Windows',
+      'macos' => 'macOS',
+      'linux' => 'Linux',
+      'android' => 'Android',
+      'ios' => 'iOS',
+      final other => other,
+    };
+    if (Platform.isAndroid || Platform.isIOS) return os;
+    try {
+      final host = Platform.localHostname.trim();
+      if (host.isNotEmpty && host != 'localhost') return '$os · $host';
+    } catch (_) {
+      // No host name available — the OS alone still reads fine.
+    }
+    return os;
+  }
+
   /// This device's own counters.
   static UsageCounters ownCounters(SharedPreferences prefs) {
     final chatTime = <String, int>{};
@@ -104,6 +164,7 @@ class UsageStatsLedger {
       }
     }
     return UsageCounters(
+      name: ownDeviceName(),
       chatTime: chatTime,
       modelUsage: decodeModelUsage(prefs.getString(modelUsageKey)),
     );
@@ -134,6 +195,32 @@ class UsageStatsLedger {
   static Future<Map<String, int>> modelUsageTotals(
     SharedPreferences prefs,
   ) async => _sum(await _allDevices(prefs), (c) => c.modelUsage);
+
+  /// Every device with any usage: this one first, then the others by time
+  /// spent. The stats sheet shows it only when there is more than one.
+  static Future<List<DeviceUsage>> deviceBreakdown(
+    SharedPreferences prefs,
+  ) async {
+    final ownId = await deviceId(prefs);
+    final devices = await _allDevices(prefs);
+    final out = [
+      for (final entry in devices.entries)
+        if (!entry.value.isEmpty)
+          DeviceUsage(
+            id: entry.key,
+            name: entry.value.name,
+            isThisDevice: entry.key == ownId,
+            chatSeconds: entry.value.totalChatSeconds,
+            generations: entry.value.totalGenerations,
+          ),
+    ];
+    out.sort((a, b) {
+      if (a.isThisDevice != b.isThisDevice) return a.isThisDevice ? -1 : 1;
+      final byTime = b.chatSeconds.compareTo(a.chatSeconds);
+      return byTime != 0 ? byTime : a.id.compareTo(b.id);
+    });
+    return out;
+  }
 
   /// The cloud payload: every device's counters, this one's included.
   static Future<Map<String, dynamic>> payload(SharedPreferences prefs) async {

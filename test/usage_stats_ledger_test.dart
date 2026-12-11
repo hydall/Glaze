@@ -11,7 +11,11 @@ Map<String, dynamic> _cloud(Map<String, Map<String, dynamic>> devices) => {
 };
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    UsageStatsLedger.debugDeviceName = 'Windows · DESKTOP';
+  });
+  tearDown(() => UsageStatsLedger.debugDeviceName = null);
 
   test('the payload carries this device\'s own counters', () async {
     SharedPreferences.setMockInitialValues({
@@ -27,6 +31,7 @@ void main() {
 
     expect(payload['devices'], {
       'me': {
+        'name': 'Windows · DESKTOP',
         'chatTime': {'alice': 120, 'bob': 30},
         'modelUsage': {'gpt': 3},
       },
@@ -142,5 +147,66 @@ void main() {
       await UsageStatsLedger.payload(await SharedPreferences.getInstance()),
     );
     expect(a, b);
+  });
+
+  test('the breakdown lists this device first, then the others', () async {
+    SharedPreferences.setMockInitialValues({
+      UsageStatsLedger.deviceIdKey: 'me',
+      'chat_time_alice': 60,
+      UsageStatsLedger.modelUsageKey: jsonEncode({'gpt': 2}),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    expect(await UsageStatsLedger.deviceBreakdown(prefs), hasLength(1));
+
+    await UsageStatsLedger.merge(
+      prefs,
+      _cloud({
+        'phone': {
+          'name': 'Android',
+          'chatTime': {'alice': 500},
+          'modelUsage': {'gpt': 1, 'claude': 4},
+        },
+        'old': {
+          'chatTime': {'bob': 100},
+        },
+        'empty': {'name': 'iOS'},
+      }),
+    );
+
+    final devices = await UsageStatsLedger.deviceBreakdown(prefs);
+    expect(devices.map((d) => d.id), ['me', 'phone', 'old']);
+    expect(devices.first.isThisDevice, isTrue);
+    expect(devices.first.name, 'Windows · DESKTOP');
+    expect(devices[1].name, 'Android');
+    expect(devices[1].chatSeconds, 500);
+    expect(devices[1].generations, 5);
+    // A slot from a version that did not sync names stays unnamed.
+    expect(devices[2].name, isNull);
+  });
+
+  test('a renamed device takes its new name from the cloud', () async {
+    SharedPreferences.setMockInitialValues({
+      UsageStatsLedger.deviceIdKey: 'me',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await UsageStatsLedger.merge(
+      prefs,
+      _cloud({
+        'pc': {
+          'name': 'Windows · OLD',
+          'chatTime': {'a': 1},
+        },
+      }),
+    );
+    await UsageStatsLedger.merge(
+      prefs,
+      _cloud({
+        'pc': {
+          'name': 'Windows · NEW',
+          'chatTime': {'a': 1},
+        },
+      }),
+    );
+    expect(UsageStatsLedger.otherDevices(prefs)['pc']!.name, 'Windows · NEW');
   });
 }
