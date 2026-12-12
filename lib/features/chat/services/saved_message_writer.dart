@@ -51,6 +51,7 @@ class SavedMessageWriter {
     int visibleStartIndex = 0,
     List<Map<String, dynamic>> studioOutputs = const [],
     bool outputLimitHit = false,
+    List<String> macroLimitHits = const [],
   }) {
     // A reply can only *ask* for a picture. Glaze is the sole writer of a
     // finished image block — it writes the `<img data-iig-…>` element the
@@ -86,6 +87,9 @@ class SavedMessageWriter {
       // The reply ran into the output-token cap: the bubble shows a warning
       // under this variation (see `hitOutputTokenLimit`).
       if (outputLimitHit) 'outputLimitHit': true,
+      // Macros in the prompt that hit a `MacroLimits` cap and were clamped or
+      // left unresolved: the bubble shows a warning under this variation.
+      if (macroLimitHits.isNotEmpty) 'macroLimitHits': macroLimitHits,
       if (studioOutputs.isNotEmpty) 'studioOutputs': studioOutputs,
       // Persist triggered entries per swipe so each variation shows its own
       // lorebook/memory activations (restored on swipe in ChatMessageService).

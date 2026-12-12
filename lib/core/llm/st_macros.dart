@@ -1,6 +1,8 @@
 import 'dart:io' show Platform;
 import 'dart:math';
 
+import 'macro_limits.dart';
+
 /// What SillyTavern's chat, character, model and time macros read, gathered
 /// once per prompt build. Every field is optional so a context built without
 /// a chat (a preview, an extension call) still resolves the macros to ''.
@@ -89,9 +91,9 @@ String? resolveStMacro(
   final arg = args.isEmpty ? null : args.first;
   switch (name.toLowerCase()) {
     case 'space':
-      return ' ' * _count(arg);
+      return ' ' * _count(arg, 'space');
     case 'newline':
-      return '\n' * _count(arg);
+      return '\n' * _count(arg, 'newline');
     case 'noop' ||
         'comment' ||
         'banned' ||
@@ -207,9 +209,22 @@ String? resolveStMacro(
   return null;
 }
 
-int _count(String? arg) {
-  final n = int.tryParse(arg ?? '1') ?? 1;
-  return n < 0 ? 0 : n;
+/// The repeat count of `{{space::N}}` / `{{newline::N}}`, clamped to
+/// [MacroLimits.maxRepeat]. A number too long to parse is over the cap too.
+int _count(String? arg, String macro) {
+  final text = (arg ?? '1').trim();
+  final n = int.tryParse(text);
+  if (n == null) {
+    if (!RegExp(r'^\d+$').hasMatch(text)) return 1;
+    reportMacroLimitHit(macro);
+    return MacroLimits.maxRepeat;
+  }
+  if (n < 0) return 0;
+  if (n > MacroLimits.maxRepeat) {
+    reportMacroLimitHit(macro);
+    return MacroLimits.maxRepeat;
+  }
+  return n;
 }
 
 int? _lastId(List<StChatEntry> chat, [bool Function(StChatEntry)? filter]) {
@@ -247,14 +262,25 @@ final _dice = RegExp(
 );
 
 /// `{{roll}}` as ST's droll reads it: `XdY±Z`, a bare number meaning `1dN`;
-/// anything else rolls to ''.
+/// anything else rolls to ''. A roll past [MacroLimits] rolls to '' as well
+/// and is reported.
 String _roll(String formula, Random random) {
   final f = RegExp(r'^\d+$').hasMatch(formula) ? '1d$formula' : formula;
   final m = _dice.firstMatch(f.replaceAll(' ', ''));
   if (m == null) return '';
-  final count = int.parse(m.group(1) ?? '1');
-  final sides = int.parse(m.group(2)!);
-  var total = int.parse(m.group(3) ?? '0');
+  final count = int.tryParse(m.group(1) ?? '1');
+  final sides = int.tryParse(m.group(2)!);
+  final modifier = int.tryParse(m.group(3) ?? '0');
+  if (count == null ||
+      sides == null ||
+      modifier == null ||
+      count > MacroLimits.maxDice ||
+      sides > MacroLimits.maxDiceSides ||
+      modifier.abs() > MacroLimits.maxDiceModifier) {
+    reportMacroLimitHit('roll');
+    return '';
+  }
+  var total = modifier;
   for (var i = 0; i < count; i++) {
     total += random.nextInt(sides) + 1;
   }

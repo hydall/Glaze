@@ -232,6 +232,9 @@ if (messageData.isEditing) classes.push('editing');
     if (messageData.outputLimitHit) {
       stack.appendChild(this._createOutputLimitChip(id));
     }
+    if (messageData.macroLimitHit) {
+      stack.appendChild(this._createMacroLimitChip(id));
+    }
 
     /* --- Footer --- */
     stack.appendChild(this._createFooter(messageData));
@@ -433,6 +436,24 @@ if (messageData.isEditing) classes.push('editing');
     chip.innerHTML = ICON.warning;
     const label = document.createElement('span');
     label.textContent = 'Max output tokens reached';
+    chip.appendChild(label);
+    return chip;
+  }
+
+  /* ----- Macro cap warning -----
+   * A macro in this reply's prompt asked for more than Glaze allows
+   * (`{{space::1000000000}}`, a huge dice roll…) and was clamped or left
+   * out. Flutter sends `macroLimitHit`; tapping opens its sheet naming them.
+   */
+  _createMacroLimitChip(messageId) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'msg-macro-limit';
+    chip.dataset.action = 'macro-limit-click';
+    chip.dataset.messageId = messageId;
+    chip.innerHTML = ICON.warning;
+    const label = document.createElement('span');
+    label.textContent = 'Macro limit reached';
     chip.appendChild(label);
     return chip;
   }
@@ -1177,6 +1198,16 @@ if (messageData.isEditing) classes.push('editing');
         );
       } else if (!msg.outputLimitHit && limitChip) {
         limitChip.remove();
+      }
+      const macroChip = stack?.querySelector(':scope > .msg-macro-limit');
+      if (msg.macroLimitHit && !macroChip && stack) {
+        const footer = stack.querySelector(':scope > .msg-footer');
+        stack.insertBefore(
+          this._createMacroLimitChip(sectionEl.dataset.messageId),
+          footer || null,
+        );
+      } else if (!msg.macroLimitHit && macroChip) {
+        macroChip.remove();
       }
 
       const existing = sectionEl.querySelector('.msg-continuing');

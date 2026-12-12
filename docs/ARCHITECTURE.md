@@ -891,6 +891,7 @@ finishes.
 - No-ops in Glaze (no groups, no instruct mode, no ST extensions): `group` / `notChar` give the character / user name; `instruct…`, `chatStart`, `exampleSeparator`, `input`, `original`, `firstIncludedMessageId`, `lastGenerationType` give ''; `hasExtension` gives `false`
 - Arguments may follow `::`, `:` or a space (`{{roll 1d20}}`), and macros run in reading order with the variable macros, so `{{setvar::x::{{lastMessage}}}}` stores the message
 - `{{if}}` trims and dedents the chosen branch, as ST does; `{{#if}}` keeps the whitespace. A bare macro name as the condition (`{{if charVersion}}`) is resolved
+- Caps (`macro_limits.dart`, `MacroLimits`): macros come from other people's cards, so `space` / `newline` repeat at most 1000 times, `roll` takes at most 1000 dice of 1,000,000 sides (else ''), and `setvarkey` writes array indexes up to 10,000. `buildPrompt` (and the Studio final prepare) collect the hits into `PromptResult.macroLimitHits`; the writer stores them as `swipesMeta[i]['macroLimitHits']` and the bubble shows a "Macro limit reached" chip (`macroLimitHit`, `onMacroLimitClick` → `showMacroLimitSheet`) next to the output-token one
 
 **Reasoning:**
 - `{{reasoningPrefix}}`, `{{reasoningSuffix}}` — inline reasoning tag config

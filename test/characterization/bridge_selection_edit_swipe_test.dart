@@ -435,6 +435,7 @@ void main() {
         'onSelectionChange',
         'onInjectClick',
         'onOutputLimitClick',
+        'onMacroLimitClick',
         'onImgRetry',
         'onImgEnableRetry',
         'onImgFind',

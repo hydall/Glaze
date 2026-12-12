@@ -11,6 +11,7 @@ import '../models/preset_block_groups.dart';
 import '../models/chat_message.dart';
 import '../models/lorebook.dart';
 import 'macro_engine.dart';
+import 'macro_limits.dart';
 import 'st_macro_values_builder.dart';
 import 'game_time.dart';
 import 'converters/no_assistant.dart';
@@ -69,7 +70,15 @@ String normalizeBlockId(String blockId) {
   return _stToInternalBlockId[blockId] ?? blockId;
 }
 
+/// Builds the prompt for [payload]. Macros that hit a `MacroLimits` cap on
+/// the way are listed in the result's `macroLimitHits`.
 PromptResult buildPrompt(PromptPayload payload) {
+  final hits = <String>{};
+  final result = collectMacroLimitHits(hits, () => _buildPrompt(payload));
+  return result.withMacroLimitHits(hits);
+}
+
+PromptResult _buildPrompt(PromptPayload payload) {
   final projection = payload.effectiveCanonProjection;
   if (projection == null) return _buildPromptOnce(payload);
 

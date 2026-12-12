@@ -136,6 +136,10 @@ class ChatWebViewCallbacks {
     messageActions.onOutputLimitClick?.call(id);
   }
 
+  void onMacroLimitClick(String id) {
+    messageActions.onMacroLimitClick?.call(id);
+  }
+
   void onImgRetry(String instruction, String messageId, int? blockIndex) {
     imageGenActions.onImgRetry?.call(instruction, messageId, blockIndex);
   }

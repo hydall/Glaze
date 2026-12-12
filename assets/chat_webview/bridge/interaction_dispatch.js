@@ -310,6 +310,7 @@ export class InteractionDispatch {
       'memory-click': (e, el) => bridge._sendToFlutter('onMemoryClick', [el.dataset.messageId]),
       'inject-click': (e, el) => bridge._sendToFlutter('onInjectClick', [el.dataset.messageId]),
       'output-limit-click': (e, el) => bridge._sendToFlutter('onOutputLimitClick', [el.dataset.messageId]),
+      'macro-limit-click': (e, el) => bridge._sendToFlutter('onMacroLimitClick', [el.dataset.messageId]),
       'ext-blocks-run-all': (e, el) => bridge._sendToFlutter('onExtBlocksRunAll', [el.dataset.messageId]),
       'ext-block-stop': (e, el) => bridge._sendToFlutter('onExtBlockStop', [el.dataset.blockId, el.dataset.messageId]),
       // Both run controls go dead on the first tap: a run takes a while to

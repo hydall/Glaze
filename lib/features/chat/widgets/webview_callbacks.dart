@@ -56,6 +56,7 @@ class MessageActionsCallbacks {
   final ToggleHiddenCallback? onToggleImageHidden;
   final InjectClickCallback? onInjectClick;
   final InjectClickCallback? onOutputLimitClick;
+  final InjectClickCallback? onMacroLimitClick;
   final MemoryClickCallback? onMemoryClick;
   final GuidedSwipeCallback? onGuidedSwipe;
 
@@ -72,6 +73,7 @@ class MessageActionsCallbacks {
     this.onToggleImageHidden,
     this.onInjectClick,
     this.onOutputLimitClick,
+    this.onMacroLimitClick,
     this.onMemoryClick,
     this.onGuidedSwipe,
   });

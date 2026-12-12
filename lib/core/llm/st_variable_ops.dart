@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'macro_limits.dart';
+
 /// SillyTavern's variable semantics (`public/scripts/variables.js` and the
 /// shorthand operators of its macro engine), over Glaze's string-valued
 /// variable maps. Values are stored as text; reads and arithmetic go through
@@ -127,6 +129,12 @@ class StVariableOps {
       }
     } else {
       parsed ??= <Object?>[];
+      if (parsed is List && index > MacroLimits.maxArrayIndex) {
+        // JS would make a sparse array; here every slot up to the index is
+        // allocated, so a huge index is refused rather than filled.
+        reportMacroLimitHit('setvarkey');
+        return;
+      }
       final i = index.toInt();
       if (parsed is List && i == index && i >= 0) {
         while (parsed.length <= i) {
@@ -248,10 +256,17 @@ double? jsNumber(String? text) {
 String formatJsNumber(double n) {
   if (n.isNaN) return 'NaN';
   if (n.isInfinite) return n > 0 ? 'Infinity' : '-Infinity';
-  if (n == n.truncateToDouble() && n.abs() < 1e21) {
-    return n.toInt().toString();
+  // `-0` prints as `0` in JS.
+  if (n == 0) return '0';
+  final text = n.toString();
+  // Dart and JS print the same shortest digits and switch to exponent form at
+  // the same point (1e21); only Dart adds `.0` to a whole number. Going
+  // through `toInt()` instead would saturate past 2^63 (1e20 printed as
+  // 9223372036854775807).
+  if (n == n.truncateToDouble() && text.endsWith('.0')) {
+    return text.substring(0, text.length - 2);
   }
-  return n.toString();
+  return text;
 }
 
 /// What ST's `getLocalVariable` returns for a stored value, as text.
