@@ -33,6 +33,10 @@
         if (request.method === 'messages.get') {
           return { ok: true, result: { id: request.params[0], role: 'assistant', content: 'one', hidden: false } };
         }
+        if (request.method === 'files.dataUrl') {
+          // A 1×1 PNG stands in for any plugin file the frame asks for.
+          return { ok: true, result: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=' };
+        }
         if (request.method === 'messages.count') {
           return { ok: false, error: { code: 'permission_denied', message: 'denied' } };
         }
