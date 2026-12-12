@@ -12,11 +12,15 @@ class RegexKey {
   final bool multiLine;
   final bool dotAll;
 
+  /// `u`: `\p{L}` and `\u{…}` only compile with it.
+  final bool unicode;
+
   const RegexKey({
     required this.pattern,
     required this.ignoreCase,
     required this.multiLine,
     required this.dotAll,
+    this.unicode = false,
   });
 }
 
@@ -43,6 +47,7 @@ RegexKey? parseRegexKey(String key) {
     ignoreCase: flags.contains('i'),
     multiLine: flags.contains('m'),
     dotAll: flags.contains('s'),
+    unicode: flags.contains('u'),
   );
 }
 
@@ -131,6 +136,7 @@ bool glazeCheckMatch(
       caseSensitive && !regexKey.ignoreCase,
       multiLine: regexKey.multiLine,
       dotAll: regexKey.dotAll,
+      unicode: regexKey.unicode,
     );
     if (regex != null) return regex.hasMatch(text);
     // Pathological or uncompilable — fall through to literal matching.
