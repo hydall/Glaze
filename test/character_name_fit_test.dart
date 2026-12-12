@@ -7,19 +7,40 @@ void main() {
   group('fitCardNameFontSize', () {
     const style = TextStyle(fontSize: 15, fontWeight: FontWeight.w700);
 
-    double fit(String name, {double maxWidth = 150, TextScaler? scale}) =>
-        fitCardNameFontSize(
-          name: name,
-          style: style,
-          maxWidth: maxWidth,
-          maxLines: 2,
-          minFontSize: 11,
-          textDirection: TextDirection.ltr,
-          textScaler: scale ?? TextScaler.noScaling,
-        );
+    double fit(
+      String name, {
+      double maxWidth = 150,
+      TextScaler? scale,
+      double? grow,
+    }) => fitCardNameFontSize(
+      growFontSize: grow,
+      name: name,
+      style: style,
+      maxWidth: maxWidth,
+      maxLines: 2,
+      minFontSize: 11,
+      textDirection: TextDirection.ltr,
+      textScaler: scale ?? TextScaler.noScaling,
+    );
 
-    test('a short name keeps the full size', () {
+    test('a short name keeps the base size when growing is off', () {
       expect(fit('Ann'), 15);
+    });
+
+    test('a short name grows up to the cap', () {
+      expect(fit('Ann', grow: 20), 20);
+    });
+
+    test('a growing name stops while it still fits on one line', () {
+      // Ahem: 8 glyphs at 15 = 120 px of 150, so one line holds up to 18.5.
+      final size = fit('Abcdefgh', grow: 20);
+      expect(size, greaterThan(15));
+      expect(size * 8, lessThanOrEqualTo(150));
+      expect((size + 0.5) * 8, greaterThan(150));
+    });
+
+    test('a name that already wraps at the base size does not grow', () {
+      expect(fit('Abcdefgh Ijklmnop', grow: 20), lessThanOrEqualTo(15));
     });
 
     test('a name too long for two lines shrinks, but not below the floor', () {

@@ -825,7 +825,8 @@ class _CardInfo extends StatelessWidget {
                 const SizedBox(width: 6),
               ],
               Expanded(
-                // Long names shrink (down to 11) before they ellipsize.
+                // Short names grow (up to 20) on one line; long ones shrink
+                // (down to 11) before they ellipsize.
                 child: FittedCardName(
                   name: _displayName,
                   style: TextStyle(
