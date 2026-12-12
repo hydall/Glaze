@@ -955,7 +955,8 @@
           ${group({
             title: t('authors_header'),
             body: author('hydall', t('role_hydall'), 'hydall.jpg', '#C42A4A')
-              + author('danvitv', t('role_danvitv'), 'danvitv.png', '#79CE96', t('danvitv_until')),
+              + author('danvitv', t('role_danvitv'), 'danvitv.png', '#79CE96', t('danvitv_until'))
+              + author('pusyagirrrl', t('role_pusyagirrrl'), 'pusyagirrrl.webp', '#D2691E'),
           })}
           <div class="group testers ${state.testersOpen ? 'open' : ''}">
             <button class="group-header testers-head" type="button" data-testers aria-expanded="${state.testersOpen}">
