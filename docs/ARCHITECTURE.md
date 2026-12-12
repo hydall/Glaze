@@ -873,6 +873,8 @@ finishes.
 - `{{getvar::name}}` — get session variable
 - `{{setglobalvar::name::value}}` — global variable (cross-session, `globalVarsProvider`)
 - `{{getglobalvar::name}}` — get global variable
+- `addvar`, `incvar`, `decvar`, `hasvar` / `varexists`, `deletevar` / `flushvar`, `getvarkey` / `setvarkey` (and `…globalvar…` versions) — the rest of ST's variable macros, with ST's arithmetic (`addvar` pushes onto a JSON array, joins text, or adds numbers; numbers print like JavaScript)
+- `{{.name}}` / `{{$name}}` — ST shorthand for a session / global variable, with operators `++ -- = += -= || ?? ||= ??= == != > >= < <=`; `{{if .name}}` reads the variable. Logic lives in `variable_macros.dart` + `st_variable_ops.dart`
 
 **Utility:**
 - `{{random::a::b::c}}` — random choice
