@@ -1123,3 +1123,31 @@ test('an event emitted in the shared page reaches its own panel', async ({ page 
   await page.waitForTimeout(300);
   expect(await toasts(page)).toEqual(['opened:side']);
 });
+
+test('a full-screen panel stays put when the screen width is fractional', async ({ page }) => {
+  // A phone 1080 px wide at 2.625 is 411.43 CSS px wide, and innerWidth says
+  // 412. A full-screen box (a modal's veil, a game window) was taken for a
+  // floating window and squeezed from its edges: a sheet jumped to the top,
+  // a window shrank to nothing.
+  await page.setViewportSize({ width: 412, height: 700 });
+  await setup(page, [onePagePlugin({
+    main: '',
+    panels: [{
+      id: 'a', placement: 'chat', src: 'ui/a.html',
+      html: `<script>
+        Object.defineProperty(window, 'innerWidth', { configurable: true,
+          get: () => document.documentElement.clientWidth + 0.57 });
+        addEventListener('DOMContentLoaded', () => {
+          const veil = document.createElement('div');
+          veil.style.cssText = 'position:fixed;inset:0;display:flex;align-items:flex-end';
+          veil.innerHTML = '<div style="height:100px;width:100%;background:#fff">sheet</div>';
+          document.body.appendChild(veil);
+          setTimeout(() => tavo.utils.toast(veil.style.cssText), 1500);
+        });
+      </script>`,
+    }],
+  })]);
+  await page.evaluate(() => window.glazePlugins.setInsets({ topSafe: 40, topBar: 40, bottomInput: 80, bottomSafe: 20 }));
+  await expect.poll(() => toasts(page), { timeout: 10000 })
+    .toEqual(['position: fixed; inset: 0px; display: flex; align-items: flex-end;']);
+});
