@@ -697,6 +697,86 @@ void main() {
       expect(await file.readAsString(), contains('music-api.gdstudio.xyz'));
     });
 
+    test(
+      'hosts found for internet that is on arrive off, and are shown once',
+      () async {
+        final installed = await store.install(
+          readPluginPackage(
+            zip(
+              packageFiles(
+                manifestFile: 'manifest.json',
+                m: tavoManifest({
+                  'permissions': ['network'],
+                }),
+                main: "fetch('https://music-api.gdstudio.xyz/api.php');",
+              ),
+            ),
+          ),
+        );
+        // The user had switched its internet on, listed hosts, none added.
+        await store.save(
+          installed.copyWith(revoked: const {}, networkHosts: () => const {}),
+        );
+        final file = File('${store.packageDir(installed.id)}/plugin.json');
+        final json =
+            jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        json['tavoInference'] = 2;
+        json.remove('hosts');
+        await file.writeAsString(jsonEncode(json));
+
+        final reloaded = (await store.loadAll()).single;
+        expect(reloaded.manifest.hosts, ['music-api.gdstudio.xyz']);
+        // Not reached until the user switches it on.
+        expect(reloaded.blockedHosts, {'music-api.gdstudio.xyz'});
+        expect(reloaded.allowsHost('music-api.gdstudio.xyz'), isFalse);
+        expect(reloaded.reviewPermissions, isTrue);
+
+        // Kept until the sheet has been shown, then cleared.
+        expect((await store.loadAll()).single.reviewPermissions, isTrue);
+        await store.save(reloaded.copyWith(reviewPermissions: false));
+        final again = (await store.loadAll()).single;
+        expect(again.reviewPermissions, isFalse);
+        expect(again.blockedHosts, {'music-api.gdstudio.xyz'});
+      },
+    );
+
+    test('permissions found when read again are shown once too', () async {
+      final installed = await store.install(
+        readPluginPackage(
+          zip(
+            packageFiles(
+              manifestFile: 'manifest.json',
+              main: "tavo.plugin.on('generation:prepare', (e) => {});",
+            ),
+          ),
+        ),
+      );
+      expect(installed.reviewPermissions, isFalse);
+      final file = File('${store.packageDir(installed.id)}/plugin.json');
+      final json =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      json.remove('tavoInference');
+      json['permissions'] = [
+        ...(json['permissions'] as List).where((x) => x != 'generate'),
+      ];
+      await file.writeAsString(jsonEncode(json));
+      expect((await store.loadAll()).single.reviewPermissions, isTrue);
+    });
+
+    test('nothing new found asks for nothing', () async {
+      await store.install(
+        readPluginPackage(
+          zip(
+            packageFiles(
+              manifestFile: 'manifest.json',
+              main: 'tavo.character.get(1);',
+            ),
+          ),
+        ),
+      );
+      expect((await store.loadAll()).single.reviewPermissions, isFalse);
+    });
+
     test('a Glaze package declares everything it asks for', () async {
       final installed = await store.install(package(['composer']));
       expect(installed.foundInCode, isEmpty);

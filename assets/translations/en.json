@@ -4130,6 +4130,7 @@
   "plugins_local_network_hint": "Router, NAS, local servers and plain http. Without it, only https on the internet.",
   "plugins_permissions_sheet_title": "Permissions",
   "plugins_permissions_sheet_body": "Everything starts off. Switch on what the plugin may do; you can change it later in the plugin's page.",
+  "plugins_permissions_review_body": "Glaze now reads more of this plugin's code and found what else it uses: permissions, or internet addresses it reaches. What was found is off; switch on what the plugin may do. You can change it later in the plugin's page.",
   "plugins_permission_name_chats_read": "Read other chats",
   "plugins_permission_name_chats_create": "Create chats",
   "plugins_permission_name_chats_update": "Change other chats",

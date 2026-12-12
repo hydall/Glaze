@@ -2002,7 +2002,12 @@ converted package read with an older one, or still holding the catch-all
 `library` (or `library.read`) from before the split, has its scripts read
 again once on load (`PluginStore._reinfer`). It ends up with the exact library
 and chat permissions it uses; any other permission newly found arrives
-switched off, as after an update. The permission rows are
+switched off, as after an update. Hosts newly found for a package whose
+`network` is on arrive switched off too (`blockedHosts`), so the listed-hosts
+mode never reaches an address the user has not seen. Either way the record
+is marked (`reviewPermissions`) and, once after launch, the shell shows the
+permissions sheet of each marked plugin, as after an install
+(`offerPluginPermissionReview`), then clears the mark. The permission rows are
 grouped: general, variables, the library, other chats
 (`pluginPermissionGroups`); each group's header switch gives or takes away
 all of it (`PluginLibraryNotifier.setPermissions`). For converted

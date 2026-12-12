@@ -130,17 +130,47 @@ const _groupIcons = {
 
 /// Shown after a plugin is installed or updated with new permissions:
 /// everything starts off and the user switches on what the plugin may do.
-Future<void> showPluginPermissionsSheet(BuildContext context, String id) =>
-    GlazeBottomSheet.show<void>(
-      context,
-      title: 'plugins_permissions_sheet_title'.tr(),
-      child: _PermissionsSheet(pluginId: id),
-    );
+/// [review] when an installed plugin was read again and more was found in
+/// its code ([offerPluginPermissionReview]).
+Future<void> showPluginPermissionsSheet(
+  BuildContext context,
+  String id, {
+  bool review = false,
+}) => GlazeBottomSheet.show<void>(
+  context,
+  title: 'plugins_permissions_sheet_title'.tr(),
+  child: _PermissionsSheet(pluginId: id, review: review),
+);
+
+/// Once after launch: the permissions sheet of every installed plugin read
+/// again with something new found in its code ([InstalledPlugin
+/// .reviewPermissions]), one after another, as after an install. What was
+/// found starts off, so nothing changes until the user switches it on.
+Future<void> offerPluginPermissionReview(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final List<InstalledPlugin> plugins;
+  try {
+    plugins = await ref.read(pluginLibraryProvider.future);
+  } catch (_) {
+    return;
+  }
+  for (final plugin in plugins.where((x) => x.reviewPermissions)) {
+    if (!context.mounted) return;
+    await showPluginPermissionsSheet(context, plugin.id, review: true);
+    if (!context.mounted) return;
+    await ref
+        .read(pluginLibraryProvider.notifier)
+        .markPermissionsReviewed(plugin.id);
+  }
+}
 
 class _PermissionsSheet extends ConsumerWidget {
-  const _PermissionsSheet({required this.pluginId});
+  const _PermissionsSheet({required this.pluginId, this.review = false});
 
   final String pluginId;
+  final bool review;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -159,7 +189,10 @@ class _PermissionsSheet extends ConsumerWidget {
         header: name,
         headerIcon: Icons.extension_rounded,
         description: [
-          'plugins_permissions_sheet_body'.tr(),
+          (review
+                  ? 'plugins_permissions_review_body'
+                  : 'plugins_permissions_sheet_body')
+              .tr(),
           if (plugin.foundInCode.isNotEmpty)
             'plugins_permissions_found_hint'.tr(),
         ].join('\n\n'),

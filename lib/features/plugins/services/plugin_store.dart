@@ -82,8 +82,9 @@ class PluginStore {
       final id = record['id'] as String;
       try {
         final found = <String>{};
+        final before = jsonEncode(record);
         out.add(await _load(id, record, found));
-        if (found.isNotEmpty) changed = true;
+        if (jsonEncode(record) != before) changed = true;
       } catch (e) {
         debugPrint('[PluginStore] skipping $id: $e');
       }
@@ -94,20 +95,36 @@ class PluginStore {
 
   /// Permissions its scripts are found to need when read again arrive
   /// switched off, as after an update; they are added to [found] and to the
-  /// record, which the caller saves.
+  /// record, which the caller saves. So do hosts newly found for a plugin
+  /// whose internet is on: they would otherwise be reached at once in the
+  /// listed-hosts mode, without the user having seen them. Either way the
+  /// plugin is marked for the user to look over ([kPluginReviewKey]).
   Future<InstalledPlugin> _load(
     String id,
     Map<String, dynamic> record,
     Set<String> found,
   ) async {
     final dir = packageDir(id);
-    final manifest = await _readManifest(dir, found);
-    if (found.isNotEmpty) {
-      final old = record['revoked'];
-      record['revoked'] = {
+    final foundHosts = <String>{};
+    final manifest = await _readManifest(dir, found, foundHosts);
+    final oldRevoked = record['revoked'];
+    final networkOff =
+        oldRevoked is List && oldRevoked.contains(PluginPermission.network);
+    if (foundHosts.isNotEmpty && !networkOff) {
+      final old = record['blockedHosts'];
+      record['blockedHosts'] = {
         if (old is List) ...old.map((x) => '$x'),
+        ...foundHosts,
+      }.toList();
+    }
+    if (found.isNotEmpty) {
+      record['revoked'] = {
+        if (oldRevoked is List) ...oldRevoked.map((x) => '$x'),
         ...found,
       }.toList();
+    }
+    if (found.isNotEmpty || foundHosts.isNotEmpty) {
+      record[kPluginReviewKey] = true;
     }
     final catalogs = <String, Map<String, String>>{};
     for (final e in manifest.localeFiles.entries) {
@@ -151,6 +168,7 @@ class PluginStore {
       localNetwork: record['localNetwork'] == true,
       hubSlug: record['hub'] is String ? record['hub'] as String : null,
       foundInCode: await _foundInCode(dir, manifest),
+      reviewPermissions: record[kPluginReviewKey] == true,
     );
   }
 
@@ -191,13 +209,18 @@ class PluginStore {
 
   /// Reads `plugin.json`, converting a package installed before it existed.
   /// Permissions a converted package's scripts are newly found to need go
-  /// into [found].
-  Future<PluginManifest> _readManifest(String dir, [Set<String>? found]) async {
+  /// into [found], hosts newly found for one that already had `network`
+  /// into [foundHosts].
+  Future<PluginManifest> _readManifest(
+    String dir, [
+    Set<String>? found,
+    Set<String>? foundHosts,
+  ]) async {
     final own = File(p.join(dir, kPluginManifestFile));
     if (await own.exists()) {
       final json = jsonDecode(await own.readAsString());
       if (json is Map<String, dynamic> && _staleInference(json)) {
-        return _reinfer(dir, own, json, found);
+        return _reinfer(dir, own, json, found, foundHosts);
       }
       return parsePluginManifest(json);
     }
@@ -234,12 +257,15 @@ class PluginStore {
   /// Its scripts are read again, once. Library and chat access, including
   /// the old catch-all permission that stood for all of it, is replaced by
   /// what they really use; anything else they need is added, and goes into
-  /// [found], and what else it holds stays.
+  /// [found], and what else it holds stays. Hosts added to a package that
+  /// already had `network` go into [foundHosts]; with `network` newly found
+  /// they come with it, which starts off.
   Future<PluginManifest> _reinfer(
     String dir,
     File own,
     Map<String, dynamic> json,
     Set<String>? found,
+    Set<String>? foundHosts,
   ) async {
     final sources = <String>[];
     await for (final f in Directory(dir).list(recursive: true)) {
@@ -262,10 +288,12 @@ class PluginStore {
     };
     json['permissions'] = permissions.toList();
     if (permissions.contains(PluginPermission.network)) {
-      json['hosts'] = mergeInferredHosts(
-        json['hosts'],
-        inferTavoHosts(sources),
-      );
+      final listed = mergeInferredHosts(json['hosts'], const []);
+      final merged = mergeInferredHosts(listed, inferTavoHosts(sources));
+      if (held.contains(PluginPermission.network)) {
+        foundHosts?.addAll(merged.skip(listed.length).whereType<String>());
+      }
+      json['hosts'] = merged;
     }
     found?.addAll(
       inferred.where((x) => !scoped.contains(x) && !held.contains(x)),
