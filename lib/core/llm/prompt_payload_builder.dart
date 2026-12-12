@@ -164,6 +164,9 @@ class PromptPayloadBuilder {
     CancelToken? cancelToken,
     void Function(GenerationPhase)? onPhase,
     bool logRetrievalTiming = false,
+    // Prompt blocks for this one request only, after the session's own
+    // runtime blocks: the messages plugins added in `generation:prepare`.
+    List<RuntimePromptBlock> extraRuntimePromptBlocks = const [],
   }) async {
     final retrievalTiming = logRetrievalTiming && session != null
         ? RetrievalTiming(session.id)
@@ -297,7 +300,12 @@ class PromptPayloadBuilder {
     if (session != null) {
       history = await _injectHistory(sessionId: session.id, messages: history);
       throwIfAborted();
-      runtimePromptBlocks = _readRuntimePromptBlocks(session.id);
+      runtimePromptBlocks = extraRuntimePromptBlocks.isEmpty
+          ? _readRuntimePromptBlocks(session.id)
+          : List.unmodifiable([
+              ..._readRuntimePromptBlocks(session.id),
+              ...extraRuntimePromptBlocks,
+            ]);
 
       // On a historical request (a regeneration or swipe) [session] holds
       // the messages before the target, and the view is read over those: a

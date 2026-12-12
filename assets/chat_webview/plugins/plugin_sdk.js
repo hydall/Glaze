@@ -826,7 +826,8 @@
     var text = typeof ctx.text === 'string' ? ctx.text : typeof ctx.content === 'string' ? ctx.content : '';
     if (!text.trim()) throw new Error('addContext needs text');
     var role = ctx.role == null ? 'system' : String(ctx.role);
-    if (!CONTEXT_ROLES[role]) throw new Error('Unsupported context role: ' + role);
+    // Own keys only: `constructor` or `toString` must not pass as a role.
+    if (!Object.prototype.hasOwnProperty.call(CONTEXT_ROLES, role)) throw new Error('Unsupported context role: ' + role);
     var pos = ctx.position;
     var where = pos == null ? 'afterChatHistory' : typeof pos === 'string' ? pos : pos && pos.type;
     if (where !== 'afterChatHistory') throw new Error('Unsupported context position: ' + where);

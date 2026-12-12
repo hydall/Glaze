@@ -24,40 +24,23 @@ List<RuntimePromptBlock> mapRuntimePromptBlocks(
   ),
 );
 
-/// The messages plugins added with `event.addContext` for the request being
-/// built, by session. Set from `generation:prepare` just before the prompt
-/// inputs are collected and cleared right after, so they reach that one
-/// request and nothing else (not a preview, not the next turn).
-class PluginPromptContexts {
-  final Map<String, List<RuntimePromptBlock>> _bySession = {};
-
-  void set(String sessionId, List<PluginPromptContext> contexts) {
-    if (contexts.isEmpty) {
-      _bySession.remove(sessionId);
-      return;
-    }
-    _bySession[sessionId] = List.unmodifiable([
-      for (var i = 0; i < contexts.length; i++)
-        RuntimePromptBlock(
-          id: 'plugin:${contexts[i].pluginId}:$i',
-          content: contexts[i].text,
-          // Depth 0: right after the last message of the history, where
-          // Tavo's `afterChatHistory` puts it.
-          depth: 0,
-          role: contexts[i].role,
-        ),
-    ]);
-  }
-
-  void clear(String sessionId) => _bySession.remove(sessionId);
-
-  List<RuntimePromptBlock> blocksFor(String sessionId) =>
-      _bySession[sessionId] ?? const [];
-}
-
-final pluginPromptContextsProvider = Provider<PluginPromptContexts>(
-  (ref) => PluginPromptContexts(),
-);
+/// The messages plugins added with `event.addContext` as prompt blocks for
+/// the request being built. They are handed to that request's
+/// `collectGenerationContext` and kept nowhere else, so a preview or the
+/// next turn never sees them.
+List<RuntimePromptBlock> pluginContextBlocks(
+  List<PluginPromptContext> contexts,
+) => List.unmodifiable([
+  for (var i = 0; i < contexts.length; i++)
+    RuntimePromptBlock(
+      id: 'plugin:${contexts[i].pluginId}:$i',
+      content: contexts[i].text,
+      // Depth 0: right after the last message of the history, where Tavo's
+      // `afterChatHistory` puts it.
+      depth: 0,
+      role: contexts[i].role,
+    ),
+]);
 
 final promptInputsCollectorProvider = Provider<PromptInputsCollector>((ref) {
   return PromptInputsCollector(
@@ -83,7 +66,6 @@ List<RuntimePromptBlock> _readRuntimePromptBlocks(Ref ref, String sessionId) =>
         ref.read(runtimePromptInjectionProvider.notifier).bySession(sessionId),
       ),
       ...ref.read(extBlocksPromptInjectionProvider).promptBlocksFor(sessionId),
-      ...ref.read(pluginPromptContextsProvider).blocksFor(sessionId),
     ]);
 
 final promptPayloadBuilderProvider = Provider<PromptPayloadBuilder>((ref) {

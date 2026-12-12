@@ -31,6 +31,47 @@ class PluginPromptContext {
   final String pluginId;
   final String text;
   final String role;
+
+  /// At most this many contexts per plugin for one request.
+  static const int maxPerPlugin = 8;
+
+  /// A context's text is cut to this many characters.
+  static const int maxChars = 20000;
+
+  static const Set<String> roles = {'system', 'user', 'assistant'};
+}
+
+/// The contexts in a raw `generation:prepare` answer from the plugin pages.
+/// The SDK in a plugin's frame caps them, but that frame runs the plugin's
+/// own code and can answer without the SDK, so the caps are applied again
+/// here: [PluginPromptContext.roles] only, non-blank text cut to
+/// [PluginPromptContext.maxChars], [PluginPromptContext.maxPerPlugin] per
+/// plugin.
+List<PluginPromptContext> pluginContextsFrom(Object? raw) {
+  if (raw is! List) return const [];
+  final perPlugin = <String, int>{};
+  final out = <PluginPromptContext>[];
+  for (final c in raw) {
+    if (c is! Map) continue;
+    final text = c['text'];
+    final role = c['role'];
+    if (text is! String || text.trim().isEmpty) continue;
+    if (role is! String || !PluginPromptContext.roles.contains(role)) continue;
+    final pluginId = '${c['pluginId'] ?? ''}';
+    final count = perPlugin[pluginId] ?? 0;
+    if (count >= PluginPromptContext.maxPerPlugin) continue;
+    perPlugin[pluginId] = count + 1;
+    out.add(
+      PluginPromptContext(
+        pluginId: pluginId,
+        text: text.length > PluginPromptContext.maxChars
+            ? text.substring(0, PluginPromptContext.maxChars)
+            : text,
+        role: role,
+      ),
+    );
+  }
+  return out;
 }
 
 /// Outcome of the plugin `generation:prepare` chain: the latest user text

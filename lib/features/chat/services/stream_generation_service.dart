@@ -22,6 +22,7 @@ import '../../../core/llm/studio/studio_context.dart';
 import '../../../core/llm/studio/studio_context_preparer.dart';
 import '../../../core/llm/prompt/prompt_payload.dart';
 import '../../../core/llm/prompt/prompt_result.dart';
+import '../../../core/llm/prompt/runtime_prompt_block.dart';
 import '../../../core/llm/context_calculator.dart';
 import '../../../core/llm/stream_accumulator.dart';
 import '../../../core/llm/studio_regex_applicator.dart';
@@ -90,36 +91,36 @@ class StreamGenerationService {
     setGenerationPhase(_ref, _charId, phase);
   }
 
-  Future<ChatSession> _applyPluginPrepare(
-    ChatSession session, {
-    required String source,
-  }) async {
-    // Nothing a run that never reached its prompt left behind.
-    _ref.read(pluginPromptContextsProvider).clear(session.id);
+  /// Runs the plugins' `generation:prepare`: the session with the latest user
+  /// text as they rewrote it, and the messages they added after the history
+  /// (`event.addContext`) as prompt blocks for this one request. Both go
+  /// straight into this run's prompt and nowhere else.
+  Future<({ChatSession session, List<RuntimePromptBlock> contexts})>
+  _applyPluginPrepare(ChatSession session, {required String source}) async {
+    final unchanged = (session: session, contexts: const <RuntimePromptBlock>[]);
     final hooks = _ref.read(pluginHookRegistryProvider).forChat(_charId);
-    if (hooks == null) return session;
+    if (hooks == null) return unchanged;
     final index = session.messages.lastIndexWhere((m) => m.role == 'user');
-    if (index < 0) return session;
+    if (index < 0) return unchanged;
     final original = session.messages[index];
-    final String rewritten;
+    final PluginPrepareResult result;
     try {
-      final result = await hooks.prepareGeneration(
+      result = await hooks.prepareGeneration(
         original.content,
         source: source,
         generationId: '$_charId:$_genId',
       );
-      rewritten = result.text;
-      // Messages plugins added after the history (`event.addContext`), read
-      // by the prompt inputs collected next and cleared once they are.
-      _ref.read(pluginPromptContextsProvider).set(session.id, result.contexts);
     } catch (e) {
       debugPrint('[StreamGen] plugin generation:prepare failed: $e');
-      return session;
+      return unchanged;
     }
-    if (rewritten == original.content) return session;
+    final contexts = pluginContextBlocks(result.contexts);
+    if (result.text == original.content) {
+      return (session: session, contexts: contexts);
+    }
     final messages = [...session.messages];
-    messages[index] = original.copyWith(content: rewritten);
-    return session.copyWith(messages: messages);
+    messages[index] = original.copyWith(content: result.text);
+    return (session: session.copyWith(messages: messages), contexts: contexts);
   }
 
   Future<ChatState> run({
@@ -175,7 +176,7 @@ class StreamGenerationService {
       // Plugins may rewrite the latest user text for this request only
       // (`generation:prepare`). The copy feeds the prompt; `session` itself —
       // which the error and cancel paths save — keeps the stored text.
-      final promptSession = await _applyPluginPrepare(
+      final prepared = await _applyPluginPrepare(
         session,
         source: continueTargetId != null
             ? 'continuation'
@@ -183,6 +184,7 @@ class StreamGenerationService {
             ? 'regeneration'
             : 'reply',
       );
+      final promptSession = prepared.session;
       if (_isAborted()) {
         return ChatState(
           session: saveSession ?? session,
@@ -191,26 +193,22 @@ class StreamGenerationService {
         );
       }
       final builder = _ref.read(promptPayloadBuilderProvider);
-      final inputs = await builder
-          .collectGenerationContext(
-            charId: _charId,
-            session: promptSession,
-            apiConfigOverride: turnConfig.activeApiConfig,
-            guidanceText: guidanceText,
-            continueInstruction: continueTargetId == null
-                ? null
-                : kContinueInstruction,
-            includeEffectiveCanon: turnConfig.enabled,
-            excludeSnapshotMessageId: regenTargetId,
-            shouldAbort: _isAborted,
-            cancelToken: cancelToken,
-            onPhase: _phase,
-            logRetrievalTiming: true,
-          )
-          .whenComplete(
-            () =>
-                _ref.read(pluginPromptContextsProvider).clear(promptSession.id),
-          );
+      final inputs = await builder.collectGenerationContext(
+        charId: _charId,
+        session: promptSession,
+        apiConfigOverride: turnConfig.activeApiConfig,
+        guidanceText: guidanceText,
+        continueInstruction: continueTargetId == null
+            ? null
+            : kContinueInstruction,
+        includeEffectiveCanon: turnConfig.enabled,
+        excludeSnapshotMessageId: regenTargetId,
+        shouldAbort: _isAborted,
+        cancelToken: cancelToken,
+        onPhase: _phase,
+        logRetrievalTiming: true,
+        extraRuntimePromptBlocks: prepared.contexts,
+      );
       if (_isAborted()) {
         return ChatState(
           session: saveSession ?? session,

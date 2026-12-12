@@ -385,22 +385,9 @@ class PluginChatRuntime implements PluginHookRunner {
       'generationId': generationId,
     });
     final next = result?['text'];
-    final raw = result?['contexts'];
     return PluginPrepareResult(
       text: next is String ? next : text,
-      contexts: [
-        if (raw is List)
-          for (final c in raw)
-            if (c is Map &&
-                c['text'] is String &&
-                (c['text'] as String).trim().isNotEmpty &&
-                const {'system', 'user', 'assistant'}.contains(c['role']))
-              PluginPromptContext(
-                pluginId: '${c['pluginId'] ?? ''}',
-                text: c['text'] as String,
-                role: c['role'] as String,
-              ),
-      ],
+      contexts: pluginContextsFrom(result?['contexts']),
     );
   }
 

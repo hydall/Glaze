@@ -90,19 +90,18 @@ void main() {
   );
 
   test(
-    'a plugin context goes right after the chat history, for one session',
+    'a plugin context goes right after the chat history',
     () {
       // `event.addContext` from `generation:prepare` (Tavo's afterChatHistory).
-      final contexts = PluginPromptContexts()
-        ..set('s1', const [
-          PluginPromptContext(
-            pluginId: 'w',
-            text: '[WARDROBE] note',
-            role: 'system',
-          ),
-          PluginPromptContext(pluginId: 'w', text: 'rule', role: 'user'),
-        ]);
-      expect(contexts.blocksFor('s2'), isEmpty);
+      // The blocks go straight into the one request's inputs.
+      final contexts = pluginContextBlocks(const [
+        PluginPromptContext(
+          pluginId: 'w',
+          text: '[WARDROBE] note',
+          role: 'system',
+        ),
+        PluginPromptContext(pluginId: 'w', text: 'rule', role: 'user'),
+      ]);
 
       final result = buildPrompt(
         PromptPayload(
@@ -129,7 +128,7 @@ void main() {
             contextSize: 10000,
             maxTokens: 100,
           ),
-          runtimePromptBlocks: contexts.blocksFor('s1'),
+          runtimePromptBlocks: contexts,
         ),
       );
 
@@ -139,18 +138,27 @@ void main() {
         'system:[WARDROBE] note',
         'user:rule',
       ]);
-
-      // Cleared once the request's inputs are collected; an empty set clears.
-      contexts.clear('s1');
-      expect(contexts.blocksFor('s1'), isEmpty);
-      contexts
-        ..set('s1', const [
-          PluginPromptContext(pluginId: 'w', text: 'x', role: 'system'),
-        ])
-        ..set('s1', const []);
-      expect(contexts.blocksFor('s1'), isEmpty);
     },
   );
+
+  test('plugin contexts are capped again on the Dart side', () {
+    // The plugin's frame can answer without the SDK and its caps.
+    final contexts = pluginContextsFrom([
+      for (var i = 0; i < 12; i++)
+        {'pluginId': 'a', 'text': 'note $i', 'role': 'system'},
+      {'pluginId': 'b', 'text': 'x' * 30000, 'role': 'user'},
+      {'pluginId': 'b', 'text': 'bad role', 'role': 'constructor'},
+      {'pluginId': 'b', 'text': '   ', 'role': 'system'},
+      'not a map',
+    ]);
+    expect(
+      contexts.where((c) => c.pluginId == 'a'),
+      hasLength(PluginPromptContext.maxPerPlugin),
+    );
+    final b = contexts.where((c) => c.pluginId == 'b').toList();
+    expect(b, hasLength(1));
+    expect(b.single.text.length, PluginPromptContext.maxChars);
+  });
 
   test('runtime prompt blocks can sit on either side of the main prompt', () {
     final result = buildPrompt(
