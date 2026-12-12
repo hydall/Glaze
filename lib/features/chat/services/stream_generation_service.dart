@@ -274,9 +274,12 @@ class StreamGenerationService {
             );
       final promptResult = studioConfig == null
           ? await buildPromptInIsolate(finalPayload)
-          : _studioCompatibilityResult(
-              finalStudioContext!,
-            ).withMacroLimitHits(studioMacroLimitHits);
+          : _studioCompatibilityResult(finalStudioContext!);
+      // Shown under the reply as the "Macro limit reached" chip.
+      final macroLimitHits = List<String>.unmodifiable({
+        ...promptResult.macroLimitHits,
+        ...studioMacroLimitHits,
+      });
       await builder.ensureMemoryEntriesCurrent(
         sessionId: session.id,
         selection: inputs.memorySelection,
@@ -657,7 +660,7 @@ class StreamGenerationService {
                 rawResponse: studioResult.rawResponseJson,
                 maxTokens: 0,
               ),
-              macroLimitHits: promptResult.macroLimitHits,
+              macroLimitHits: macroLimitHits,
             )
             .copyWith(
               promptPayload: finalPayload,
@@ -1010,7 +1013,7 @@ class StreamGenerationService {
                   regenTargetId: regenTargetId,
                   visibleStartIndex: vsi,
                   outputLimitHit: outputLimitHit,
-                  macroLimitHits: promptResult.macroLimitHits,
+                  macroLimitHits: macroLimitHits,
                 )
                 .copyWith(
                   promptPayload: payload,
