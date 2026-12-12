@@ -107,6 +107,7 @@ PromptResult deserializeResult(Map<String, dynamic> json) {
             Map<String, dynamic>.from(json['exactLorebookManifest'] as Map),
           )
         : null,
+    macroLimitHits: [...?(json['macroLimitHits'] as List?)?.cast<String>()],
   );
 }
 
@@ -254,6 +255,7 @@ Map<String, dynamic> serializeResult(PromptResult r) => {
   'triggeredMemories': r.triggeredMemories.map((t) => t.toJson()).toList(),
   'memoryCoverage': r.memoryCoverage,
   'exactLorebookManifest': r.exactLorebookManifest?.toJson(),
+  if (r.macroLimitHits.isNotEmpty) 'macroLimitHits': r.macroLimitHits,
 };
 
 Map<String, dynamic>? serializeMemorySelection(MemorySelection? selection) {

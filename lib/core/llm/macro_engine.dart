@@ -1,6 +1,9 @@
 import 'dart:math';
 
+import 'st_macros.dart';
 import 'variable_macros.dart';
+
+export 'st_macros.dart' show StChatEntry, StMacroValues;
 
 export 'variable_macros.dart' show extractSetvarPayloads;
 
@@ -44,6 +47,10 @@ class MacroContext {
   /// what `{{ExtBlocks::name}}` stands for, as in the original extension.
   final Map<String, String> extBlocks;
 
+  /// What SillyTavern's chat, card, model and time macros read
+  /// (`{{lastMessage}}`, `{{charVersion}}`, `{{maxContext}}`, …).
+  final StMacroValues st;
+
   const MacroContext({
     required this.charName,
     this.charDescription,
@@ -70,6 +77,7 @@ class MacroContext {
     this.gameDate,
     this.gameDay,
     this.extBlocks = const {},
+    this.st = StMacroValues.empty,
   });
 
   /// Context for preset-only token accounting: external injections (character,
@@ -166,6 +174,7 @@ class MacroContext {
           ? this.gameDay
           : gameDay as String?,
       extBlocks: extBlocks ?? this.extBlocks,
+      st: st,
     );
   }
 
@@ -331,6 +340,13 @@ MacroResult replaceMacros(String text, MacroContext ctx) {
     (_) => ctx.personaPrompt ?? '',
   );
 
+  // Scoped `{{trim}}…{{/trim}}` trims its content; a lone `{{trim}}` trims
+  // the whole text.
+  result = result.replaceAllMapped(
+    RegExp(r'\{\{trim\}\}([\s\S]*?)\{\{/trim\}\}', caseSensitive: false),
+    (m) => trimScopedContent(m.group(1)!),
+  );
+
   if (result.contains('{{trim}}')) {
     result = result.replaceAllMapped(
       RegExp(r'\{\{trim\}\}', caseSensitive: false),
@@ -403,6 +419,25 @@ MacroResult replaceMacros(String text, MacroContext ctx) {
       'mesExamples': ctx.charMesExample ?? '',
     },
     onVarsChanged: () => varsChanged = true,
+    extraMacro: (name, args) {
+      if (name.toLowerCase() == 'pick') {
+        final list = stMacroList(args());
+        if (list.isEmpty) return '';
+        final version = int.tryParse(sessionVars['__pick_version'] ?? '0') ?? 0;
+        final seed =
+            '${ctx.charId}_${ctx.sessionId}_pick_${pickCount++}_v$version';
+        return list[_simpleHash(seed) % list.length];
+      }
+      if (!isStMacro(name)) return null;
+      return resolveStMacro(
+        name,
+        args(),
+        ctx.st,
+        charName: resolvedCharName,
+        userName: ctx.userName,
+        random: random,
+      );
+    },
   ).evaluate(result);
 
   result = result.replaceAllMapped(
@@ -415,46 +450,6 @@ MacroResult replaceMacros(String text, MacroContext ctx) {
       final val = globalVars[name];
       return val ?? m.group(0)!;
     },
-  );
-
-  result = result.replaceAllMapped(
-    RegExp(r'\{\{random::(.*?)\}\}', caseSensitive: false),
-    (m) {
-      final parts = m.group(1)!.split('::');
-      if (parts.isEmpty) return '';
-      return parts[random.nextInt(parts.length)];
-    },
-  );
-
-  result = result.replaceAllMapped(
-    RegExp(r'\{\{pick::(.*?)\}\}', caseSensitive: false),
-    (m) {
-      final parts = m.group(1)!.split('::');
-      if (parts.isEmpty) return '';
-      final version = int.tryParse(sessionVars['__pick_version'] ?? '0') ?? 0;
-      final seed =
-          '${ctx.charId}_${ctx.sessionId}_pick_${pickCount++}_v$version';
-      final hash = _simpleHash(seed);
-      return parts[hash % parts.length];
-    },
-  );
-
-  result = result.replaceAllMapped(
-    RegExp(r'\{\{roll::(.*?)\}\}', caseSensitive: false),
-    (m) {
-      final result = _rollDice(m.group(1)!);
-      return result != null ? result.toString() : m.group(1)!;
-    },
-  );
-
-  result = result.replaceAllMapped(
-    RegExp(r'\{\{date\}\}', caseSensitive: false),
-    (_) => DateTime.now().toLocal().toString().split(' ').first,
-  );
-
-  result = result.replaceAllMapped(
-    RegExp(r'\{\{time\}\}', caseSensitive: false),
-    (_) => DateTime.now().toLocal().toString().split(' ').last.split('.').first,
   );
 
   result = result.replaceAllMapped(
@@ -505,19 +500,6 @@ MacroResult replaceMacros(String text, MacroContext ctx) {
   result = result.replaceAllMapped(
     RegExp(r'\{\{gameday\}\}', caseSensitive: false),
     (_) => ctx.gameDay ?? '',
-  );
-
-  // {{time::UTC±offset}} — current time shifted to the given UTC offset (in
-  // hours, optionally fractional, e.g. {{time::UTC+2}} / {{time::UTC-5.5}}).
-  result = result.replaceAllMapped(
-    RegExp(r'\{\{time::UTC([+-]?\d+(?:\.\d+)?)\}\}', caseSensitive: false),
-    (m) {
-      final offsetHours = double.tryParse(m.group(1)!) ?? 0;
-      final shifted = DateTime.now().toUtc().add(
-        Duration(milliseconds: (offsetHours * 3600 * 1000).round()),
-      );
-      return '${_pad2(shifted.hour)}:${_pad2(shifted.minute)}:${_pad2(shifted.second)}';
-    },
   );
 
   // {{datetimeformat::FORMAT}} — custom date/time using moment.js-style tokens
@@ -639,15 +621,32 @@ const _weekdayNames = [
 const _weekdayNamesShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /// Formats [dt] using a subset of moment.js tokens (YYYY/YY, MMMM/MMM/MM/M,
-/// DD/D, dddd/ddd, HH/H, hh/h, mm/m, ss/s, A/a). Unknown text is passed
+/// DD/D, dddd/ddd, HH/H, hh/h, mm/m, ss/s, A/a, the English L/LL/LLL/LLLL/
+/// LT/LTS formats and `[literal]` text). Unknown text is passed
 /// through unchanged. Used by the `{{datetimeformat::…}}` macro.
 String _formatDateTime(DateTime dt, String pattern) {
   final h12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
   final tokens = RegExp(
+    r'\[[^\]]*\]|LLLL|LLL|LL|LTS|LT|L|'
     r'YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|HH|H|hh|h|mm|m|ss|s|A|a',
   );
   return pattern.replaceAllMapped(tokens, (m) {
-    switch (m.group(0)) {
+    final token = m.group(0)!;
+    // moment: `[text]` is literal; the L… tokens are English locale formats.
+    if (token.startsWith('[')) return token.substring(1, token.length - 1);
+    switch (token) {
+      case 'LT':
+        return _formatDateTime(dt, 'h:mm A');
+      case 'LTS':
+        return _formatDateTime(dt, 'h:mm:ss A');
+      case 'L':
+        return _formatDateTime(dt, 'MM/DD/YYYY');
+      case 'LL':
+        return _formatDateTime(dt, 'MMMM D, YYYY');
+      case 'LLL':
+        return _formatDateTime(dt, 'MMMM D, YYYY h:mm A');
+      case 'LLLL':
+        return _formatDateTime(dt, 'dddd, MMMM D, YYYY h:mm A');
       case 'YYYY':
         return dt.year.toString().padLeft(4, '0');
       case 'YY':
@@ -701,19 +700,6 @@ int _simpleHash(String input) {
     hash = (hash | 0).toSigned(32);
   }
   return hash.abs();
-}
-
-int? _rollDice(String spec) {
-  final match = RegExp(r'(\d+)d(\d+)', caseSensitive: false).firstMatch(spec);
-  if (match == null) return null;
-  final count = int.parse(match.group(1)!);
-  final sides = int.parse(match.group(2)!);
-  final random = Random();
-  var total = 0;
-  for (var i = 0; i < count; i++) {
-    total += random.nextInt(sides) + 1;
-  }
-  return total;
 }
 
 /// `{{ExtBlocks::name}}` and its alias `{{ExtBlocks-GetBlockByName::name}}`:

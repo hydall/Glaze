@@ -28,6 +28,7 @@ import '../../../core/llm/stream_accumulator.dart';
 import '../../../core/llm/studio_regex_applicator.dart';
 import '../../../core/llm/beauty_state_parser.dart';
 import '../../../core/llm/idle_timeout_guard.dart';
+import '../../../core/llm/macro_limits.dart';
 import '../../../core/llm/output_limit.dart';
 import '../../../core/llm/tools/llm_tool_call.dart';
 import '../../../core/llm/transport/call_attempt_outcome.dart';
@@ -261,22 +262,33 @@ class StreamGenerationService {
                   turnConfig.ledgerPromptInjectionPolicy,
               consumerPath: 'studio-final',
             );
+      // Macro caps hit while the Studio context is prepared; the ordinary
+      // build reports its own in `PromptResult.macroLimitHits`.
+      final studioMacroLimitHits = <String>{};
       final finalStudioContext = studioConfig == null
           ? null
-          : const StudioContextPreparer().prepare(
-              inputs: inputs,
-              visibleMessageIds: studioFinalVisibleMessageIds,
-              ledgerPromptInjectionPolicy:
-                  turnConfig.ledgerPromptInjectionPolicy,
-              consumerPath: 'studio-final',
-              reasoningTagStartOverride:
-                  studioPreset?.runtime.reasoningTagStart,
-              reasoningTagEndOverride: studioPreset?.runtime.reasoningTagEnd,
-              studioPreset: studioPreset,
+          : collectMacroLimitHits(
+              studioMacroLimitHits,
+              () => const StudioContextPreparer().prepare(
+                inputs: inputs,
+                visibleMessageIds: studioFinalVisibleMessageIds,
+                ledgerPromptInjectionPolicy:
+                    turnConfig.ledgerPromptInjectionPolicy,
+                consumerPath: 'studio-final',
+                reasoningTagStartOverride:
+                    studioPreset?.runtime.reasoningTagStart,
+                reasoningTagEndOverride: studioPreset?.runtime.reasoningTagEnd,
+                studioPreset: studioPreset,
+              ),
             );
       final promptResult = studioConfig == null
           ? await buildPromptInIsolate(finalPayload)
           : _studioCompatibilityResult(finalStudioContext!);
+      // Shown under the reply as the "Macro limit reached" chip.
+      final macroLimitHits = List<String>.unmodifiable({
+        ...promptResult.macroLimitHits,
+        ...studioMacroLimitHits,
+      });
       await builder.ensureMemoryEntriesCurrent(
         sessionId: session.id,
         selection: inputs.memorySelection,
@@ -657,6 +669,7 @@ class StreamGenerationService {
                 rawResponse: studioResult.rawResponseJson,
                 maxTokens: 0,
               ),
+              macroLimitHits: macroLimitHits,
             )
             .copyWith(
               promptPayload: finalPayload,
@@ -1009,6 +1022,7 @@ class StreamGenerationService {
                   regenTargetId: regenTargetId,
                   visibleStartIndex: vsi,
                   outputLimitHit: outputLimitHit,
+                  macroLimitHits: macroLimitHits,
                 )
                 .copyWith(
                   promptPayload: payload,

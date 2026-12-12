@@ -111,7 +111,7 @@ live updates (a new swipe, a token count, a name change) keep working.
 message id filled in: `open-actions`, `regenerate`, `translate`, `swipe-left`,
 `swipe-right`, `greeting-prev`, `greeting-next`, `agent-swipe-left`,
 `agent-swipe-right`, `memory-click`, `inject-click`, `toggle-hidden`,
-`output-limit-click`, `rerun-cleaner`, `toggle-guided`, `edit-save`,
+`output-limit-click`, `macro-limit-click`, `rerun-cleaner`, `toggle-guided`, `edit-save`,
 `edit-cancel`, `stop`.
 
 ### Header

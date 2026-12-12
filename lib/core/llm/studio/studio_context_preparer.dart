@@ -9,6 +9,7 @@ import '../generation_context_inputs.dart';
 import '../game_time.dart';
 import '../history_assembler.dart';
 import '../macro_engine.dart';
+import '../st_macro_values_builder.dart';
 import '../prompt/lorebook_context_resolver.dart';
 import '../prompt/memory_block_injector.dart' show finalizeMemoryCoverage;
 import '../prompt/memory_context_resolver.dart';
@@ -108,6 +109,11 @@ final class StudioContextPreparer {
       gameDate: inputs.gameDate,
       gameDay: inputs.gameDay,
       extBlocks: extBlocksMacroValues(inputs.runtimePromptBlocks),
+      st: stMacroValuesFor(
+        character: inputs.character,
+        history: inputs.history,
+        apiConfig: inputs.apiConfig,
+      ),
     );
     final lore = const LorebookContextResolver().resolve(
       history: inputs.history,

@@ -3638,6 +3638,9 @@
   "desc_history_trim_step": "How much of the context window one jump frees. The freed share is how long the prompt keeps the same start, so a bigger step means rarer trims and longer cache hits, but less history in view. A step larger than the room the history has frees half of that room.",
   "output_limit_title": "Max output tokens reached",
   "output_limit_desc": "The reply stopped because it ran out of output tokens, not because the model finished it. Reasoning is paid from the same budget, so a long chain of thought leaves less room for the answer.\n\nRaise Max Tokens in the API settings to give replies more room.",
+  "macro_limit_title": "Macro limit reached",
+  "macro_limit_desc": "A macro in the prompt asked for more than Glaze allows, so it was shortened or left out. Repeats ({{space}}, {{newline}}) stop at 1000, dice ({{roll}}) at 1000 dice of up to 1,000,000 sides, and {{setvarkey}} writes array indexes up to 10,000.\n\nThe limits keep a card, lorebook or preset from freezing the app. Check the macro if the reply looks off.",
+  "macro_limit_which": "In this prompt: {macros}",
   "history_trim_toast": {
     "one": "History trimmed: {} message ({tokens} tokens)",
     "other": "History trimmed: {} messages ({tokens} tokens)"

@@ -13,6 +13,10 @@ class PromptResult {
   final Map<String, dynamic> memoryCoverage;
   final ExactLorebookManifest? exactLorebookManifest;
 
+  /// Macros that hit a `MacroLimits` cap while this prompt was built; the
+  /// reply shows a warning under the message when there are any.
+  final List<String> macroLimitHits;
+
   const PromptResult({
     required this.messages,
     required this.breakdown,
@@ -22,7 +26,25 @@ class PromptResult {
     this.triggeredMemories = const [],
     this.memoryCoverage = const {},
     this.exactLorebookManifest,
+    this.macroLimitHits = const [],
   });
+
+  /// This result with [hits] added to [macroLimitHits].
+  PromptResult withMacroLimitHits(Iterable<String> hits) {
+    final all = {...macroLimitHits, ...hits};
+    if (all.length == macroLimitHits.length) return this;
+    return PromptResult(
+      messages: messages,
+      breakdown: breakdown,
+      sessionVars: sessionVars,
+      globalVars: globalVars,
+      triggeredLorebooks: triggeredLorebooks,
+      triggeredMemories: triggeredMemories,
+      memoryCoverage: memoryCoverage,
+      exactLorebookManifest: exactLorebookManifest,
+      macroLimitHits: List.unmodifiable(all),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'messages': messages.map((m) => m.toJson()).toList(),
@@ -33,6 +55,7 @@ class PromptResult {
     'triggeredMemories': triggeredMemories.map((t) => t.toJson()).toList(),
     'memoryCoverage': memoryCoverage,
     'exactLorebookManifest': exactLorebookManifest?.toJson(),
+    if (macroLimitHits.isNotEmpty) 'macroLimitHits': macroLimitHits,
   };
 
   factory PromptResult.fromJson(Map<String, dynamic> json) => PromptResult(
@@ -58,5 +81,6 @@ class PromptResult {
             Map<String, dynamic>.from(json['exactLorebookManifest'] as Map),
           )
         : null,
+    macroLimitHits: [...?(json['macroLimitHits'] as List?)?.cast<String>()],
   );
 }

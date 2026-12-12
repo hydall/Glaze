@@ -832,8 +832,10 @@
 }
 
 /* Output-token cap warning: the reply was cut off by Max Tokens. Sits under
-   the body, above the footer, in the same chip shape as the game clock. */
-.msg-output-limit {
+   the body, above the footer, in the same chip shape as the game clock. The
+   macro cap warning (a macro in the prompt was clamped) looks the same. */
+.msg-output-limit,
+.msg-macro-limit {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -852,14 +854,17 @@
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-.msg-output-limit:active { background-color: rgba(255, 159, 10, 0.24); }
-.msg-output-limit svg {
+.msg-output-limit:active,
+.msg-macro-limit:active { background-color: rgba(255, 159, 10, 0.24); }
+.msg-output-limit svg,
+.msg-macro-limit svg {
   width: 13px;
   height: 13px;
   fill: currentColor;
   flex-shrink: 0;
 }
-.message-section.user .msg-output-limit { align-self: flex-end; }
+.message-section.user .msg-output-limit,
+.message-section.user .msg-macro-limit { align-self: flex-end; }
 
 .msg-studio-outputs {
   display: flex;

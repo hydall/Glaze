@@ -85,6 +85,28 @@ void main() {
       );
     });
 
+    test('{{#if}} is the same macro, as in SillyTavern', () {
+      // The Handlebars spelling some presets use. It went to the model as
+      // raw text instead of being decided.
+      const text = '{{#if {{getvar::active_modifier}} }}[MODIFIER]{{/if}}';
+      expect(_run(text, {'active_modifier': 'SLOW BURN'}).text, '[MODIFIER]');
+      expect(_run(text).text, '');
+      expect(
+        _run('{{#if !{{getvar::off}}}}on{{else}}off{{/if}}', {'off': '1'}).text,
+        'off',
+      );
+    });
+
+    test('{{#if}} and {{if}} nest inside each other', () {
+      expect(
+        _run(
+          '{{#if a}}A{{if {{getvar::b}}}}B{{/if}}{{#if {{getvar::c}}}}C{{/if}}D{{/if}}',
+          {'c': 'yes'},
+        ).text,
+        'ACD',
+      );
+    });
+
     test('a setvar in the branch not taken never runs', () {
       final r = _run('{{if {{getvar::off}}}}{{setvar::x::set}}{{/if}}');
       expect(r.sessionVars.containsKey('x'), isFalse);

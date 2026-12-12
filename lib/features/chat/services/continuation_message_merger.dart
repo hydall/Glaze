@@ -93,6 +93,15 @@ ChatMessage mergeContinuationMessage(
   // The cap warning describes how the message ends now, which is wherever the
   // continuation stopped — a continuation that finished on its own clears it.
   if (_hitOutputLimit(generated)) swipesMeta[swipeId]['outputLimitHit'] = true;
+  // Macro caps the continuation's own prompt hit add to the ones already
+  // shown: both prompts went into the message.
+  final macroHits = {
+    ..._macroLimitHits(original),
+    ..._macroLimitHits(generated),
+  };
+  if (macroHits.isNotEmpty) {
+    swipesMeta[swipeId]['macroLimitHits'] = macroHits.toList();
+  }
 
   return original.copyWith(
     content: content,
@@ -107,6 +116,14 @@ ChatMessage mergeContinuationMessage(
     agentSwipes: agentSwipes,
     agentSwipeId: agentSwipeId,
   );
+}
+
+Iterable<String> _macroLimitHits(ChatMessage message) {
+  final meta = message.swipesMeta;
+  if (meta.isEmpty) return const [];
+  final hits =
+      meta[message.swipeId.clamp(0, meta.length - 1)]['macroLimitHits'];
+  return hits is List ? hits.whereType<String>() : const [];
 }
 
 bool _hitOutputLimit(ChatMessage message) {

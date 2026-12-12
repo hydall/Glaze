@@ -873,13 +873,25 @@ finishes.
 - `{{getvar::name}}` — get session variable
 - `{{setglobalvar::name::value}}` — global variable (cross-session, `globalVarsProvider`)
 - `{{getglobalvar::name}}` — get global variable
+- `addvar`, `incvar`, `decvar`, `hasvar` / `varexists`, `deletevar` / `flushvar`, `getvarkey` / `setvarkey` (and `…globalvar…` versions) — the rest of ST's variable macros, with ST's arithmetic (`addvar` pushes onto a JSON array, joins text, or adds numbers; numbers print like JavaScript)
+- `{{.name}}` / `{{$name}}` — ST shorthand for a session / global variable, with operators `++ -- = += -= || ?? ||= ??= == != > >= < <=`; `{{if .name}}` reads the variable. Logic lives in `variable_macros.dart` + `st_variable_ops.dart`
 
 **Utility:**
-- `{{random::a::b::c}}` — random choice
+- `{{random::a::b::c}}` / `{{random::a,b,c}}` — random choice
 - `{{pick::a::b::c}}` — deterministic pick (hash-stable per session)
-- `{{roll::1d20}}` — dice roll
-- `{{trim}}` — trim whitespace
-- `{{date}}`, `{{time}}`, `{{weekday}}`
+- `{{roll::1d20}}` — dice roll (`XdY±Z`, a bare number is `1dN`)
+- `{{trim}}` — trim whitespace; `{{trim}}…{{/trim}}` trims its content
+- `{{date}}`, `{{time}}`, `{{time::UTC+2}}` (moment's English `LL` / `LT`: `December 3, 2026`, `3:05 PM`), `{{weekday}}`, `{{isodate}}`, `{{isotime}}`, `{{datetimeformat::…}}`, `{{idleDuration}}`, `{{timeDiff::a::b}}`
+
+**Other SillyTavern macros** (`st_macros.dart`, data from `StMacroValues` built by `stMacroValuesFor`):
+- `space`, `newline` (with a count), `noop`, `reverse`, `comment`, `banned` (removed)
+- Chat: `lastMessage`, `lastMessageId`, `lastUserMessage`, `lastCharMessage`, `lastSwipeId`, `currentSwipeId`, `allChatRange`
+- Card: `charPrompt` / `systemPrompt`, `charInstruction`, `charDepthPrompt`, `charCreatorNotes`, `charFirstMessage::N` / `greeting`, `charVersion`, `mesExamplesRaw`
+- Model: `model`, `maxContext`, `maxResponse`, `maxPrompt`
+- No-ops in Glaze (no groups, no instruct mode, no ST extensions): `group` / `notChar` give the character / user name; `instruct…`, `chatStart`, `exampleSeparator`, `input`, `original`, `firstIncludedMessageId`, `lastGenerationType` give ''; `hasExtension` gives `false`
+- Arguments may follow `::`, `:` or a space (`{{roll 1d20}}`), and macros run in reading order with the variable macros, so `{{setvar::x::{{lastMessage}}}}` stores the message
+- `{{if}}` trims and dedents the chosen branch, as ST does; `{{#if}}` keeps the whitespace. A bare macro name as the condition (`{{if charVersion}}`) is resolved
+- Caps (`macro_limits.dart`, `MacroLimits`): macros come from other people's cards, so `space` / `newline` repeat at most 1000 times, `roll` takes at most 1000 dice of 1,000,000 sides (else ''), and `setvarkey` writes array indexes up to 10,000. `buildPrompt` (and the Studio final prepare) collect the hits into `PromptResult.macroLimitHits`; the writer stores them as `swipesMeta[i]['macroLimitHits']` and the bubble shows a "Macro limit reached" chip (`macroLimitHit`, `onMacroLimitClick` → `showMacroLimitSheet`) next to the output-token one
 
 **Reasoning:**
 - `{{reasoningPrefix}}`, `{{reasoningSuffix}}` — inline reasoning tag config

@@ -365,6 +365,10 @@ class ChatBridgeController {
   /// The "Max output tokens reached" chip under a reply cut off by the cap.
   /// Carries the message id.
   void Function(String id)? onOutputLimitClick;
+
+  /// The "Macro limit reached" chip under a reply whose prompt had a macro
+  /// clamped by `MacroLimits`. Carries the message id.
+  void Function(String id)? onMacroLimitClick;
   // `blockIndex` addresses one image block of the message; null when the tap
   // did not come from an image gen block.
   void Function(String instruction, String messageId, int? blockIndex)?
@@ -720,6 +724,8 @@ class ChatBridgeController {
         onInjectClick?.call(s);
       case 'onOutputLimitClick':
         onOutputLimitClick?.call(s);
+      case 'onMacroLimitClick':
+        onMacroLimitClick?.call(s);
       case 'onExtBlocksRunAll':
         onExtBlocksRunAll?.call(s);
       case 'onRerunCleaner':

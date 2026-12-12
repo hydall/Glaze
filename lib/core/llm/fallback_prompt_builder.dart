@@ -3,6 +3,7 @@ import 'context_calculator.dart';
 import 'history_assembler.dart';
 import 'macro_engine.dart';
 import 'prompt_builder.dart';
+import 'st_macro_values_builder.dart';
 
 PromptResult buildFallbackPrompt(PromptPayload payload) {
   final macroCtx = MacroContext(
@@ -22,6 +23,11 @@ PromptResult buildFallbackPrompt(PromptPayload payload) {
     gameDate: payload.gameDate,
     gameDay: payload.gameDay,
     extBlocks: extBlocksMacroValues(payload.runtimePromptBlocks),
+    st: stMacroValuesFor(
+      character: payload.character,
+      history: payload.history,
+      apiConfig: payload.apiConfig,
+    ),
   );
 
   const systemMessage = PromptMessage(
