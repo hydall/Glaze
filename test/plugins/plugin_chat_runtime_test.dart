@@ -62,6 +62,10 @@ void main() {
         'text':
             '${payload['text']}${only?.map((id) => '[$id]').join() ?? '[all]'}',
         'cancelled': false,
+        'contexts': [
+          for (final id in only ?? const <String>[])
+            {'pluginId': id, 'text': 'note $id', 'role': 'system'},
+        ],
       };
     }
     if (body.contains('runAction(')) {
@@ -96,12 +100,19 @@ void main() {
 
   test('hooks run in plugin order across the two pages', () async {
     await start(withLayer: true);
-    final text = await runtime.prepareGeneration(
+    final result = await runtime.prepareGeneration(
       'x',
       source: 'reply',
       generationId: 'g',
     );
-    expect(text, 'x[a][t][u][b]');
+    expect(result.text, 'x[a][t][u][b]');
+    // Each page's contexts, in plugin order.
+    expect(result.contexts.map((c) => '${c.pluginId}:${c.role}:${c.text}'), [
+      'a:system:note a',
+      't:system:note t',
+      'u:system:note u',
+      'b:system:note b',
+    ]);
     expect(log, ['chat:a', 'layer:t,u', 'chat:b']);
   });
 
@@ -114,12 +125,12 @@ void main() {
 
   test('without a plugin layer everything is in the chat page', () async {
     await start(withLayer: false);
-    final text = await runtime.prepareGeneration(
+    final result = await runtime.prepareGeneration(
       'x',
       source: 'reply',
       generationId: 'g',
     );
-    expect(text, 'x[all]');
+    expect(result.text, 'x[all]');
     await runtime.runAction('t', 'action:composer:go');
     expect(log, ['chat:null', 'chat:action:t']);
   });

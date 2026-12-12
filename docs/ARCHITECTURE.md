@@ -1962,7 +1962,16 @@ chat bridge is published and registers a `PluginHookRunner` in
 - `send:before` — `ChatNotifier._sendMessage`, before auto-translation; may
   rewrite or cancel.
 - `generation:prepare` — `StreamGenerationService.run`, on a copy of the
-  session passed to prompt collection only; never persisted.
+  session passed to prompt collection only; never persisted. A handler may
+  also call `event.addContext({ text, role, position })` (Tavo's API): each
+  context becomes a depth-0 runtime prompt block right after the chat
+  history (`pluginContextBlocks`, handed to that request's
+  `collectGenerationContext` as `extraRuntimePromptBlocks` and kept nowhere
+  else, so a preview never sees them). Only `afterChatHistory` is placed; any
+  other position throws, so a plugin's own fallback runs. At most 8 contexts
+  per plugin of at most 20,000 characters, roles `system` / `user` /
+  `assistant`: the SDK enforces it, and since the frame runs the plugin's own
+  code, the host (`intercept`) and Dart (`pluginContextsFrom`) enforce it again.
 - `generation:success` — `GenerationPipeline.run`, before the reply is
   committed (for Continue, the new block before it is merged); may rewrite but
   not empty the text. `generation:error` (pipeline error paths) and

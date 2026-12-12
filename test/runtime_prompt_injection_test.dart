@@ -9,6 +9,8 @@ import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/models/memory_book.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
+import 'package:glaze_flutter/core/plugins/plugin_hooks.dart';
+import 'package:glaze_flutter/features/chat/providers/prompt_build_providers.dart';
 import 'package:glaze_flutter/features/extensions/services/runtime_prompt_injection_service.dart';
 
 void main() {
@@ -86,6 +88,77 @@ void main() {
       expect(result.messages[1].isDepth, isTrue);
     },
   );
+
+  test(
+    'a plugin context goes right after the chat history',
+    () {
+      // `event.addContext` from `generation:prepare` (Tavo's afterChatHistory).
+      // The blocks go straight into the one request's inputs.
+      final contexts = pluginContextBlocks(const [
+        PluginPromptContext(
+          pluginId: 'w',
+          text: '[WARDROBE] note',
+          role: 'system',
+        ),
+        PluginPromptContext(pluginId: 'w', text: 'rule', role: 'user'),
+      ]);
+
+      final result = buildPrompt(
+        PromptPayload(
+          character: Character(id: 'c1', name: 'Alice'),
+          preset: const Preset(
+            id: 'p1',
+            name: 'Prompt',
+            blocks: [
+              PresetBlock(
+                id: 'chat_history',
+                name: 'History',
+                role: 'system',
+                content: '',
+              ),
+            ],
+          ),
+          history: const [
+            ChatMessage(id: 'm1', role: 'assistant', content: 'First'),
+            ChatMessage(id: 'm2', role: 'user', content: 'Last'),
+          ],
+          apiConfig: const ApiConfig(
+            id: 'api',
+            name: 'API',
+            contextSize: 10000,
+            maxTokens: 100,
+          ),
+          runtimePromptBlocks: contexts,
+        ),
+      );
+
+      expect(result.messages.map((m) => '${m.role}:${m.content}').toList(), [
+        'assistant:First',
+        'user:Last',
+        'system:[WARDROBE] note',
+        'user:rule',
+      ]);
+    },
+  );
+
+  test('plugin contexts are capped again on the Dart side', () {
+    // The plugin's frame can answer without the SDK and its caps.
+    final contexts = pluginContextsFrom([
+      for (var i = 0; i < 12; i++)
+        {'pluginId': 'a', 'text': 'note $i', 'role': 'system'},
+      {'pluginId': 'b', 'text': 'x' * 30000, 'role': 'user'},
+      {'pluginId': 'b', 'text': 'bad role', 'role': 'constructor'},
+      {'pluginId': 'b', 'text': '   ', 'role': 'system'},
+      'not a map',
+    ]);
+    expect(
+      contexts.where((c) => c.pluginId == 'a'),
+      hasLength(PluginPromptContext.maxPerPlugin),
+    );
+    final b = contexts.where((c) => c.pluginId == 'b').toList();
+    expect(b, hasLength(1));
+    expect(b.single.text.length, PluginPromptContext.maxChars);
+  });
 
   test('runtime prompt blocks can sit on either side of the main prompt', () {
     final result = buildPrompt(

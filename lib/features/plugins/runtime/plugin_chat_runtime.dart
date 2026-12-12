@@ -318,6 +318,7 @@ class PluginChatRuntime implements PluginHookRunner {
       // Main scripts in both pages: each run of plugins that are in the same
       // page in turn, so the plugin order holds.
       var text = full['text'];
+      final contexts = <Object?>[];
       for (var i = 0; i < _order.length;) {
         final page = _mainPage(_order[i]);
         final run = <String>[];
@@ -335,11 +336,14 @@ class PluginChatRuntime implements PluginHookRunner {
         );
         if (result is! Map) continue;
         if (result['text'] is String) text = result['text'];
+        if (result['contexts'] is List) {
+          contexts.addAll(result['contexts'] as List);
+        }
         if (result['cancelled'] == true) {
           return Map<String, dynamic>.from(result);
         }
       }
-      return {'text': text, 'cancelled': false};
+      return {'text': text, 'cancelled': false, 'contexts': contexts};
     } catch (e) {
       debugPrint('[PluginRuntime] $type failed: $e');
       return null;
@@ -370,7 +374,7 @@ class PluginChatRuntime implements PluginHookRunner {
   }
 
   @override
-  Future<String> prepareGeneration(
+  Future<PluginPrepareResult> prepareGeneration(
     String text, {
     required String source,
     required String generationId,
@@ -381,7 +385,10 @@ class PluginChatRuntime implements PluginHookRunner {
       'generationId': generationId,
     });
     final next = result?['text'];
-    return next is String ? next : text;
+    return PluginPrepareResult(
+      text: next is String ? next : text,
+      contexts: pluginContextsFrom(result?['contexts']),
+    );
   }
 
   @override

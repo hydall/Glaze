@@ -1052,9 +1052,15 @@
   // through those of [only] (plugin ids) when given: the app runs a hook
   // through both pages when main scripts are in each.
   // Resolves `{ text, cancelled, cancelledBy?, message? }`.
+  // Caps on `event.addContext`, the same as the SDK's.
+  var MAX_CONTEXTS_PER_PLUGIN = 8;
+  var MAX_CONTEXT_CHARS = 20000;
+  var CONTEXT_ROLES = { system: true, user: true, assistant: true };
+
   async function intercept(type, payload, only) {
     payload = Object.assign({}, payload || {});
     var text = typeof payload.text === 'string' ? payload.text : '';
+    var contexts = [];
     var order = Array.from(plugins.values());
     for (var i = 0; i < order.length; i++) {
       var plugin = order[i];
@@ -1066,11 +1072,23 @@
       var result = await ask(main, { type: P + 'intercept', event: type, payload: Object.assign({}, payload, { text: text }) }, cap);
       if (!result || typeof result.text !== 'string') continue;
       text = result.text;
+      if (type === 'generation:prepare' && Array.isArray(result.contexts)) {
+        // The frame runs the plugin's own code and may answer without the
+        // SDK, so its caps are applied again here (and once more in Dart).
+        var kept = 0;
+        result.contexts.forEach(function (c) {
+          if (kept >= MAX_CONTEXTS_PER_PLUGIN) return;
+          if (!c || typeof c.text !== 'string' || !c.text.trim()) return;
+          if (!Object.prototype.hasOwnProperty.call(CONTEXT_ROLES, c.role)) return;
+          kept++;
+          contexts.push({ pluginId: plugin.pluginId, text: c.text.slice(0, MAX_CONTEXT_CHARS), role: c.role });
+        });
+      }
       if (result.cancelled) {
         return { text: text, cancelled: true, cancelledBy: plugin.pluginId, message: result.message || null };
       }
     }
-    return { text: text, cancelled: false };
+    return contexts.length ? { text: text, cancelled: false, contexts: contexts } : { text: text, cancelled: false };
   }
 
   function hasSubscribers(type) {
