@@ -804,8 +804,13 @@ export class Bridge {
     document.addEventListener('contextmenu', (e) => this._selectionManager.handleContextMenu(e));
   }
 
+  // What the message menu's Copy puts on the clipboard: the stored text, the
+  // same source the editor opens. `rawText` is the display form — macros
+  // expanded and display regexes applied — and copying it handed over the
+  // HTML a regex renders a tracker or a phone widget into instead of the
+  // message. `sourceText` is only set when the two differ.
   _extractText(section) {
-    return section.dataset.rawText || '';
+    return section.dataset.sourceText ?? section.dataset.rawText ?? '';
   }
 
   /* ---------- Loading screen ---------- */
