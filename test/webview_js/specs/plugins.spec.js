@@ -1030,3 +1030,26 @@ test('the shared page is where the chat panels are', async ({ page }) => {
   expect(await page.evaluate(() =>
     window.glazePlugins.intercept('send:before', { text: 'x' }, ['t']).then((r) => r.text))).toBe('x');
 });
+
+// Tavo runs the main script and its panels in one page, and a plugin built
+// for it opens its panel by emitting from an action handler in the main
+// script (PUSYA SOCIAL: "open" from the sidebar). In the shared page those
+// are one frame, which the host's emit skips as the sender, so the panel
+// never opened.
+test('an event emitted in the shared page reaches its own panel', async ({ page }) => {
+  await setup(page, [onePagePlugin({
+    main: `
+      tavo.plugin.onSidebarAction('open-side', () => tavo.plugin.emit('t:open', { from: 'side' }));
+    `,
+    panels: [{
+      id: 'a', placement: 'chat', src: 'ui/a.html',
+      html: `<script>tavo.plugin.on('t:open', (d) => tavo.utils.toast('opened:' + d.from));</script>`,
+    }],
+  })]);
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="t"]').count()).toBe(1);
+  expect(await page.evaluate(() => window.glazePlugins.runAction('t', 'action:tools:open-side'))).toEqual({ ok: true });
+  await expect.poll(() => toasts(page)).toEqual(['opened:side']);
+  // Delivered once, not once per copy of the event.
+  await page.waitForTimeout(300);
+  expect(await toasts(page)).toEqual(['opened:side']);
+});
