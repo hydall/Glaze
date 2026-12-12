@@ -573,4 +573,31 @@ void main() {
       expect(out, '[cd|AB|[[AB|cd]]]');
     });
   });
+
+  group('the u flag', () {
+    PresetRegex script(String find, String replace) => PresetRegex.fromJson({
+      'id': 'u',
+      'scriptName': 'u',
+      'findRegex': find,
+      'replaceString': replace,
+      'placement': [2],
+      'isEnabled': true,
+    });
+
+    test('Unicode property classes run on Cyrillic', () {
+      // A SillyTavern script written with `/…/gu`. Without `u` the pattern
+      // does not compile, and the script quietly did nothing.
+      final out = applyRegexes('Привет мир', 2, 2, [
+        script(r'/\p{Lu}\p{Ll}+/gu', r'[$0]'),
+      ], const RegexApplyContext());
+      expect(out, '[Привет] мир');
+    });
+
+    test('a dot matches a whole emoji, as in JavaScript', () {
+      final out = applyRegexes('😀', 2, 2, [
+        script(r'/^.$/u', 'one'),
+      ], const RegexApplyContext());
+      expect(out, 'one');
+    });
+  });
 }
