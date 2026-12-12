@@ -74,14 +74,23 @@ PluginPackage readPluginPackage(Uint8List bytes) {
     manifestJson = convertTavoManifest(
       _decode(files[kTavoManifestFile]!, kTavoManifestFile),
     );
-    manifestJson['permissions'] = {
+    final scripts = [
+      for (final e in files.entries)
+        if (RegExp(r'\.(m?js|html?)$', caseSensitive: false).hasMatch(e.key))
+          utf8.decode(e.value, allowMalformed: true),
+    ];
+    final permissions = {
       ...(manifestJson['permissions'] as List).cast<String>(),
-      ...inferTavoPermissions([
-        for (final e in files.entries)
-          if (RegExp(r'\.(m?js|html?)$', caseSensitive: false).hasMatch(e.key))
-            utf8.decode(e.value, allowMalformed: true),
-      ]),
-    }.toList();
+      ...inferTavoPermissions(scripts),
+    };
+    manifestJson['permissions'] = permissions.toList();
+    // The addresses it reaches, so allowing its internet reaches them.
+    if (permissions.contains(PluginPermission.network)) {
+      manifestJson['hosts'] = mergeInferredHosts(
+        manifestJson['hosts'],
+        inferTavoHosts(scripts),
+      );
+    }
     manifestJson[kTavoInferenceKey] = kTavoInferenceVersion;
     files[kPluginManifestFile] = Uint8List.fromList(
       utf8.encode(const JsonEncoder.withIndent('  ').convert(manifestJson)),

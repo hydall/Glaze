@@ -1990,6 +1990,13 @@ send and generation hooks for plugins that do not ask for `input` or
 `composer` and `generate`. Which were found that way is worked out again on
 load from the original manifest (`InstalledPlugin.foundInCode`), and the
 permission rows mark each as asked for by the extension or found in its code.
+A converted package with `network` also gets the hosts its scripts name in
+absolute https/wss addresses (`inferTavoHosts`, at most 64, without XML
+namespaces, placeholders, local names and IPs) in its `hosts`, after any it
+lists: Tavo has no host list, so in the listed-hosts mode it reached nothing
+until the user typed every address in. A script that makes requests
+(`fetch`, XHR, WebSocket, EventSource, `sendBeacon`) to such an address adds
+`network` itself, off like every permission read off the code.
 `plugin.json` records the `tavoInference` version it was read with; a
 converted package read with an older one, or still holding the catch-all
 `library` (or `library.read`) from before the split, has its scripts read

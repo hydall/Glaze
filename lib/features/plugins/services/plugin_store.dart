@@ -255,11 +255,18 @@ class PluginStore {
     };
     final held = (json['permissions'] as List).cast<String>();
     final inferred = inferTavoPermissions(sources);
-    json['permissions'] = {
+    final permissions = {
       for (final x in held)
         if (!scoped.contains(x)) x,
       ...inferred,
-    }.toList();
+    };
+    json['permissions'] = permissions.toList();
+    if (permissions.contains(PluginPermission.network)) {
+      json['hosts'] = mergeInferredHosts(
+        json['hosts'],
+        inferTavoHosts(sources),
+      );
+    }
     found?.addAll(
       inferred.where((x) => !scoped.contains(x) && !held.contains(x)),
     );
