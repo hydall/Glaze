@@ -654,7 +654,29 @@
 
   /* ---------- Insets ---------- */
   var safeProbe = null;
+  // The status bar and the gesture strip. The app pushes its own measure of
+  // them as `--sat` / `--sab` on the document (chrome/index.js), and that is
+  // the one to trust: `env(safe-area-inset-*)` reads 0 in a WKWebView whose
+  // page does not opt into `viewport-fit=cover`, so on iOS panels were told
+  // there was no status bar, and a floating window kept clear of nothing —
+  // its drag handle and close button sat under the clock, out of reach.
+  // `env()` stays the fallback for a page the app has not laid out yet.
+  // Read off the element's own style, where the app writes them: the chat
+  // page's stylesheet defaults both to 0, and a computed read would take
+  // those defaults for a measure and never fall back. The plugin layer
+  // measures nothing itself: it gets these insets from the chat page
+  // (`pluginInsets` → `setInsets`).
+  function appSafeArea() {
+    var style = document.documentElement.style;
+    var top = style.getPropertyValue('--sat').trim();
+    var bottom = style.getPropertyValue('--sab').trim();
+    if (!top && !bottom) return null;
+    return { top: parseFloat(top) || 0, bottom: parseFloat(bottom) || 0 };
+  }
+
   function readSafeArea() {
+    var app = appSafeArea();
+    if (app) return app;
     if (!safeProbe) {
       safeProbe = document.createElement('div');
       safeProbe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;' +
@@ -922,6 +944,11 @@
       new MutationObserver(scheduleInsets).observe(container, { attributes: true, attributeFilter: ['style'] });
       new MutationObserver(function () { if (plugins.size) scheduleReconcile(); })
         .observe(container, { childList: true, subtree: true });
+    }
+    // `--sat` / `--sab` change when the app lays the page out again.
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(scheduleInsets)
+        .observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     }
     window.addEventListener('resize', scheduleInsets);
     window.addEventListener('resize', scheduleKeyboard);

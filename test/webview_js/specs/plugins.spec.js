@@ -212,6 +212,76 @@ test('panels are told to avoid the status bar, not the app header', async ({ pag
   await expect.poll(() => toasts(page)).toEqual(['0|0|80']);
 });
 
+// On iOS the page does not opt into `viewport-fit=cover`, so
+// `env(safe-area-inset-top)` is 0 there, while the app knows the status bar
+// and pushes it as `--sat`. Panels must get that, or a floating window sits
+// under the clock with its handle out of reach.
+test('panels get the status bar the app measured, not env()', async ({ page }) => {
+  await setup(page, [
+    plugin('p', {
+      methods: ['ui.toast'],
+      panels: [{
+        id: 'x',
+        placement: 'chat',
+        html: `<script>
+          const say = () => { const i = glaze.ui.insets(); glaze.ui.toast(i.topSafe + '|' + i.topBar + '|' + i.bottomSafe); };
+          setTimeout(say, 100);
+          glaze.ui.onInsetsChanged(say);
+        <\/script>`,
+      }],
+    }),
+  ]);
+  await expect.poll(() => toasts(page)).toEqual(['0|0|0']);
+  // The app lays the page out with a 47 px status bar and a 34 px strip.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--sat', '47px');
+    document.documentElement.style.setProperty('--sab', '34px');
+  });
+  await expect.poll(() => toasts(page)).toContain('47|47|34');
+});
+
+// The chat page's stylesheet sets `--sat` / `--sab` to 0 before the app has
+// laid it out. Those defaults are no measure: `env()` must still answer then.
+// (A nonzero default here, so a computed read would show.)
+test('a stylesheet default of --sat does not hide env()', async ({ page }) => {
+  await setup(page, [
+    plugin('p', {
+      methods: ['ui.toast'],
+      panels: [{
+        id: 'x',
+        placement: 'chat',
+        html: `<script>
+          const say = () => { const i = glaze.ui.insets(); glaze.ui.toast(i.topSafe + '|' + i.bottomSafe); };
+          setTimeout(say, 100);
+          glaze.ui.onInsetsChanged(say);
+        <\/script>`,
+      }],
+    }),
+  ]);
+  await expect.poll(() => toasts(page)).toEqual(['0|0']);
+  await page.evaluate(() => {
+    const s = document.createElement('style');
+    s.textContent = ':root { --sat: 13px; --sab: 7px; }';
+    document.head.appendChild(s);
+    window.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForTimeout(300);
+  // Nothing on the element's own style: the host still reads env() (0 here).
+  expect(await toasts(page)).toEqual(['0|0']);
+});
+
+// The plugin layer measures nothing itself; the chat page sends it the
+// status bar the app measured, through Dart.
+test('the plugin layer is sent the status bar the app measured', async ({ page }) => {
+  await setup(page, [layeredPlugin('p')], { layer: 'chat' });
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--sat', '47px');
+    document.documentElement.style.setProperty('--sab', '34px');
+  });
+  await expect.poll(async () => (await handlerCalls(page, 'pluginInsets')).at(-1))
+    .toMatchObject({ topSafe: 47, topBar: 47, bottomSafe: 34 });
+});
+
 test('the storage shim refuses a write past its quota, like a browser', async ({ page }) => {
   await setup(page, [
     plugin('p', {
