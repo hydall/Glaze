@@ -65,6 +65,21 @@ void main() {
       }
     });
 
+    test('the u flag lets \\p{…} classes compile', () {
+      // Without `u` the pattern does not compile and the key fell back to a
+      // literal match of `/\p{Lu}\p{Ll}+ово/u`, which never occurs in text.
+      const key = r'/\p{Lu}\p{Ll}+ово/u';
+      expect(parseRegexKey(key)!.unicode, isTrue);
+      expect(
+        glazeCheckMatch(key, 'Приехали в Иваново.', true, WholeWordMode.no),
+        isTrue,
+      );
+      expect(
+        glazeCheckMatch(key, 'никакого города', true, WholeWordMode.no),
+        isFalse,
+      );
+    });
+
     test('the i flag overrides a case-sensitive entry', () {
       expect(
         glazeCheckMatch('/kenta/i', 'Kenta', true, WholeWordMode.no),

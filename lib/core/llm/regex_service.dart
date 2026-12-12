@@ -208,6 +208,7 @@ String _applySingleScript(
       multiLine: parsed.multiLine,
       dotAll: parsed.dotAll,
       caseSensitive: parsed.caseSensitive,
+      unicode: parsed.unicode,
     );
 
     // Always use replaceAllMapped so backreferences ($1, {{match}}, $<name>)
@@ -326,7 +327,16 @@ String _resolveReplacement(
   });
 }
 
-({String pattern, bool multiLine, bool dotAll, bool caseSensitive})
+/// The pattern and flags of a script's find field. `u` matters as much as the
+/// others: without it `\p{L}` and `\u{…}` do not compile, and a script
+/// written for SillyTavern with `/…/gu` silently did nothing.
+({
+  String pattern,
+  bool multiLine,
+  bool dotAll,
+  bool caseSensitive,
+  bool unicode,
+})
 _parseRegexPattern(String raw) {
   if (raw.startsWith('/') && raw.length > 1) {
     final lastSlash = raw.lastIndexOf('/');
@@ -338,10 +348,17 @@ _parseRegexPattern(String raw) {
         multiLine: flags.contains('m'),
         dotAll: flags.contains('s'),
         caseSensitive: !flags.contains('i'),
+        unicode: flags.contains('u'),
       );
     }
   }
-  return (pattern: raw, multiLine: false, dotAll: false, caseSensitive: true);
+  return (
+    pattern: raw,
+    multiLine: false,
+    dotAll: false,
+    caseSensitive: true,
+    unicode: false,
+  );
 }
 
 String _escapeRegex(String s) {
