@@ -661,10 +661,15 @@
   // there was no status bar, and a floating window kept clear of nothing —
   // its drag handle and close button sat under the clock, out of reach.
   // `env()` stays the fallback for a page the app has not laid out yet.
+  // Read off the element's own style, where the app writes them: the chat
+  // page's stylesheet defaults both to 0, and a computed read would take
+  // those defaults for a measure and never fall back. The plugin layer
+  // measures nothing itself: it gets these insets from the chat page
+  // (`pluginInsets` → `setInsets`).
   function appSafeArea() {
-    var cs = getComputedStyle(document.documentElement);
-    var top = cs.getPropertyValue('--sat').trim();
-    var bottom = cs.getPropertyValue('--sab').trim();
+    var style = document.documentElement.style;
+    var top = style.getPropertyValue('--sat').trim();
+    var bottom = style.getPropertyValue('--sab').trim();
     if (!top && !bottom) return null;
     return { top: parseFloat(top) || 0, bottom: parseFloat(bottom) || 0 };
   }
