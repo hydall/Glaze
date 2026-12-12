@@ -1123,3 +1123,26 @@ test('an event emitted in the shared page reaches its own panel', async ({ page 
   await page.waitForTimeout(300);
   expect(await toasts(page)).toEqual(['opened:side']);
 });
+
+test('a Tavo plugin\'s own event reaches its handler as sent', async ({ page }) => {
+  // PUSYA SOCIAL opens its phone with `emit('pusya-social:open')`, no detail.
+  const errors = await setup(page, [onePagePlugin({
+    main: `
+      tavo.plugin.onSidebarAction('open-side', () => {
+        tavo.plugin.emit('t:open');
+        tavo.plugin.emit('t:list', [1, 2]);
+      });
+    `,
+    panels: [{
+      id: 'a', placement: 'chat', src: 'ui/a.html',
+      html: `<script>
+        tavo.plugin.on('t:open', (d) => tavo.utils.toast('open:' + d));
+        tavo.plugin.on('t:list', (d) => tavo.utils.toast('list:' + Array.isArray(d) + ':' + d.length));
+      </script>`,
+    }],
+  })]);
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="t"]').count()).toBe(1);
+  expect(await page.evaluate(() => window.glazePlugins.runAction('t', 'action:tools:open-side'))).toEqual({ ok: true });
+  await expect.poll(() => toasts(page)).toEqual(['open:null', 'list:true:2']);
+  expect(errors).toEqual([]);
+});
