@@ -11,6 +11,7 @@ import '../models/preset_block_groups.dart';
 import '../models/chat_message.dart';
 import '../models/lorebook.dart';
 import 'macro_engine.dart';
+import 'st_macro_values_builder.dart';
 import 'game_time.dart';
 import 'converters/no_assistant.dart';
 import 'history_assembler.dart';
@@ -213,6 +214,11 @@ PromptResult _buildPromptOnce(PromptPayload payload) {
     gameDate: payload.gameDate,
     gameDay: payload.gameDay,
     extBlocks: extBlocksMacroValues(payload.runtimePromptBlocks),
+    st: stMacroValuesFor(
+      character: char,
+      history: payload.history,
+      apiConfig: payload.apiConfig,
+    ),
   );
 
   var currentSessionVars = Map<String, String>.from(payload.sessionVars);
@@ -708,6 +714,7 @@ PromptResult _assembleMessages({
         sessionId: macroCtx.sessionId,
         macroName: macroCtx.macroName,
         extBlocks: macroCtx.extBlocks,
+        st: macroCtx.st,
       );
       final historyMsgs = HistoryAssembler(historyMacroCtx).assemble(history);
       final appendedForHistory = appendedEntries

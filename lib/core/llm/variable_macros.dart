@@ -1,3 +1,4 @@
+import 'st_macros.dart' show trimScopedContent;
 import 'st_variable_ops.dart';
 
 /// SillyTavern's variable and conditional macros, evaluated left to right the
@@ -33,12 +34,19 @@ class VariableMacroEvaluator {
   /// decided later rather than on a placeholder.
   final bool deferUnresolvedConditions;
 
+  /// Resolves any other macro by name, in reading order with the variable
+  /// macros, so `{{setvar::x::{{lastMessage}}}}` stores the message. [args]
+  /// evaluates and trims the arguments when called. Returns null for a name
+  /// it does not know, which is then left as text.
+  final String? Function(String name, List<String> Function() args)? extraMacro;
+
   VariableMacroEvaluator({
     required this.sessionVars,
     required this.globalVars,
     this.conditionMacros = const {},
     required this.onVarsChanged,
     this.deferUnresolvedConditions = false,
+    this.extraMacro,
   });
 
   String evaluate(String text) {
@@ -65,11 +73,17 @@ class VariableMacroEvaluator {
         final block = _findIfBlock(text, end);
         if (block != null) {
           final taken = _ifTaken(body);
-          out.write(
-            taken == null
-                ? text.substring(open, block.end)
-                : evaluate(taken ? block.then : block.otherwise),
-          );
+          if (taken == null) {
+            out.write(text.substring(open, block.end));
+          } else {
+            // ST trims the branch (and its indentation) unless `{{#if}}`.
+            final branch = evaluate(taken ? block.then : block.otherwise);
+            out.write(
+              _preserveWhitespace.hasMatch(body)
+                  ? branch
+                  : trimScopedContent(branch),
+            );
+          }
           i = block.end;
           continue;
         }
@@ -95,10 +109,41 @@ class VariableMacroEvaluator {
         }
       }
 
+      if (_extra(body) case final value?) {
+        out.write(value);
+        i = end;
+        continue;
+      }
+
       out.write('{{${evaluate(body)}}}');
       i = end;
     }
     return out.toString();
+  }
+
+  /// `{{name}}`, `{{name::a::b}}`, `{{name: arg}}` or `{{name arg}}` through
+  /// [extraMacro].
+  String? _extra(String body) {
+    final hook = extraMacro;
+    if (hook == null) return null;
+    final m = _callName.firstMatch(body);
+    if (m == null) return null;
+    final rest = body.substring(m.end);
+    List<String> args() {
+      final List<String> raw;
+      if (rest.startsWith('::')) {
+        raw = _splitArgs(rest.substring(2));
+      } else if (rest.startsWith(':')) {
+        raw = [rest.substring(1)];
+      } else if (rest.trim().isEmpty) {
+        raw = const [];
+      } else {
+        raw = [rest];
+      }
+      return [for (final a in raw) evaluate(a).trim()];
+    }
+
+    return hook(m.group(1)!, args);
   }
 
   StVariableOps _ops(bool global) =>
@@ -185,6 +230,10 @@ class VariableMacroEvaluator {
     var value = bare && conditionMacros.containsKey(condition)
         ? conditionMacros[condition]!
         : evaluate(condition);
+    // A bare macro name (`{{if charVersion}}`) is resolved, as in ST.
+    if (bare && !conditionMacros.containsKey(condition)) {
+      value = extraMacro?.call(condition, () => const []) ?? value;
+    }
     // `{{if .name}}` / `{{if $name}}`: the variable, as `getvar` reads it.
     final variable = _conditionVariable.firstMatch(value.trim());
     if (variable != null) {
@@ -246,6 +295,12 @@ final _shorthand = RegExp(
 
 /// Shorthand operators that take no value.
 const _noValue = {'++', '--'};
+
+/// A macro's name at the start of its body, followed by its arguments, if
+/// any, after `::`, `:` or whitespace.
+final _callName = RegExp(r'^\s*([A-Za-z_]\w*)(?=$|\s|:)');
+
+final _preserveWhitespace = RegExp(r'^\s*#');
 
 final _conditionVariable = RegExp('^([.\\\$])($_varName)\$');
 
