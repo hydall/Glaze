@@ -105,6 +105,10 @@ class PluginLibraryNotifier extends AsyncNotifier<List<InstalledPlugin>> {
   Future<void> setHubSlug(String id, String slug) =>
       _update(id, (x) => x.copyWith(hubSlug: slug));
 
+  /// The user has been shown what was newly found in [id]'s code.
+  Future<void> markPermissionsReviewed(String id) =>
+      _update(id, (x) => x.copyWith(reviewPermissions: false));
+
   Future<void> setEnabled(String id, bool enabled) =>
       _update(id, (x) => x.copyWith(enabled: enabled));
 

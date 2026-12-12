@@ -4171,6 +4171,7 @@
   "plugins_local_network_hint": "Роутер, NAS, локальные серверы и незащищённый http. Без этого только https в интернете.",
   "plugins_permissions_sheet_title": "Разрешения",
   "plugins_permissions_sheet_body": "Всё выключено. Включите то, что плагину можно делать. Потом это можно поменять на странице плагина.",
+  "plugins_permissions_review_body": "Glaze теперь лучше читает код этого плагина и нашёл, чем ещё он пользуется: разрешения или адреса в интернете. Найденное выключено. Включите то, что плагину можно делать. Потом это можно поменять на странице плагина.",
   "plugins_permission_name_chats_read": "Чтение других чатов",
   "plugins_permission_name_chats_create": "Создание чатов",
   "plugins_permission_name_chats_update": "Изменение других чатов",

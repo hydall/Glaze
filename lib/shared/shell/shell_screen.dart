@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/guides/guide_service.dart';
+import '../../features/plugins/screens/plugin_detail_screen.dart'
+    show offerPluginPermissionReview;
 import '../../features/settings/app_settings_provider.dart';
 import '../../features/studio/studio_availability.dart';
 import '../widgets/glass_nav_bar.dart';
@@ -40,6 +42,9 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
       if (!mounted) return;
       retireActiveStudio(context, ref);
       maybeShowGuide(context, AppGuide.tabs);
+      // Installed plugins read again with something new found in their
+      // code: the permissions sheet, as after an install.
+      offerPluginPermissionReview(context, ref);
     });
   }
 

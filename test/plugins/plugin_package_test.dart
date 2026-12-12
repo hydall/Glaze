@@ -338,6 +338,81 @@ void main() {
       );
     });
 
+    test('hosts are read off the scripts, without the ones never reached', () {
+      expect(
+        inferTavoHosts([
+          "fetch('https://music-api.gdstudio.xyz/api.php?x=1');",
+          'const ws = new WebSocket("wss://Stream.Example.net:8443/live");',
+          '<img src="https://images.nga.gov/a.jpg">',
+          // An XML namespace, a placeholder, a local name, an IP, plain http.
+          '<svg xmlns="http://www.w3.org/2000/svg"></svg> https://www.w3.org/x',
+          'https://api.example.com/ https://localhost:3000/ https://192.168.1.2/',
+          'http://plain.host.ru/ https://my.box.local/',
+          // A host seen twice is listed once, in first-seen order.
+          "fetch(`https://music-api.gdstudio.xyz/v2`)",
+        ]),
+        ['music-api.gdstudio.xyz', 'images.nga.gov'],
+      );
+    });
+
+    test('a request in the code is the network permission', () {
+      expect(inferTavoPermissions(["fetch('https://api.vkeys.cn/x')"]), {
+        'network',
+      });
+      expect(inferTavoPermissions(["new WebSocket('wss://live.host.io/')"]), {
+        'network',
+      });
+      // An address with no request to make, or a request to the page itself.
+      expect(inferTavoPermissions(['const site = "https://t.me/x";']), isEmpty);
+      expect(inferTavoPermissions(["fetch('ui/data.json')"]), isEmpty);
+    });
+
+    test('a Tavo package with network lists the hosts its code reaches', () {
+      final package = readPluginPackage(
+        zip(
+          packageFiles(
+            manifestFile: 'manifest.json',
+            m: tavoManifest({
+              'permissions': ['network'],
+            }),
+            main: "fetch('https://api.vkeys.cn/v2/music?q=' + q);",
+          ),
+        ),
+      );
+      expect(package.manifest.hosts, ['api.vkeys.cn']);
+      final stored = jsonDecode(utf8.decode(package.files['plugin.json']!));
+      expect(stored['hosts'], ['api.vkeys.cn']);
+      expect(stored['tavoInference'], kTavoInferenceVersion);
+
+      // Without network the list is left alone: nothing could reach them.
+      final offline = readPluginPackage(
+        zip(
+          packageFiles(
+            manifestFile: 'manifest.json',
+            main: "const link = 'https://api.vkeys.cn/';",
+          ),
+        ),
+      );
+      expect(offline.manifest.hosts, isEmpty);
+    });
+
+    test('inferred hosts go after the listed ones, without repeats', () {
+      expect(
+        mergeInferredHosts(
+          [
+            'a.com',
+            {'host': 'B.com', 'description': 'b'},
+          ],
+          ['b.com', 'c.com'],
+        ),
+        [
+          'a.com',
+          {'host': 'B.com', 'description': 'b'},
+          'c.com',
+        ],
+      );
+    });
+
     test('maps fields, permissions, mounts and settings', () {
       final out = convertTavoManifest(tavoManifest());
       final m = parsePluginManifest(out);
@@ -594,6 +669,113 @@ void main() {
         expect((await store.loadAll()).single.revoked, contains('generate'));
       },
     );
+
+    test('a package converted before hosts were read gains them', () async {
+      final installed = await store.install(
+        readPluginPackage(
+          zip(
+            packageFiles(
+              manifestFile: 'manifest.json',
+              m: tavoManifest({
+                'permissions': ['network'],
+              }),
+              main: "fetch('https://music-api.gdstudio.xyz/api.php');",
+            ),
+          ),
+        ),
+      );
+      final file = File('${store.packageDir(installed.id)}/plugin.json');
+      final json =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      // As stored by the previous inference: no hosts.
+      json['tavoInference'] = 2;
+      json.remove('hosts');
+      await file.writeAsString(jsonEncode(json));
+
+      final reloaded = (await store.loadAll()).single;
+      expect(reloaded.manifest.hosts, ['music-api.gdstudio.xyz']);
+      expect(await file.readAsString(), contains('music-api.gdstudio.xyz'));
+    });
+
+    test(
+      'hosts found for internet that is on arrive off, and are shown once',
+      () async {
+        final installed = await store.install(
+          readPluginPackage(
+            zip(
+              packageFiles(
+                manifestFile: 'manifest.json',
+                m: tavoManifest({
+                  'permissions': ['network'],
+                }),
+                main: "fetch('https://music-api.gdstudio.xyz/api.php');",
+              ),
+            ),
+          ),
+        );
+        // The user had switched its internet on, listed hosts, none added.
+        await store.save(
+          installed.copyWith(revoked: const {}, networkHosts: () => const {}),
+        );
+        final file = File('${store.packageDir(installed.id)}/plugin.json');
+        final json =
+            jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        json['tavoInference'] = 2;
+        json.remove('hosts');
+        await file.writeAsString(jsonEncode(json));
+
+        final reloaded = (await store.loadAll()).single;
+        expect(reloaded.manifest.hosts, ['music-api.gdstudio.xyz']);
+        // Not reached until the user switches it on.
+        expect(reloaded.blockedHosts, {'music-api.gdstudio.xyz'});
+        expect(reloaded.allowsHost('music-api.gdstudio.xyz'), isFalse);
+        expect(reloaded.reviewPermissions, isTrue);
+
+        // Kept until the sheet has been shown, then cleared.
+        expect((await store.loadAll()).single.reviewPermissions, isTrue);
+        await store.save(reloaded.copyWith(reviewPermissions: false));
+        final again = (await store.loadAll()).single;
+        expect(again.reviewPermissions, isFalse);
+        expect(again.blockedHosts, {'music-api.gdstudio.xyz'});
+      },
+    );
+
+    test('permissions found when read again are shown once too', () async {
+      final installed = await store.install(
+        readPluginPackage(
+          zip(
+            packageFiles(
+              manifestFile: 'manifest.json',
+              main: "tavo.plugin.on('generation:prepare', (e) => {});",
+            ),
+          ),
+        ),
+      );
+      expect(installed.reviewPermissions, isFalse);
+      final file = File('${store.packageDir(installed.id)}/plugin.json');
+      final json =
+          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      json.remove('tavoInference');
+      json['permissions'] = [
+        ...(json['permissions'] as List).where((x) => x != 'generate'),
+      ];
+      await file.writeAsString(jsonEncode(json));
+      expect((await store.loadAll()).single.reviewPermissions, isTrue);
+    });
+
+    test('nothing new found asks for nothing', () async {
+      await store.install(
+        readPluginPackage(
+          zip(
+            packageFiles(
+              manifestFile: 'manifest.json',
+              main: 'tavo.character.get(1);',
+            ),
+          ),
+        ),
+      );
+      expect((await store.loadAll()).single.reviewPermissions, isFalse);
+    });
 
     test('a Glaze package declares everything it asks for', () async {
       final installed = await store.install(package(['composer']));

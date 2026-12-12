@@ -2,6 +2,9 @@ import '../services/plugin_localizer.dart';
 import 'plugin_manifest.dart';
 import 'plugin_settings_schema.dart';
 
+/// Registry key of [InstalledPlugin.reviewPermissions].
+const String kPluginReviewKey = 'reviewPermissions';
+
 /// A plugin unpacked under `<data>/plugins/<id>/` plus its saved state.
 class InstalledPlugin {
   const InstalledPlugin({
@@ -18,6 +21,7 @@ class InstalledPlugin {
     this.localNetwork = false,
     this.hubSlug,
     this.foundInCode = const {},
+    this.reviewPermissions = false,
     this.dataRevision = 0,
     this.suspended = false,
   });
@@ -59,6 +63,12 @@ class InstalledPlugin {
   /// Of a converted package's permissions, those its manifest does not name
   /// and that were read off its scripts instead.
   final Set<String> foundInCode;
+
+  /// Set when an installed package was read again and something new was
+  /// found in its code (permissions, or hosts for internet that is on). It
+  /// all starts off, and the user is shown the permissions sheet once, as
+  /// after an install; cleared when it has been shown.
+  final bool reviewPermissions;
 
   /// Bumped when the plugin's data is replaced or cleared, so its running
   /// frames start over on the new data. Not saved.
@@ -106,6 +116,7 @@ class InstalledPlugin {
     int? dataRevision,
     bool? suspended,
     String? hubSlug,
+    bool? reviewPermissions,
   }) => InstalledPlugin(
     manifest: manifest,
     directory: directory,
@@ -120,6 +131,7 @@ class InstalledPlugin {
     localNetwork: localNetwork ?? this.localNetwork,
     hubSlug: hubSlug ?? this.hubSlug,
     foundInCode: foundInCode,
+    reviewPermissions: reviewPermissions ?? this.reviewPermissions,
     dataRevision: dataRevision ?? this.dataRevision,
     suspended: suspended ?? this.suspended,
   );
@@ -163,5 +175,6 @@ class InstalledPlugin {
     'blockedHosts': blockedHosts.toList(),
     'localNetwork': localNetwork,
     'hub': ?hubSlug,
+    if (reviewPermissions) kPluginReviewKey: true,
   };
 }
