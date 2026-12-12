@@ -100,7 +100,7 @@ class VariableMacroEvaluator {
 
   /// Whether the `{{if}}` branch is taken; null when the decision is deferred.
   bool? _ifTaken(String body) {
-    var condition = body.trimLeft().substring(2);
+    var condition = body.substring(_ifKeyword.firstMatch(body)!.end);
     if (condition.startsWith('::')) condition = condition.substring(2);
     condition = condition.trim();
     var negate = false;
@@ -136,7 +136,13 @@ bool _truthy(String value) {
   return v.isNotEmpty && v != 'false' && v != '0';
 }
 
-bool _isIf(String body) => RegExp(r'^\s*if(?:\s|::)').hasMatch(body);
+/// `{{if …}}`, and `{{#if …}}`: SillyTavern reads the `#` as its "keep
+/// whitespace" flag and accepts the Handlebars spelling as the same macro.
+/// Presets written that way were left in the prompt as raw text.
+bool _isIf(String body) => _ifOpen.hasMatch(body);
+
+final _ifOpen = RegExp(r'^\s*#?\s*if(?:\s|::)');
+final _ifKeyword = RegExp(r'^\s*#?\s*if');
 
 /// Index just past the `}}` closing the macro that opens at [open], counting
 /// nested `{{…}}`; -1 when it never closes.
