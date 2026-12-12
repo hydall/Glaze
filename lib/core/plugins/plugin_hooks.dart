@@ -18,6 +18,30 @@ class PluginSendHookResult {
   final String? message;
 }
 
+/// A message a plugin asked to add to the prompt for one request
+/// (`event.addContext` in `generation:prepare`), placed right after the chat
+/// history. [role] is `system`, `user` or `assistant`.
+class PluginPromptContext {
+  const PluginPromptContext({
+    required this.pluginId,
+    required this.text,
+    required this.role,
+  });
+
+  final String pluginId;
+  final String text;
+  final String role;
+}
+
+/// Outcome of the plugin `generation:prepare` chain: the latest user text
+/// after every handler, and the messages they added after the history.
+class PluginPrepareResult {
+  const PluginPrepareResult({required this.text, this.contexts = const []});
+
+  final String text;
+  final List<PluginPromptContext> contexts;
+}
+
 /// Outcome of running the plugin file handlers on an attached file: the text
 /// to insert, or why there is none ([handled] is false when no handler took
 /// the file).
@@ -41,8 +65,8 @@ abstract interface class PluginHookRunner {
   });
 
   /// `generation:prepare`: may rewrite the latest user text for this one
-  /// request. Never persisted.
-  Future<String> prepareGeneration(
+  /// request, and add messages after the chat history. Never persisted.
+  Future<PluginPrepareResult> prepareGeneration(
     String text, {
     required String source,
     required String generationId,

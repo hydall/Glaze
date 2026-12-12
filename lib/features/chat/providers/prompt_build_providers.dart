@@ -6,6 +6,7 @@ import '../../../core/llm/prompt_builder.dart';
 import '../../../core/llm/prompt_inputs_collector.dart';
 import '../../../core/llm/prompt_payload_builder.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/plugins/plugin_hooks.dart';
 import '../../extensions/services/ext_blocks_prompt_injection.dart';
 import '../../extensions/services/runtime_prompt_injection_service.dart';
 import '../../settings/api_list_provider.dart';
@@ -21,6 +22,41 @@ List<RuntimePromptBlock> mapRuntimePromptBlocks(
       role: block.role,
     ),
   ),
+);
+
+/// The messages plugins added with `event.addContext` for the request being
+/// built, by session. Set from `generation:prepare` just before the prompt
+/// inputs are collected and cleared right after, so they reach that one
+/// request and nothing else (not a preview, not the next turn).
+class PluginPromptContexts {
+  final Map<String, List<RuntimePromptBlock>> _bySession = {};
+
+  void set(String sessionId, List<PluginPromptContext> contexts) {
+    if (contexts.isEmpty) {
+      _bySession.remove(sessionId);
+      return;
+    }
+    _bySession[sessionId] = List.unmodifiable([
+      for (var i = 0; i < contexts.length; i++)
+        RuntimePromptBlock(
+          id: 'plugin:${contexts[i].pluginId}:$i',
+          content: contexts[i].text,
+          // Depth 0: right after the last message of the history, where
+          // Tavo's `afterChatHistory` puts it.
+          depth: 0,
+          role: contexts[i].role,
+        ),
+    ]);
+  }
+
+  void clear(String sessionId) => _bySession.remove(sessionId);
+
+  List<RuntimePromptBlock> blocksFor(String sessionId) =>
+      _bySession[sessionId] ?? const [];
+}
+
+final pluginPromptContextsProvider = Provider<PluginPromptContexts>(
+  (ref) => PluginPromptContexts(),
 );
 
 final promptInputsCollectorProvider = Provider<PromptInputsCollector>((ref) {
@@ -47,6 +83,7 @@ List<RuntimePromptBlock> _readRuntimePromptBlocks(Ref ref, String sessionId) =>
         ref.read(runtimePromptInjectionProvider.notifier).bySession(sessionId),
       ),
       ...ref.read(extBlocksPromptInjectionProvider).promptBlocksFor(sessionId),
+      ...ref.read(pluginPromptContextsProvider).blocksFor(sessionId),
     ]);
 
 final promptPayloadBuilderProvider = Provider<PromptPayloadBuilder>((ref) {

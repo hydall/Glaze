@@ -1028,6 +1028,7 @@
   async function intercept(type, payload, only) {
     payload = Object.assign({}, payload || {});
     var text = typeof payload.text === 'string' ? payload.text : '';
+    var contexts = [];
     var order = Array.from(plugins.values());
     for (var i = 0; i < order.length; i++) {
       var plugin = order[i];
@@ -1039,11 +1040,18 @@
       var result = await ask(main, { type: P + 'intercept', event: type, payload: Object.assign({}, payload, { text: text }) }, cap);
       if (!result || typeof result.text !== 'string') continue;
       text = result.text;
+      if (Array.isArray(result.contexts)) {
+        result.contexts.forEach(function (c) {
+          if (c && typeof c.text === 'string' && typeof c.role === 'string') {
+            contexts.push({ pluginId: plugin.pluginId, text: c.text, role: c.role });
+          }
+        });
+      }
       if (result.cancelled) {
         return { text: text, cancelled: true, cancelledBy: plugin.pluginId, message: result.message || null };
       }
     }
-    return { text: text, cancelled: false };
+    return contexts.length ? { text: text, cancelled: false, contexts: contexts } : { text: text, cancelled: false };
   }
 
   function hasSubscribers(type) {

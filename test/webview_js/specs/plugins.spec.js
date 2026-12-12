@@ -1030,3 +1030,45 @@ test('the shared page is where the chat panels are', async ({ page }) => {
   expect(await page.evaluate(() =>
     window.glazePlugins.intercept('send:before', { text: 'x' }, ['t']).then((r) => r.text))).toBe('x');
 });
+
+// Tavo lets `generation:prepare` add a message of its own after the chat
+// history (`event.addContext`). PUSYA WARDROBE puts its note there in Tavo and
+// falls back to gluing it onto the player's message where that is missing.
+test('generation:prepare can add a context after the chat history', async ({ page }) => {
+  await setup(page, [
+    plugin('w', {
+      compat: 'tavo',
+      main: `
+        tavo.plugin.on('generation:prepare', (e) => {
+          e.addContext({ text: '[WARDROBE] note', role: 'system', position: { type: 'afterChatHistory' } });
+        });
+      `,
+    }),
+    plugin('x', {
+      compat: 'tavo',
+      main: `
+        tavo.plugin.on('generation:prepare', (e) => {
+          // A position Glaze cannot place throws, so the plugin's own
+          // fallback (editing the text) still runs.
+          try { e.addContext({ text: 'deep', position: { type: 'atDepth', depth: 3 } }); }
+          catch (err) { e.text += ' [x]'; }
+        });
+      `,
+    }),
+    plugin('y', {
+      compat: 'tavo',
+      main: `
+        tavo.plugin.on('generation:prepare', (e) => {
+          e.addContext({ text: 'lost' });
+          throw new Error('boom');
+        });
+      `,
+    }),
+  ]);
+  await expect.poll(() => page.evaluate(() => window.glazePlugins.hasSubscribers('generation:prepare'))).toBe(true);
+  await page.waitForTimeout(300);
+  const result = await page.evaluate(() => window.glazePlugins.intercept('generation:prepare', { text: 'hi' }));
+  expect(result.text).toBe('hi [x]');
+  // A handler that throws keeps nothing it added.
+  expect(result.contexts).toEqual([{ pluginId: 'w', text: '[WARDROBE] note', role: 'system' }]);
+});

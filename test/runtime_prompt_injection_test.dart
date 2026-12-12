@@ -9,6 +9,8 @@ import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/models/memory_book.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
+import 'package:glaze_flutter/core/plugins/plugin_hooks.dart';
+import 'package:glaze_flutter/features/chat/providers/prompt_build_providers.dart';
 import 'package:glaze_flutter/features/extensions/services/runtime_prompt_injection_service.dart';
 
 void main() {
@@ -84,6 +86,69 @@ void main() {
       ]);
       expect(result.messages[1].blockId, 'runtime_prompt:mood');
       expect(result.messages[1].isDepth, isTrue);
+    },
+  );
+
+  test(
+    'a plugin context goes right after the chat history, for one session',
+    () {
+      // `event.addContext` from `generation:prepare` (Tavo's afterChatHistory).
+      final contexts = PluginPromptContexts()
+        ..set('s1', const [
+          PluginPromptContext(
+            pluginId: 'w',
+            text: '[WARDROBE] note',
+            role: 'system',
+          ),
+          PluginPromptContext(pluginId: 'w', text: 'rule', role: 'user'),
+        ]);
+      expect(contexts.blocksFor('s2'), isEmpty);
+
+      final result = buildPrompt(
+        PromptPayload(
+          character: Character(id: 'c1', name: 'Alice'),
+          preset: const Preset(
+            id: 'p1',
+            name: 'Prompt',
+            blocks: [
+              PresetBlock(
+                id: 'chat_history',
+                name: 'History',
+                role: 'system',
+                content: '',
+              ),
+            ],
+          ),
+          history: const [
+            ChatMessage(id: 'm1', role: 'assistant', content: 'First'),
+            ChatMessage(id: 'm2', role: 'user', content: 'Last'),
+          ],
+          apiConfig: const ApiConfig(
+            id: 'api',
+            name: 'API',
+            contextSize: 10000,
+            maxTokens: 100,
+          ),
+          runtimePromptBlocks: contexts.blocksFor('s1'),
+        ),
+      );
+
+      expect(result.messages.map((m) => '${m.role}:${m.content}').toList(), [
+        'assistant:First',
+        'user:Last',
+        'system:[WARDROBE] note',
+        'user:rule',
+      ]);
+
+      // Cleared once the request's inputs are collected; an empty set clears.
+      contexts.clear('s1');
+      expect(contexts.blocksFor('s1'), isEmpty);
+      contexts
+        ..set('s1', const [
+          PluginPromptContext(pluginId: 'w', text: 'x', role: 'system'),
+        ])
+        ..set('s1', const []);
+      expect(contexts.blocksFor('s1'), isEmpty);
     },
   );
 

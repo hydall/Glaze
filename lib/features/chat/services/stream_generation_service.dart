@@ -94,6 +94,8 @@ class StreamGenerationService {
     ChatSession session, {
     required String source,
   }) async {
+    // Nothing a run that never reached its prompt left behind.
+    _ref.read(pluginPromptContextsProvider).clear(session.id);
     final hooks = _ref.read(pluginHookRegistryProvider).forChat(_charId);
     if (hooks == null) return session;
     final index = session.messages.lastIndexWhere((m) => m.role == 'user');
@@ -101,11 +103,15 @@ class StreamGenerationService {
     final original = session.messages[index];
     final String rewritten;
     try {
-      rewritten = await hooks.prepareGeneration(
+      final result = await hooks.prepareGeneration(
         original.content,
         source: source,
         generationId: '$_charId:$_genId',
       );
+      rewritten = result.text;
+      // Messages plugins added after the history (`event.addContext`), read
+      // by the prompt inputs collected next and cleared once they are.
+      _ref.read(pluginPromptContextsProvider).set(session.id, result.contexts);
     } catch (e) {
       debugPrint('[StreamGen] plugin generation:prepare failed: $e');
       return session;
@@ -185,21 +191,26 @@ class StreamGenerationService {
         );
       }
       final builder = _ref.read(promptPayloadBuilderProvider);
-      final inputs = await builder.collectGenerationContext(
-        charId: _charId,
-        session: promptSession,
-        apiConfigOverride: turnConfig.activeApiConfig,
-        guidanceText: guidanceText,
-        continueInstruction: continueTargetId == null
-            ? null
-            : kContinueInstruction,
-        includeEffectiveCanon: turnConfig.enabled,
-        excludeSnapshotMessageId: regenTargetId,
-        shouldAbort: _isAborted,
-        cancelToken: cancelToken,
-        onPhase: _phase,
-        logRetrievalTiming: true,
-      );
+      final inputs = await builder
+          .collectGenerationContext(
+            charId: _charId,
+            session: promptSession,
+            apiConfigOverride: turnConfig.activeApiConfig,
+            guidanceText: guidanceText,
+            continueInstruction: continueTargetId == null
+                ? null
+                : kContinueInstruction,
+            includeEffectiveCanon: turnConfig.enabled,
+            excludeSnapshotMessageId: regenTargetId,
+            shouldAbort: _isAborted,
+            cancelToken: cancelToken,
+            onPhase: _phase,
+            logRetrievalTiming: true,
+          )
+          .whenComplete(
+            () =>
+                _ref.read(pluginPromptContextsProvider).clear(promptSession.id),
+          );
       if (_isAborted()) {
         return ChatState(
           session: saveSession ?? session,
