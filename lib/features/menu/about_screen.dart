@@ -321,6 +321,14 @@ class _AuthorsSection extends StatelessWidget {
           initial: 'D',
           accentColor: const Color(0xFF79CE96),
           imageAsset: 'assets/danvitv.png',
+          note: 'about_danvitv_until'.tr(),
+        ),
+        _AuthorTile(
+          name: 'pusyagirrrl',
+          role: 'about_role_pusyagirrrl'.tr(),
+          initial: 'P',
+          accentColor: const Color(0xFFD2691E),
+          imageAsset: 'assets/pusyagirrrl.webp',
         ),
         _TestersTile(
           onTap: () => goOrFloat(context, 'hall-of-fame', push: true),
@@ -615,12 +623,16 @@ class _AuthorTile extends StatelessWidget {
   final Color accentColor;
   final String? imageAsset;
 
+  /// Small gray label after the name, e.g. "until 0.8.0" for a past author.
+  final String? note;
+
   const _AuthorTile({
     required this.name,
     required this.role,
     required this.initial,
     required this.accentColor,
     this.imageAsset,
+    this.note,
   });
 
   @override
@@ -674,13 +686,41 @@ class _AuthorTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  name,
-                  style: TextStyle(
-                    color: cs.onSurface,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: cs.onSurface,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (note != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.onSurface.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          note!,
+                          style: TextStyle(
+                            color: cs.onSurfaceVariant,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Text(

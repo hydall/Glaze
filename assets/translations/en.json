@@ -2690,6 +2690,8 @@
   "hall_of_fame_close_hint": "tap anywhere to close",
   "about_role_hydall": "Project Lead, UX/UI Designer, Programmer",
   "about_role_danvitv": "Backend Architect, Programmer",
+  "about_danvitv_until": "until 0.8.0",
+  "about_role_pusyagirrrl": "Help with regexes, plugins and CSS rendering",
   "about_license_header": "License",
   "about_license_text": "GNU Affero General Public License v3.0\n\nYou are free to use, modify, and distribute this software under the terms of the AGPL-3.0 license. Any modifications must also be made available under the same license.",
   "update_section_header": "Updates",

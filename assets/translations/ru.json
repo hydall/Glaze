@@ -2733,6 +2733,8 @@
   "menu_test_update_dialog": "Тест окна обновления (CI-билд)",
   "menu_test_update_dialog_release": "Тест окна обновления (релиз)",
   "about_role_danvitv": "Бэкенд-архитектор, программист",
+  "about_danvitv_until": "до 0.8.0",
+  "about_role_pusyagirrrl": "Помощь с регексами, плагинами и рендером CSS",
   "about_role_hydall": "Руководитель проекта, UX/UI дизайнер, программист",
   "about_telegram": "Telegram",
   "block_append_badge": "↩ Посл. пользователь",
