@@ -605,6 +605,16 @@
     var payload;
     try { payload = detail === undefined ? null : JSON.parse(JSON.stringify(detail)); } catch (e) { payload = null; }
     post({ type: P + 'emit', event: name, detail: payload });
+    // A page that holds the main script and the chat panels (`onePage`, how a
+    // Tavo plugin runs) is one frame for what in Tavo are two listeners: the
+    // host skips the sending frame, so an event the main script raised for
+    // its panel — "open" from a sidebar or composer action — never reached
+    // it. Deliver it here too, after the current task like a posted event.
+    if (boot.main === true) {
+      setTimeout(function () {
+        runHandlers(emitHandlers.get(name), payload == null ? null : clone(payload));
+      }, 0);
+    }
   }
 
   function actionRegistrar(where) {
