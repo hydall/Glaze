@@ -9,21 +9,21 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.12.6',
-    date: '2026-12-11',
+    tag: 'v26.12.7',
+    date: '2026-12-12',
     assets: [
-      { name: 'v26.12.6-arm64-v8a.apk', size: 50385062 },
-      { name: 'v26.12.6-armeabi-v7a.apk', size: 49741084 },
-      { name: 'v26.12.6-linux.pkg.tar.zst', size: 26107700 },
-      { name: 'v26.12.6-linux.tar.zst', size: 24992066 },
-      { name: 'v26.12.6-windows-setup.exe', size: 42074274 },
-      { name: 'v26.12.6-windows.zip', size: 29676244 },
-      { name: 'v26.12.6.apk', size: 91977903 },
-      { name: 'v26.12.6.ipa', size: 26257464 },
+      { name: 'v26.12.7-arm64-v8a.apk', size: 50513817 },
+      { name: 'v26.12.7-armeabi-v7a.apk', size: 49869839 },
+      { name: 'v26.12.7-linux.pkg.tar.zst', size: 26200279 },
+      { name: 'v26.12.7-linux.tar.zst', size: 25086933 },
+      { name: 'v26.12.7-windows-setup.exe', size: 42154838 },
+      { name: 'v26.12.7-windows.zip', size: 29756472 },
+      { name: 'v26.12.7.apk', size: 92172198 },
+      { name: 'v26.12.7.ipa', size: 26342819 },
     ],
   },
 
-  devVersion: '26.12.6',
+  devVersion: '26.12.7',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -138,7 +138,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.6.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.7.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -291,7 +291,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.6.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.7.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -605,6 +605,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.7',
+      kind: 'changelog',
+      date: '2026-12-12',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.7',
+      title: { ru: 'Glaze 26.12.7', en: 'Glaze 26.12.7' },
+      lead: {
+        ru: 'В выпуске — короткая запись переменных в макросах и десятки новых макросов, сетевые разрешения и контексты для плагинов, а ещё исправленное копирование сообщений и поддержка флага `u` в регулярных выражениях.',
+        en: 'This release adds shorthand variables and a batch of new macros, network permissions and contexts for plugins, plus fixed message copying and the `u` flag in regexes.',
+      },
+    },
+    {
       slug: '26.12.6',
       kind: 'changelog',
       date: '2026-12-11',
@@ -854,9 +867,61 @@ window.GLAZE = {
       ],
     },
     {
+      version: '26.12.7',
+      date: '2026-12-12',
+      status: 'latest',
+      tag: 'v26.12.7',
+      article: '26.12.7',
+      title: { ru: 'Макросы, плагины и копирование', en: 'Macros, plugins and copying' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              'переменные в макросах: `{{.name}}` и `{{$name}}` с операторами ST',
+              'макросы для переменных: `addvar`, `incvar`, `hasvar`, `deletevar`, `getvarkey` и `setvarkey`',
+              'служебные макросы: `space`, `newline`, `noop`, `reverse`, `comment`, `banned`, `{{trim}}`; `roll` и `random` стали гибче',
+              'макросы чата, карточки, модели и времени; `{{date}}` и `{{time}}` печатают как в ST',
+              'плагины: сетевые хосты и разрешения выводятся из кода плагина',
+              'плагины: `generation:prepare` добавляет контекст после истории',
+              'о приложении: pusyagirrrl в авторах, danvitv с пометкой «до 0.8.0»',
+            ],
+            en: [
+              'variables in macros: `{{.name}}` and `{{$name}}` with ST operators',
+              'variable macros: `addvar`, `incvar`, `hasvar`, `deletevar`, `getvarkey` and `setvarkey`',
+              'utility macros: `space`, `newline`, `noop`, `reverse`, `comment`, `banned`, `{{trim}}`; `roll` and `random` got more flexible',
+              'chat, card, model and time macros; `{{date}}` and `{{time}}` print like ST',
+              'plugins: network hosts and permissions are inferred from a plugin\'s code',
+              'plugins: `generation:prepare` adds a context after the history',
+              'about: pusyagirrrl among the authors, danvitv marked until 0.8.0',
+            ],
+          },
+        },
+        {
+          title: { ru: 'Исправления', en: 'Fixes' },
+          items: {
+            ru: [
+              'копирование сообщения берёт сохранённый текст, а не HTML после регулярки',
+              'регулярные выражения и ключи лорбуков с флагом `u` работают: `\\p{L}` и эмодзи',
+              'плагины: картинки из CSS (`url(files/...)`) больше не пропадают',
+              'плагины: событие главного скрипта доходит до его панели',
+              'плагины: плавающие окна не уходят под статус-бар на iOS',
+            ],
+            en: [
+              'message copy takes the stored text, not the HTML after a regex',
+              'regex scripts and lorebook keys with the `u` flag work: `\\p{L}` and emoji',
+              'plugins: images from CSS (`url(files/...)`) no longer go blank',
+              'plugins: an event from the main script reaches its own panel',
+              'plugins: floating windows no longer sit under the status bar on iOS',
+            ],
+          },
+        },
+      ],
+    },
+    {
       version: '26.12.6',
       date: '2026-12-11',
-      status: 'latest',
+      status: 'released',
       tag: 'v26.12.6',
       article: '26.12.6',
       title: { ru: 'Темы, лорбуки и статистика', en: 'Themes, lorebooks and stats' },
