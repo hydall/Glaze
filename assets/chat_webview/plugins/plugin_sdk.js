@@ -468,31 +468,75 @@
     // Images, audio and links in plugin HTML may point at plugin files; a
     // null-origin frame cannot load those, so swap in data URLs.
     var resolved = new Map();
+    var fileJob = function (value) {
+      var job = resolved.get(value);
+      if (!job) {
+        job = glaze.files.dataUrl(value).catch(function () { return null; });
+        resolved.set(value, job);
+      }
+      return job;
+    };
     var resolveElement = function (el) {
       ['src', 'href', 'poster'].forEach(function (attr) {
         var value = el.getAttribute && el.getAttribute(attr);
         if (!value || !FILE_PATH.test(value)) return;
-        var job = resolved.get(value);
-        if (!job) {
-          job = glaze.files.dataUrl(value).catch(function () { return null; });
-          resolved.set(value, job);
-        }
-        job.then(function (url) { if (url && el.getAttribute(attr) === value) el.setAttribute(attr, url); });
+        fileJob(value).then(function (url) { if (url && el.getAttribute(attr) === value) el.setAttribute(attr, url); });
+      });
+      resolveInlineStyle(el);
+    };
+    // The same paths in CSS: a background or a custom property set to
+    // `url(files/global/photo.jpg)`, inline or in a <style>. Tavo plugins put
+    // their photos there as often as in <img>, and the frame cannot load them
+    // either; left alone, the tile stays blank.
+    var CSS_FILE_URL = /url\(\s*(?:"(files\/(?:chat|global|tmp)\/[^"\/]+)"|'(files\/(?:chat|global|tmp)\/[^'\/]+)'|(files\/(?:chat|global|tmp)\/[^'"()\s\/]+))\s*\)/g;
+    var rewriteCss = function (css) {
+      if (!css || css.indexOf('files/') < 0) return null;
+      var paths = [];
+      css.replace(CSS_FILE_URL, function (m, dq, sq, bare) { paths.push(dq || sq || bare); return m; });
+      if (!paths.length) return null;
+      return Promise.all(paths.map(fileJob)).then(function (urls) {
+        var found = {};
+        paths.forEach(function (path, i) { if (urls[i]) found[path] = urls[i]; });
+        var changed = false;
+        var out = css.replace(CSS_FILE_URL, function (m, dq, sq, bare) {
+          var url = found[dq || sq || bare];
+          if (!url) return m;
+          changed = true;
+          return 'url("' + url + '")';
+        });
+        return changed ? out : null;
       });
     };
+    var resolveInlineStyle = function (el) {
+      var css = el.getAttribute && el.getAttribute('style');
+      var job = rewriteCss(css);
+      if (job) job.then(function (out) { if (out && el.getAttribute('style') === css) el.setAttribute('style', out); });
+    };
+    var resolveStyleSheet = function (el) {
+      var css = el.textContent;
+      var job = rewriteCss(css);
+      if (job) job.then(function (out) { if (out && el.textContent === css) el.textContent = out; });
+    };
     var scan = function (root) {
+      if (root.nodeType === 3) {
+        if (root.parentNode && root.parentNode.nodeName === 'STYLE') resolveStyleSheet(root.parentNode);
+        return;
+      }
       if (root.nodeType !== 1) return;
       resolveElement(root);
-      root.querySelectorAll('[src],[href],[poster]').forEach(resolveElement);
+      if (root.nodeName === 'STYLE') resolveStyleSheet(root);
+      root.querySelectorAll('[src],[href],[poster],[style]').forEach(resolveElement);
+      root.querySelectorAll('style').forEach(resolveStyleSheet);
     };
     var watchFiles = function () {
       scan(document.documentElement);
       new MutationObserver(function (records) {
         records.forEach(function (r) {
           if (r.type === 'attributes') resolveElement(r.target);
+          else if (r.type === 'characterData') scan(r.target);
           r.addedNodes && r.addedNodes.forEach(scan);
         });
-      }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['src', 'href', 'poster'] });
+      }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'href', 'poster', 'style'] });
     };
     if (document.documentElement) watchFiles();
     else document.addEventListener('DOMContentLoaded', watchFiles);
