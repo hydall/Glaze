@@ -1800,22 +1800,44 @@ export class Bridge {
 
   _setupEditCaretKeeper() {
     let scheduled = false;
+    let last = null;
     document.addEventListener('selectionchange', () => {
       if (!this._editKeyboardVisible || scheduled) return;
-      if (!document.activeElement?.classList.contains('edit-textarea')) return;
+      const textarea = document.activeElement;
+      if (!textarea?.classList.contains('edit-textarea')) return;
       scheduled = true;
       requestAnimationFrame(() => {
         scheduled = false;
-        this._keepEditCaretVisible();
+        const now = { textarea, start: textarea.selectionStart, end: textarea.selectionEnd };
+        const offset = this._movedEditOffset(last?.textarea === textarea ? last : null, now);
+        last = now;
+        if (offset != null) this._keepEditCaretVisible(offset);
       });
     });
   }
 
-  _keepEditCaretVisible() {
+  /* The text offset to keep in view after the selection went from [before]
+   * to [now]: the caret, or the edge of a selection the user is dragging.
+   * Following the far edge instead (the end, while the start handle is
+   * dragged up) scrolled the text out from under the finger, and the
+   * selection ran away with it. A selection whose both edges changed at once
+   * was just made where the user touched (a long press): nothing to chase. */
+  _movedEditOffset(before, now) {
+    if (now.start == null || now.end == null) return null;
+    if (now.start === now.end) return now.end;
+    if (!before) return null;
+    const startMoved = now.start !== before.start;
+    const endMoved = now.end !== before.end;
+    if (startMoved && !endMoved) return now.start;
+    if (endMoved && !startMoved) return now.end;
+    return null;
+  }
+
+  _keepEditCaretVisible(offset) {
     if (!this._editKeyboardVisible) return;
     const textarea = document.activeElement;
     if (!textarea?.classList.contains('edit-textarea')) return;
-    const caret = textareaCaretRect(textarea);
+    const caret = textareaCaretRect(textarea, offset);
     if (!caret) return;
     const container = this.virtualList.container;
     const box = container.getBoundingClientRect();
