@@ -3848,6 +3848,7 @@
   "error_token_required": "Вставьте bearer-токен.",
   "error_hide_message_failed": "Не удалось скрыть сообщение: {error}",
   "error_delete_message_failed": "Не удалось удалить сообщение: {error}",
+  "error_edit_message_failed": "Не удалось сохранить правку: {error}",
   "vector_error_rebuild_cancelled": "Переиндексация отменена.",
   "vector_error_rebuild_failed": "Переиндексация не удалась: {error}",
   "guides_title": "Онбординг",

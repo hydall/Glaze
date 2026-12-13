@@ -1,6 +1,8 @@
 // Named public constructor arguments intentionally initialize private fields.
 // ignore_for_file: prefer_initializing_formals
 
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -131,37 +133,126 @@ class ChatMessageOpsController {
       return MessageEditOutcome.unchanged;
     }
     final token = claimed ?? _writes.beginPublication();
-    final updated = await _writes.run(
-      () => _messageSvc.commitMessageMutation(current.session!, index, (
+    final regexContent = edited.messages[index].content;
+    ChatSession applyEdit(ChatSession latest, int latestIndex) {
+      var result = _messageSvc.editMessage(
         latest,
         latestIndex,
-      ) {
-        var result = _messageSvc.editMessage(
-          latest,
-          latestIndex,
-          newContent,
-          tagStart: tagStart,
-          tagEnd: tagEnd,
-        );
-        final regexContent = edited.messages[index].content;
-        if (result.messages[latestIndex].content != regexContent) {
-          result = _messageSvc.editMessage(result, latestIndex, regexContent);
-        }
-        return result;
-      }),
-    );
+        newContent,
+        tagStart: tagStart,
+        tagEnd: tagEnd,
+      );
+      if (result.messages[latestIndex].content != regexContent) {
+        result = _messageSvc.editMessage(result, latestIndex, regexContent);
+      }
+      return result;
+    }
+
+    // The script pass above awaited: paint on the chat as it is now, not on
+    // the snapshot the save started from.
     if (!_ref.mounted) return MessageEditOutcome.gone;
-    // The row read back without the message: deleted under the editor, or
-    // the chat it was in is gone. Nothing was written for it.
-    if (identical(updated, current.session) ||
-        !updated.messages.any((m) => m.id == messageId)) {
+    final latestState = _getState().value;
+    final original = latestState?.session;
+    if (latestState == null ||
+        original == null ||
+        original.id != current.session!.id) {
+      debugPrint('[edit] refused: the chat moved on');
+      return MessageEditOutcome.gone;
+    }
+    final latestIndex = original.messages.indexWhere((m) => m.id == messageId);
+    if (latestIndex < 0) {
       debugPrint('[edit] refused: $messageId is no longer in the chat');
       return MessageEditOutcome.gone;
     }
-    _ref.read(cachedTokenBreakdownProvider(_charId).notifier).state = null;
+
+    // Optimistic: the bubble takes the new text and the editor closes on the
+    // frame of the tap. The commit re-reads and re-encodes the whole session
+    // row and reconciles canon state in one transaction, which on a long chat
+    // held the editor open long enough to read as a frozen Save button.
+    // Generation waits on the write queue, so a reply sent right after still
+    // builds its prompt from the durable edit.
+    final optimistic = applyEdit(original, latestIndex);
+    ChatSessionService.updateCache(optimistic);
+    _setState(AsyncData(latestState.copyWith(session: optimistic)));
+    _invalidateHistory();
+    _dropTokenBreakdown();
     _ref.read(lastVectorLoreTokensProvider(_charId).notifier).state = 0;
-    _publish(updated, token: token);
+
+    unawaited(
+      _commitEdit(
+        original: original,
+        optimistic: optimistic,
+        messageId: messageId,
+        index: latestIndex,
+        applyEdit: applyEdit,
+        token: token,
+      ),
+    );
     return MessageEditOutcome.saved;
+  }
+
+  /// Writes an edit [editMessage] already painted. A failure puts the old
+  /// text back — unless something newer owns the chat by then — and says so.
+  Future<void> _commitEdit({
+    required ChatSession original,
+    required ChatSession optimistic,
+    required String messageId,
+    required int index,
+    required ChatSession Function(ChatSession latest, int latestIndex)
+    applyEdit,
+    required int token,
+  }) async {
+    final ChatSession updated;
+    try {
+      // The service of the build under way: a rebuild while this waits its
+      // turn leaves an earlier one on an unmounted Ref.
+      updated = await _writes.run(
+        () => _messageSvc.commitMessageMutation(original, index, applyEdit),
+      );
+    } catch (e) {
+      debugPrint('[edit] commit failed, restoring the message: $e');
+      _restoreAfterFailedEdit(original, optimistic);
+      GlazeToast.showWithoutContext(
+        'error_edit_message_failed'.tr(namedArgs: {'error': '$e'}),
+        isError: true,
+        duration: 5000,
+      );
+      return;
+    }
+    if (!_ref.mounted) return;
+    // The row has no such message (deleted under the editor) or no such chat:
+    // nothing was written.
+    if (identical(updated, original)) {
+      debugPrint('[edit] not written: the chat row is gone');
+      _restoreAfterFailedEdit(original, optimistic);
+      GlazeToast.showWithoutContext(
+        'edit_refused_gone'.tr(),
+        isWarning: true,
+        duration: 4000,
+      );
+      return;
+    }
+    if (!updated.messages.any((m) => m.id == messageId)) {
+      debugPrint('[edit] not written: $messageId is no longer in the chat');
+      GlazeToast.showWithoutContext(
+        'edit_refused_gone'.tr(),
+        isWarning: true,
+        duration: 4000,
+      );
+    }
+    _dropTokenBreakdown();
+    _publish(updated, token: token);
+  }
+
+  void _restoreAfterFailedEdit(ChatSession original, ChatSession optimistic) {
+    if (!_ref.mounted) return;
+    final after = _getState().value;
+    // Only undo the paint when nothing else has touched the session since —
+    // a newer operation owns the state by then.
+    if (after == null || !identical(after.session, optimistic)) return;
+    ChatSessionService.updateCache(original);
+    _setState(AsyncData(after.copyWith(session: original)));
+    _invalidateHistory();
   }
 
   /// Replaces the text of [messageId] (and its active swipe) with [text] on

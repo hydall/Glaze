@@ -3807,6 +3807,7 @@
   "error_token_required": "Paste a bearer token.",
   "error_hide_message_failed": "Failed to hide message: {error}",
   "error_delete_message_failed": "Failed to delete message: {error}",
+  "error_edit_message_failed": "Failed to save the edit: {error}",
   "vector_error_rebuild_cancelled": "Vector rebuild cancelled.",
   "vector_error_rebuild_failed": "Vector rebuild failed: {error}",
   "guides_title": "Onboarding",

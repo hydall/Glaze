@@ -39,6 +39,7 @@ void main() {
   late List<ChatSession> published;
   late Provider<ChatMessageOpsController> controllerProvider;
   late List<PresetRegex> regexes;
+  late ChatSessionWriteQueue writes;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -53,6 +54,7 @@ void main() {
     await container.read(chatRepoProvider).put(session);
     state = const AsyncData(ChatState(session: session));
     published = [];
+    writes = ChatSessionWriteQueue();
     controllerProvider = Provider(
       (ref) => ChatMessageOpsController(
         ref: ref,
@@ -64,7 +66,7 @@ void main() {
         },
         getState: () => state,
         invalidateHistory: () {},
-        writes: ChatSessionWriteQueue(),
+        writes: writes,
       ),
     );
   });
@@ -76,8 +78,11 @@ void main() {
 
   ChatMessageOpsController controller() => container.read(controllerProvider);
 
-  Future<ChatSession> stored() async =>
-      (await container.read(chatRepoProvider).getById('session'))!;
+  // The edit is painted first and written behind it: wait for the write.
+  Future<ChatSession> stored() async {
+    await writes.settle();
+    return (await container.read(chatRepoProvider).getById('session'))!;
+  }
 
   test('a saved edit lands in the chat and says so', () async {
     final outcome = await controller().editMessage(0, 'Hello there');
@@ -166,7 +171,16 @@ void main() {
     );
   });
 
-  test('a message deleted under the editor is gone', () async {
+  test('the bubble takes the edit before the database does', () async {
+    final pending = controller().editMessage(0, 'Hello there');
+
+    expect(await pending, MessageEditOutcome.saved);
+    expect(published.single.messages.first.content, 'Hello there');
+    expect((await stored()).messages.first.content, 'Hello there');
+  });
+
+  test('an edit of a message deleted under the editor is not written, '
+      'and the chat shows the row as it is', () async {
     await container
         .read(chatRepoProvider)
         .mutateMessages(
@@ -175,10 +189,9 @@ void main() {
           mutate: (messages) => messages..removeAt(0),
         );
 
-    final outcome = await controller().editMessage(0, 'Hello there');
+    await controller().editMessage(0, 'Hello there');
 
-    expect(outcome, MessageEditOutcome.gone);
     expect((await stored()).messages.map((m) => m.id), ['m2']);
-    expect(published, isEmpty);
+    expect(published.last.messages.map((m) => m.id), ['m2']);
   });
 }
