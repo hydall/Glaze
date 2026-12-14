@@ -1325,6 +1325,10 @@
   field-sizing: content;
 }
 .edit-textarea:focus { border-color: var(--primary-color, #C42A4A); }
+/* With the soft keyboard up the caret is kept in view by EditCaretKeeper. The
+ * browser's own reveal would scroll on every touch of a dragged caret and throw
+ * the chat away from under the finger. Overrides the inline values. */
+#chat-container.edit-keyboard { scroll-padding: 0 !important; }
 .message-section.editing .msg-reasoning,
 .message-section.editing .msg-studio-outputs,
 .message-section.editing .msg-image-attachment,

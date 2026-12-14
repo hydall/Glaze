@@ -1,12 +1,12 @@
 // An edited message's textarea keeps the full height of its message while the
-// soft keyboard is up; instead, every caret move scrolls the chat so the caret
-// stays in the part the keyboard and the composer leave visible.
+// soft keyboard is up, and the chat scrolls to keep the caret in the part the
+// keyboard and the composer leave visible — but never faster than a limited
+// speed while the caret is being dragged.
 //
-// Left alone, a caret moved line by line could walk behind the keyboard. On
-// Android the system answered each such move by panning the whole window up
-// to reveal the caret and then dropping it back: the screen jumped with every
-// caret move. Revealed after each move, the caret never gets further than one
-// line past the visible part, which is still above the keyboard.
+// A dragged caret is wherever the finger is. Scrolled back into view on every
+// move, it lands on the next line under the same finger and is scrolled again:
+// measured on an Android emulator, a finger resting 1cm past the composer's
+// edge threw the chat 30 lines away in under half a second.
 import { test, expect } from '@playwright/test';
 
 const COMPOSER = 130;
@@ -63,7 +63,7 @@ function moveCaretTo(page, line) {
     if (document.activeElement !== ta) ta.focus({ preventScroll: true });
     const offset = ta.value.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0);
     ta.setSelectionRange(offset, offset);
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 400));
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const style = getComputedStyle(ta);
     const lineHeight = parseFloat(style.lineHeight);
@@ -95,22 +95,136 @@ test('with the keyboard up the edited textarea keeps its full height', async ({ 
   expect(m.scrollable).toBe(false);
 });
 
-test('with the keyboard up a caret moved down stays above the keyboard', async ({ page }) => {
+test('with the keyboard up a caret moved out of view is brought back', async ({ page }) => {
   await openChatAndEdit(page);
   await raiseKeyboard(page);
-  // Walk the caret down line by line from the top of the message, the way
-  // arrow keys or the space-bar swipe move it.
-  await moveCaretTo(page, 0);
-  for (let line = 1; line <= 60; line++) {
-    const r = await moveCaretTo(page, line);
+  await moveCaretTo(page, 115);
+  const visible = await page.evaluate(() => {
+    const c = document.getElementById('chat-container');
+    return c.clientHeight - parseFloat(c.style.paddingBottom);
+  });
+  const inView = (r) => {
     expect(r.caretBottom).toBeLessThanOrEqual(r.visibleBottom + 1);
+    expect(r.caretBottom).toBeGreaterThan(r.visibleBottom - visible);
     expect(r.docTop).toBe(0);
-  }
-  // A jump far down is revealed as well.
-  const end = await moveCaretTo(page, 119);
-  expect(end.caretBottom).toBeLessThanOrEqual(end.visibleBottom + 1);
+  };
+  // Line by line in either direction, the way arrow keys or the space-bar
+  // swipe move it.
+  for (const line of [116, 117, 118, 119, 118, 117]) inView(await moveCaretTo(page, line));
 });
 
+// Holds a finger at [y] for [ms]: like a handle drag, every frame puts the
+// caret on the line that is under that point now.
+function holdCaretAt(page, y, ms) {
+  return page.evaluate(async ({ y, ms }) => {
+    const c = document.getElementById('chat-container');
+    const ta = document.querySelector('[data-message-id="m5"] .edit-textarea');
+    ta.focus({ preventScroll: true });
+    const style = getComputedStyle(ta);
+    const lines = ta.value.split('\n');
+    const before = c.scrollTop;
+    const t0 = performance.now();
+    for (let i = 0; performance.now() - t0 < ms; i++) {
+      const textTop = ta.getBoundingClientRect().top
+        + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
+      const line = Math.max(0, Math.min(lines.length - 1,
+        Math.floor((y - textTop) / parseFloat(style.lineHeight))));
+      // The finger trembles sideways by a character.
+      const offset = lines.slice(0, line).join('\n').length + (line ? 1 : 0) + (i % 2);
+      ta.setSelectionRange(offset, offset);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    return { moved: c.scrollTop - before, elapsed: performance.now() - t0 };
+  }, { y, ms });
+}
+
+async function editMidMessage(page) {
+  await openChatAndEdit(page);
+  await raiseKeyboard(page);
+  await page.waitForTimeout(800);
+  return page.evaluate(() => {
+    const c = document.getElementById('chat-container');
+    c.scrollTop = c.scrollHeight / 3;
+    return c.clientHeight - parseFloat(c.style.paddingBottom);
+  });
+}
+
+test('a caret held just past the edge scrolls the chat slowly', async ({ page }) => {
+  const visibleBottom = await editMidMessage(page);
+  const r = await holdCaretAt(page, visibleBottom + 10, 1000);
+  expect(r.moved).toBeGreaterThan(0);
+  expect(r.moved).toBeLessThan(250);
+});
+
+test('a caret dragged far past the edge has a speed limit', async ({ page }) => {
+  const visibleBottom = await editMidMessage(page);
+  const r = await holdCaretAt(page, visibleBottom + 250, 1000);
+  expect(r.moved).toBeGreaterThan(100);
+  expect(r.moved).toBeLessThan((r.elapsed / 1000) * 500 + 100);
+});
+
+test('the browser is given no covered edge to reveal the caret past', async ({ page }) => {
+  const padding = () => page.evaluate(() =>
+    getComputedStyle(document.getElementById('chat-container')).scrollPaddingBottom);
+  await openChatAndEdit(page);
+  expect(await padding()).not.toBe('0px');
+  await raiseKeyboard(page);
+  expect(await padding()).toBe('0px');
+  await page.evaluate(() => window.bridge.setEditKeyboardVisible(false));
+  expect(await padding()).not.toBe('0px');
+});
+
+test('a caret the rising keyboard covers is brought back into view', async ({ page }) => {
+  await openChatAndEdit(page);
+  await moveCaretTo(page, 119);
+  await page.evaluate(() => {
+    const c = document.getElementById('chat-container');
+    c.scrollTop = c.scrollHeight;
+  });
+  await raiseKeyboard(page);
+  await page.waitForTimeout(700);
+  const r = await page.evaluate(() => {
+    const c = document.getElementById('chat-container');
+    const ta = document.querySelector('[data-message-id="m5"] .edit-textarea');
+    return {
+      caretBottom: ta.getBoundingClientRect().bottom - 8,
+      visibleBottom: c.clientHeight - parseFloat(c.style.paddingBottom),
+    };
+  });
+  expect(r.caretBottom).toBeLessThanOrEqual(r.visibleBottom + 1);
+});
+
+test('typing brings an off-screen caret back at once', async ({ page }) => {
+  await editMidMessage(page);
+  const r = await page.evaluate(async () => {
+    const c = document.getElementById('chat-container');
+    const ta = document.querySelector('[data-message-id="m5"] .edit-textarea');
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(0, 0);
+    await new Promise((res) => setTimeout(res, 50));
+    c.scrollTop = c.scrollHeight;
+    ta.setRangeText('x', 0, 0, 'end');
+    ta.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    for (let i = 0; i < 4; i++) await new Promise((res) => requestAnimationFrame(res));
+    return ta.getBoundingClientRect().top;
+  });
+  expect(r).toBeGreaterThanOrEqual(0);
+});
+
+test('selecting everything leaves the chat where it is', async ({ page }) => {
+  await editMidMessage(page);
+  const moved = await page.evaluate(async () => {
+    const c = document.getElementById('chat-container');
+    const ta = document.querySelector('[data-message-id="m5"] .edit-textarea');
+    ta.setSelectionRange(1000, 1004);
+    await new Promise((r) => setTimeout(r, 50));
+    const before = c.scrollTop;
+    ta.setSelectionRange(0, ta.value.length);
+    await new Promise((r) => setTimeout(r, 300));
+    return c.scrollTop - before;
+  });
+  expect(moved).toBe(0);
+});
 test('without the keyboard the chat is left to the browser', async ({ page }) => {
   await openChatAndEdit(page);
   const before = await page.evaluate(() => document.getElementById('chat-container').scrollTop);
