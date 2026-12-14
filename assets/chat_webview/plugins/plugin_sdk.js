@@ -1025,12 +1025,16 @@
           cs.pointerEvents === 'none') return;
       var r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) return;
-      // A panel covering the viewport exactly is a page of its own, not a
-      // window: it is drawn behind the status bar on purpose.
-      var vw = window.innerWidth, vh = window.innerHeight;
-      if (r.left >= -0.5 && r.left <= 0.5 && r.top >= -0.5 && r.top <= 0.5 &&
-          r.right >= vw - 0.5 && r.right <= vw + 0.5 &&
-          r.bottom >= vh - 0.5 && r.bottom <= vh + 0.5) return;
+      // A panel covering the viewport is a page of its own, not a window: it
+      // is drawn behind the status bar on purpose. Within a pixel: innerWidth
+      // and innerHeight are rounded, and a phone 1080 px wide at 2.625 is
+      // 411.43 CSS px wide while innerWidth says 412. Taken for a window, a
+      // full-screen panel was squeezed from its edges to nothing.
+      var root = document.documentElement;
+      var edge = function (v, a, b) { return Math.abs(v - a) <= 1 || Math.abs(v - b) <= 1; };
+      if (Math.abs(r.left) <= 1 && Math.abs(r.top) <= 1 &&
+          edge(r.right, window.innerWidth, root.clientWidth) &&
+          edge(r.bottom, window.innerHeight, root.clientHeight)) return;
       var b = band();
       // A box taller (or wider) than the band cannot fit whole: bring the off
       // edge back, so its handle stays on screen instead of vanishing past
