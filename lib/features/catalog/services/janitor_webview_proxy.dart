@@ -530,6 +530,14 @@ class JanitorCaptureResult {
   /// complement, overlapping it wherever a piece fired the same entries.
   final List<Map<String, dynamic>> extraPasses;
 
+  /// The text sent for [payload] — the trigger, or `"."` when [payload] is
+  /// the probe. JanitorAI injects lore into that same user turn, so the
+  /// separator needs it to tell the sent text from what was added.
+  final String trigger;
+
+  /// The trigger piece sent for each of [extraPasses], index for index.
+  final List<String> extraPassTriggers;
+
   final List<String> greetings;
   final String? bakedUserName;
 
@@ -537,6 +545,8 @@ class JanitorCaptureResult {
     required this.payload,
     this.probePayload,
     this.extraPasses = const [],
+    this.trigger = '',
+    this.extraPassTriggers = const [],
     this.greetings = const [],
     this.bakedUserName,
   });
@@ -996,16 +1006,18 @@ class JanitorWebViewProxy {
                 budget: loreBudget,
                 phase: phase,
               )
-            : const <Map<String, dynamic>>[];
+            : const <({Map<String, dynamic> payload, String trigger})>[];
 
         phase('captured');
         return JanitorCaptureResult(
           payload: result,
+          trigger: full.payload != null ? trigger : '.',
           // Only a real second capture leaves a usable BEFORE snapshot: when the
           // trigger send produced nothing we fell back to the probe's own
           // payload above, and it cannot be both sides of the diff.
           probePayload: full.payload != null ? dot.payload : null,
-          extraPasses: extraPasses,
+          extraPasses: [for (final p in extraPasses) p.payload],
+          extraPassTriggers: [for (final p in extraPasses) p.trigger],
           greetings: greetings,
           bakedUserName: bakedUserName,
         );
@@ -1040,7 +1052,7 @@ class JanitorWebViewProxy {
   ///
   /// Nothing is split when the [probe] alone is at the cap: those are always-on
   /// entries, and they fill every chat whatever the trigger says.
-  Future<List<Map<String, dynamic>>> _splitPasses({
+  Future<List<({Map<String, dynamic> payload, String trigger})>> _splitPasses({
     required String characterId,
     required String? personaId,
     required String trigger,
@@ -1049,18 +1061,21 @@ class JanitorWebViewProxy {
     required JanitorLoreBudget budget,
     required void Function(String) phase,
   }) async {
-    final firstTokens = budget.loreTokens(first, probe: probe);
+    final firstTokens =
+        budget.loreTokens(first, probe: probe, submitted: trigger);
     _log('lore ${firstTokens}t of $janitorLoreTokenCap'
         '${budget.exact ? '' : ' (estimated)'}');
-    if (!budget.isSaturated(first, probe: probe)) return const [];
-    if (probe != null && budget.isSaturated(probe)) {
+    if (!budget.isSaturated(first, probe: probe, submitted: trigger)) {
+      return const [];
+    }
+    if (probe != null && budget.isSaturated(probe, submitted: '.')) {
       _log('the "." probe alone fills the lorebook cap — not splitting');
       return const [];
     }
     final queue = Queue<String>.of(splitTrigger(trigger));
     if (queue.length < 2) return const [];
 
-    final payloads = <Map<String, dynamic>>[];
+    final payloads = <({Map<String, dynamic> payload, String trigger})>[];
     var pass = 0;
     while (queue.isNotEmpty && pass < _maxSplitPasses) {
       final piece = queue.removeFirst();
@@ -1081,8 +1096,8 @@ class JanitorWebViewProxy {
         _log('$label captured nothing: ${sent.problem}');
         continue;
       }
-      payloads.add(payload);
-      if (budget.isSaturated(payload, probe: probe)) {
+      payloads.add((payload: payload, trigger: piece));
+      if (budget.isSaturated(payload, probe: probe, submitted: piece)) {
         final halves = splitTrigger(piece);
         if (halves.length > 1) {
           queue.addAll(halves);

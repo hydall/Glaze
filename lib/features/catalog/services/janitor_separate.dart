@@ -1,7 +1,9 @@
 /// Pure-Dart port of the SillyTavern `janitor-lorebook` plugin's `separate.cjs`.
 ///
 /// Isolates the injected **closed-lorebook** text from a captured JanitorAI
-/// `generateAlpha` payload's system message. JanitorAI assembles
+/// `generateAlpha` payload. Activated entries land in the latest user turn
+/// (a leading `<context>` block, see [userTurnLore]) and, on older
+/// deployments, in the system message. JanitorAI assembles
 /// `messages[0].content` (role: system) as:
 ///
 /// ```
@@ -53,6 +55,81 @@ String getSystemContent(Map<String, dynamic> payload) {
     }
   }
   return '';
+}
+
+/// The content of the last role:`user` message in [payload], or '' when it
+/// has none.
+String _lastUserContent(Map<String, dynamic> payload) {
+  final msgs = payload['messages'];
+  if (msgs is! List) return '';
+  for (final m in msgs.reversed) {
+    if (m is Map && m['role'] == 'user') {
+      final c = m['content'];
+      return c is String ? c : '';
+    }
+  }
+  return '';
+}
+
+final _leadingContext = RegExp(
+  r'^\s*<context>\s*([\s\S]*?)\s*</context>',
+  caseSensitive: false,
+);
+
+/// The lore JanitorAI injected at the start of the latest user turn, inside a
+/// leading `<context>…</context>` wrapper. JanitorAI now puts activated
+/// lorebook entries there, ahead of the message itself, instead of (or as well
+/// as) the system message. Only the leading wrapper is read, never a
+/// `<context>` typed inside the message. Port of JAR `getUserContext`.
+String getUserContext(Map<String, dynamic> payload) {
+  final m = _leadingContext.firstMatch(_lastUserContent(payload));
+  return m != null ? m[1]!.trim() : '';
+}
+
+/// A chat-history line for the neutral `"."` probe (`Name: .` or a bare `.`). The trigger
+/// send follows the unanswered probe, so JanitorAI folds the probe into the
+/// same user turn as history, right before the trigger text.
+final _neutralHistoryLine =
+    RegExp(r'(?:^|\n)(?:[^\n]{1,100}:)?[ \t]*\.[ \t]*$');
+
+/// JanitorAI's banned-words instruction, appended after the user's message
+/// when the account has `bad_words` set. Account configuration, not lore.
+final _badWordsNote = RegExp(
+  r'^SYSTEM NOTE: Do not include the following words/phrases in your output '
+  r'under any circumstances: "[^"\n]*"(?:, "[^"\n]*")*$',
+);
+
+/// Everything JanitorAI added around [submitted] in the latest user turn of
+/// [payload]: the lore injected before it (with the probe's history line
+/// dropped) and anything appended after it (minus the banned-words note).
+/// Returns null when [submitted] is not found exactly once — then the caller
+/// falls back to [getUserContext]. Port of JAR `getUserAdditions`.
+String? getUserAdditions(Map<String, dynamic> payload, String submitted) {
+  final needle = submitted.trim();
+  if (needle.isEmpty) return null;
+  final content = _lastUserContent(payload);
+  final pos = content.indexOf(needle);
+  if (pos < 0 || pos != content.lastIndexOf(needle)) return null;
+  var before = content.substring(0, pos).trimRight();
+  before = before.replaceFirst(_neutralHistoryLine, '');
+  final after = content.substring(pos + needle.length).trim();
+  final parts = [
+    before.trim(),
+    if (!_badWordsNote.hasMatch(after)) after,
+  ].where((s) => s.isNotEmpty);
+  return parts.join('\n\n');
+}
+
+/// The lorebook text JanitorAI injected into the latest user turn of
+/// [payload], unwrapped from its `<context>` tag. [submitted] is the text the
+/// capture sent; when it can be located, everything around it is taken (lore
+/// injected without the tag included), otherwise the leading `<context>` block.
+String userTurnLore(Map<String, dynamic> payload, {String submitted = ''}) {
+  final additions = getUserAdditions(payload, submitted);
+  if (additions == null) return getUserContext(payload);
+  return additions
+      .replaceFirstMapped(_leadingContext, (m) => m[1]!)
+      .trim();
 }
 
 // Regexes ported verbatim from separate.cjs. Dart uses [\s\S] for "any char
@@ -333,23 +410,40 @@ String stripJanitorCredit(String text) {
 /// (e.g. [extractCard]) as [knownCard] to scrub any card lines that leaked past
 /// wrapper stripping, and the verbatim entry contents of the character's PUBLIC
 /// lorebooks as [publicContents] so they are always subtracted and never leak
-/// into the closed book (both lorebooks are injected into the same system
-/// message). Port of separate.cjs `separate(payload, knownCard, publicContents)`.
+/// into the closed book (both lorebooks are injected into the same prompt).
+///
+/// Lore is read from two places: the system message, outside the card's
+/// wrapper blocks, and the latest user turn ([userTurnLore]), where JanitorAI
+/// now injects activated entries. [submitted] is the text the capture sent in
+/// that turn, so it can be told apart from what JanitorAI added. Port of
+/// separate.cjs `separate(payload, knownCard, publicContents)` plus JAR's
+/// user-turn context recovery.
 SeparationResult separate(
   Map<String, dynamic> payload, [
   String knownCard = '',
   List<String> publicContents = const [],
+  String submitted = '',
 ]) {
   final systemContent = getSystemContent(payload);
   final a = stripWrappers(systemContent);
   final b = _subtractKnownCard(a.out, knownCard);
   final c = _stripPublicEntries(b.out, publicContents);
-  final lorebookText = _tidy(c.out);
+  final systemLore = _tidy(c.out);
+
+  final userB =
+      _subtractKnownCard(userTurnLore(payload, submitted: submitted), knownCard);
+  final userC = _stripPublicEntries(userB.out, publicContents);
+  final userLore = _tidy(userC.out);
+
+  final lorebookText = mergeLorebookTexts([systemLore, userLore]);
   final removed = [
     ...a.removed,
-    if (b.removed.isNotEmpty) RemovedBlock('knownCard', b.removed.join('\n')),
-    if (c.removed.isNotEmpty)
-      RemovedBlock('publicLorebook', c.removed.join('\n\n')),
+    if (b.removed.isNotEmpty || userB.removed.isNotEmpty)
+      RemovedBlock(
+          'knownCard', [...b.removed, ...userB.removed].join('\n')),
+    if (c.removed.isNotEmpty || userC.removed.isNotEmpty)
+      RemovedBlock('publicLorebook',
+          [...c.removed, ...userC.removed].join('\n\n')),
   ];
   return SeparationResult(
     systemContent: systemContent,
