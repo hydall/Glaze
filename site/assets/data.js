@@ -9,21 +9,21 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.12.7',
-    date: '2026-12-12',
+    tag: 'v26.12.8',
+    date: '2026-12-14',
     assets: [
-      { name: 'v26.12.7-arm64-v8a.apk', size: 50513817 },
-      { name: 'v26.12.7-armeabi-v7a.apk', size: 49869839 },
-      { name: 'v26.12.7-linux.pkg.tar.zst', size: 26200279 },
-      { name: 'v26.12.7-linux.tar.zst', size: 25086933 },
-      { name: 'v26.12.7-windows-setup.exe', size: 42154838 },
-      { name: 'v26.12.7-windows.zip', size: 29756472 },
-      { name: 'v26.12.7.apk', size: 92172198 },
-      { name: 'v26.12.7.ipa', size: 26342819 },
+      { name: 'v26.12.8-arm64-v8a.apk', size: 50448621 },
+      { name: 'v26.12.8-armeabi-v7a.apk', size: 49870179 },
+      { name: 'v26.12.8-linux.pkg.tar.zst', size: 26199495 },
+      { name: 'v26.12.8-linux.tar.zst', size: 25083396 },
+      { name: 'v26.12.8-windows-setup.exe', size: 42164404 },
+      { name: 'v26.12.8-windows.zip', size: 29766340 },
+      { name: 'v26.12.8.apk', size: 92106998 },
+      { name: 'v26.12.8.ipa', size: 26358845 },
     ],
   },
 
-  devVersion: '26.12.7',
+  devVersion: '26.12.8',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -138,7 +138,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.7.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.8.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -291,7 +291,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.7.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.8.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -605,6 +605,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.8',
+      kind: 'changelog',
+      date: '2026-12-14',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.8',
+      title: { ru: 'Glaze 26.12.8', en: 'Glaze 26.12.8' },
+      lead: {
+        ru: 'Лорбуки JanitorAI теперь читаются ещё и из сообщения пользователя, правка сообщения сохраняется сразу, а имена персонажей подгоняются под карточку и бегут строкой; заодно починили полноэкранные панели плагинов.',
+        en: 'JanitorAI lorebooks are now read from the user turn too, message edits save instantly, and character names fit their cards and run as a ticker; full-screen plugin panels are fixed as well.',
+      },
+    },
+    {
       slug: '26.12.7',
       kind: 'changelog',
       date: '2026-12-12',
@@ -867,9 +880,49 @@ window.GLAZE = {
       ],
     },
     {
+      version: '26.12.8',
+      date: '2026-12-14',
+      status: 'latest',
+      tag: 'v26.12.8',
+      article: '26.12.8',
+      title: { ru: 'Janitor, правки и имена', en: 'Janitor, edits and names' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              'Длинные имена на карточках персонажей уменьшаются до двух строк, короткие — растут до одной',
+              'В карточке персонажа длинное имя бежит бегущей строкой',
+              'Правка сообщения закрывается сразу, а запись уходит в фон',
+            ],
+            en: [
+              'Long names on character cards shrink to two lines, short ones grow to one',
+              'In the character sheet a long name runs as a ticker tape',
+              'A message edit closes at once while the write runs in the background',
+            ],
+          },
+        },
+        {
+          title: { ru: 'Исправления', en: 'Fixes' },
+          items: {
+            ru: [
+              'Лор JanitorAI читается из последнего сообщения пользователя, а не только из системного',
+              'Полноэкранные панели плагинов больше не сжимаются на дробной ширине экрана',
+              'События, которые плагин Tavo отправляет сам, доходят до обработчика как есть — спасибо [@pusyagirrrl](https://github.com/pusyagirrrl)',
+            ],
+            en: [
+              'JanitorAI lore is read from the latest user turn, not only from the system message',
+              'Full-screen plugin panels are no longer squeezed on fractional screen widths',
+              'Events a Tavo plugin emits itself reach its handler as sent — thanks to [@pusyagirrrl](https://github.com/pusyagirrrl)',
+            ],
+          },
+        },
+      ],
+    },
+    {
       version: '26.12.7',
       date: '2026-12-12',
-      status: 'latest',
+      status: 'released',
       tag: 'v26.12.7',
       article: '26.12.7',
       title: { ru: 'Макросы, плагины и копирование', en: 'Macros, plugins and copying' },
