@@ -6,7 +6,7 @@ import { refreshImgGenPlaceholderState } from '../renderer/imggen_placeholder.js
 import { MessageUpdateBatcher } from './message_update_batcher.js';
 import { SelectionManager } from './selection_manager.js';
 import { EditController } from './edit_controller.js';
-import { textareaCaretRect } from './textarea_caret.js';
+import { EditCaretKeeper } from './edit_caret_keeper.js';
 import { SwipeGestureHandler } from './swipe_gesture_handler.js';
 import { ScrollRelay } from './scroll_relay.js';
 import { InteractionDispatch } from './interaction_dispatch.js';
@@ -799,7 +799,7 @@ export class Bridge {
     document.addEventListener('click', (e) => this._interaction.handleClick(e));
 
     document.addEventListener('selectionchange', () => this._selectionManager.handleSelectionChange());
-    this._setupEditCaretKeeper();
+    this._editCaretKeeper = new EditCaretKeeper(() => this.virtualList?.container);
 
     document.addEventListener('contextmenu', (e) => this._selectionManager.handleContextMenu(e));
   }
@@ -1632,8 +1632,8 @@ export class Bridge {
     const paddingChanged = Math.abs(target - prevPadding) >= 0.1;
     if (!paddingChanged && Math.abs(insetDiff) < 0.1) return;
 
-    // The browser is already scrolling to reveal the inline caret. Running
-    // the composer-follow animation at the same time fights that scroll.
+    // While a message is edited the caret decides the scroll, not the
+    // composer: following both at once makes them fight.
     if (this._bottomInsetApplied && document.activeElement?.classList.contains('edit-textarea')) {
       if (this._repinAnimating) {
         cancelAnimationFrame(this._repinRaf);
@@ -1641,6 +1641,7 @@ export class Bridge {
         this._finishRepin(container);
       }
       this._repadWithoutScroll();
+      this._editCaretKeeper.onInsetChanged();
       return;
     }
 
@@ -1782,51 +1783,9 @@ export class Bridge {
     container.style.scrollPaddingBottom = target + CARET_REVEAL_GUTTER_PX + 'px';
   }
 
-  /* While the soft keyboard is up, the caret of an edited message is kept in
-   * the part of the chat the header, the composer and the keyboard leave
-   * visible, by scrolling the chat after every caret move. The textarea itself
-   * keeps the full height of its message.
-   *
-   * Left alone, a caret moved line by line (keyboard arrows, the space-bar
-   * swipe, a dragged handle) could walk down past the composer and behind the
-   * keyboard. Android answered every caret move there by panning the whole
-   * window up to reveal it and dropping it back: the screen jumped with each
-   * move. Revealed after each move, the caret never gets further than one
-   * line past the visible part, which is still above the keyboard: the
-   * composer sits between the two. */
+  // See EditCaretKeeper.
   setEditKeyboardVisible(visible) {
-    this._editKeyboardVisible = visible;
-  }
-
-  _setupEditCaretKeeper() {
-    let scheduled = false;
-    document.addEventListener('selectionchange', () => {
-      if (!this._editKeyboardVisible || scheduled) return;
-      if (!document.activeElement?.classList.contains('edit-textarea')) return;
-      scheduled = true;
-      requestAnimationFrame(() => {
-        scheduled = false;
-        this._keepEditCaretVisible();
-      });
-    });
-  }
-
-  _keepEditCaretVisible() {
-    if (!this._editKeyboardVisible) return;
-    const textarea = document.activeElement;
-    if (!textarea?.classList.contains('edit-textarea')) return;
-    const caret = textareaCaretRect(textarea);
-    if (!caret) return;
-    const container = this.virtualList.container;
-    const box = container.getBoundingClientRect();
-    const top = box.top + (parseFloat(container.style.scrollPaddingTop) || 0);
-    const bottom = box.top + container.clientHeight
-      - (parseFloat(container.style.scrollPaddingBottom) || 0);
-    if (bottom - top < caret.bottom - caret.top) return;
-    let delta = 0;
-    if (caret.bottom > bottom) delta = caret.bottom - bottom;
-    else if (caret.top < top) delta = caret.top - top;
-    if (Math.abs(delta) >= 1) container.scrollTop += delta;
+    this._editCaretKeeper.setKeyboardVisible(visible);
   }
 
   // The offset that parks the newest message on the input bar, once everything
@@ -2044,7 +2003,8 @@ export class Bridge {
    * The caret is still kept in view, but by the browser rather than by us: it
    * reveals the caret on focus and as the text grows, and `scroll-padding`
    * on the container is what keeps that reveal clear of the chrome (see
-   * _applyBottomPadding). That only ever scrolls as far as the caret needs. */
+   * _applyBottomPadding). That only ever scrolls as far as the caret needs.
+   * With the soft keyboard up EditCaretKeeper takes over from the browser. */
   startEdit(messageId) {
     this._editController.startEdit(messageId, (pos) => {
       if (pos !== undefined) this.virtualList.container.scrollTop = pos;

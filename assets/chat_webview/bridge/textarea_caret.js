@@ -16,12 +16,10 @@ const MIRRORED_PROPS = [
 
 let mirror = null;
 
-/** The caret's line box as `{ top, bottom }`, or null when it can't be told. */
-export function textareaCaretRect(textarea) {
+/** The box of the line the text [offset] is on, as `{ top, bottom }`, or null
+ * when it can't be told. */
+export function textareaCaretRect(textarea, offset) {
   if (!textarea || !textarea.isConnected) return null;
-  const offset = textarea.selectionDirection === 'backward'
-    ? textarea.selectionStart
-    : textarea.selectionEnd;
   if (offset == null) return null;
 
   const cs = getComputedStyle(textarea);
