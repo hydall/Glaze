@@ -489,8 +489,13 @@
       var where = { inputActions: 'composer', sidebar: 'tools', lastMessageActions: 'message' }[m[1]];
       return GP.on('action:' + where + ':' + m[2], handler);
     }
+    // An event the plugin emits itself reaches its handler as sent, like in
+    // Tavo: often no detail at all (`emit('x:open')`), which the event
+    // wrapper below would choke on, or an array it would turn into an object.
+    if (!APP_EVENT.test(type)) return GP.on(type, handler);
     return GP.on(EVENT_IN[type] || type, wrapEvent(handler, type === 'chat:changed' ? 'chat:updated' : null));
   }
+  var APP_EVENT = /^(input:(beforeSend|afterSend)|send:(before|after)|generation:|chat:|message:)/;
 
   var pluginNs = {
     pluginId: GP.id,
