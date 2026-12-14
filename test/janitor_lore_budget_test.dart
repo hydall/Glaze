@@ -37,6 +37,16 @@ void main() {
       expect(_budget.loreTokens(payload(tail: 'z' * 50), probe: probe), 50);
     });
 
+    test('counts lore injected into the user turn', () {
+      final p = payload();
+      (p['messages'] as List).add({
+        'role': 'user',
+        'content': '<context>\n${'u' * 400}\n</context>\n{{user}}: .\n\nkeys',
+      });
+      expect(_budget.loreTokens(p, submitted: 'keys'), 400);
+      expect(_budget.loreTokens(p), 400);
+    });
+
     test('is saturated within the margin below the cap', () {
       final near = janitorLoreTokenCap - janitorLoreSaturationMargin;
       expect(_budget.isSaturated(payload(tail: 'z' * near)), isTrue);

@@ -210,9 +210,23 @@ class JanitorExtractor {
 
       onPhase?.call('separating');
       final rawCard = extractCard(payload);
+      // The probe goes in too: JanitorAI injects lore into the user turn, and
+      // the always-on entries it fired for "." are only certain to be there.
+      final probeForLore = capture.probePayload;
       final separatedText = mergeLorebookTexts([
-        for (final p in [payload, ...capture.extraPasses])
-          separate(p, rawCard, publicContents).lorebookText,
+        separate(payload, rawCard, publicContents, capture.trigger)
+            .lorebookText,
+        for (var i = 0; i < capture.extraPasses.length; i++)
+          separate(
+            capture.extraPasses[i],
+            rawCard,
+            publicContents,
+            i < capture.extraPassTriggers.length
+                ? capture.extraPassTriggers[i]
+                : '',
+          ).lorebookText,
+        if (probeForLore != null)
+          separate(probeForLore, rawCard, publicContents, '.').lorebookText,
       ]);
 
       final name = extractCharName(payload).isNotEmpty

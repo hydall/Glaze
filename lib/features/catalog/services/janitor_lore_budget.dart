@@ -75,9 +75,18 @@ class JanitorLoreBudget {
   /// for it. Entries placed into a field (personality, scenario, example
   /// dialogue) land inside a wrapper instead; with the [probe] snapshot their
   /// share is how much the wrappers grew between the two sends.
-  int loreTokens(Map<String, dynamic> payload, {Map<String, dynamic>? probe}) {
+  ///
+  /// Entries JanitorAI injected into the latest user turn count too;
+  /// [submitted] is the text the capture sent there, so it is not mistaken
+  /// for lore (see [userTurnLore]).
+  int loreTokens(
+    Map<String, dynamic> payload, {
+    Map<String, dynamic>? probe,
+    String submitted = '',
+  }) {
     final split = stripWrappers(getSystemContent(payload));
-    var lore = count(split.out);
+    var lore = count(split.out.trim()) +
+        count(userTurnLore(payload, submitted: submitted));
     if (probe != null) {
       final grown =
           _wrapperTokens(split.removed) -
@@ -92,8 +101,9 @@ class JanitorLoreBudget {
   bool isSaturated(
     Map<String, dynamic> payload, {
     Map<String, dynamic>? probe,
+    String submitted = '',
   }) =>
-      loreTokens(payload, probe: probe) >=
+      loreTokens(payload, probe: probe, submitted: submitted) >=
       janitorLoreTokenCap - janitorLoreSaturationMargin;
 
   int _wrapperTokens(List<RemovedBlock> blocks) =>
