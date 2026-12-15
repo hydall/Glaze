@@ -9,21 +9,21 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.12.8',
-    date: '2026-12-14',
+    tag: 'v26.12.9',
+    date: '2026-12-15',
     assets: [
-      { name: 'v26.12.8-arm64-v8a.apk', size: 50448621 },
-      { name: 'v26.12.8-armeabi-v7a.apk', size: 49870179 },
-      { name: 'v26.12.8-linux.pkg.tar.zst', size: 26199495 },
-      { name: 'v26.12.8-linux.tar.zst', size: 25083396 },
-      { name: 'v26.12.8-windows-setup.exe', size: 42164404 },
-      { name: 'v26.12.8-windows.zip', size: 29766340 },
-      { name: 'v26.12.8.apk', size: 92106998 },
-      { name: 'v26.12.8.ipa', size: 26358845 },
+      { name: 'v26.12.9-arm64-v8a.apk', size: 50516724 },
+      { name: 'v26.12.9-armeabi-v7a.apk', size: 49921898 },
+      { name: 'v26.12.9-linux.pkg.tar.zst', size: 26212447 },
+      { name: 'v26.12.9-linux.tar.zst', size: 25104448 },
+      { name: 'v26.12.9-windows-setup.exe', size: 42165684 },
+      { name: 'v26.12.9-windows.zip', size: 29767446 },
+      { name: 'v26.12.9.apk', size: 92224253 },
+      { name: 'v26.12.9.ipa', size: 26370062 },
     ],
   },
 
-  devVersion: '26.12.8',
+  devVersion: '26.12.9',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -138,7 +138,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.8.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.9.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -291,7 +291,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.8.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.9.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -605,6 +605,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.9',
+      kind: 'changelog',
+      date: '2026-12-15',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.9',
+      title: { ru: 'Glaze 26.12.9', en: 'Glaze 26.12.9' },
+      lead: {
+        ru: 'Отправка пустых блоков теперь задаётся на уровне пресета, блоки в редакторе удобнее перетаскивать, а чат больше не дёргается, когда клавиатуру открывает панель поверх него или когда перетаскивают курсор в редактируемом сообщении.',
+        en: 'Empty blocks are now a per-preset setting, prompt blocks are easier to drag, and the chat no longer jumps when a sheet over it opens the keyboard or when an edit caret is dragged.',
+      },
+    },
+    {
       slug: '26.12.8',
       kind: 'changelog',
       date: '2026-12-14',
@@ -880,9 +893,49 @@ window.GLAZE = {
       ],
     },
     {
+      version: '26.12.9',
+      date: '2026-12-15',
+      status: 'latest',
+      tag: 'v26.12.9',
+      article: '26.12.9',
+      title: { ru: 'Пресеты и поведение чата', en: 'Presets and chat behavior' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              'Отправка пустых блоков теперь настраивается для всего пресета',
+              'Блоки в редакторе пресета удобнее перетаскивать: есть тактильная отдача и автопрокрутка',
+              'Долгое нажатие на название блока открывает вставку блока выше или ниже',
+              'Клавиатура, открытая панелью или диалогом поверх чата, больше не сдвигает чат',
+            ],
+            en: [
+              'Empty-block sending is now a per-preset setting',
+              'Prompt blocks are easier to drag, with haptic feedback and auto-scroll',
+              'Long-pressing a block name opens insert above or below',
+              'A keyboard opened by a sheet or dialog over the chat no longer moves the chat',
+            ],
+          },
+        },
+        {
+          title: { ru: 'Исправления', en: 'Fixes' },
+          items: {
+            ru: [
+              'Счётчик на кнопках действий пресета больше не обрезается',
+              'Чат больше не убегает от перетаскиваемого курсора или маркера выделения',
+            ],
+            en: [
+              'The count badge on preset utility buttons is no longer clipped',
+              'The chat no longer runs away from a dragged edit caret or selection handle',
+            ],
+          },
+        },
+      ],
+    },
+    {
       version: '26.12.8',
       date: '2026-12-14',
-      status: 'latest',
+      status: 'released',
       tag: 'v26.12.8',
       article: '26.12.8',
       title: { ru: 'Janitor, правки и имена', en: 'Janitor, edits and names' },
