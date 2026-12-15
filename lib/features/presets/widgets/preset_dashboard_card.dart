@@ -430,12 +430,15 @@ class PresetUtilButton extends StatelessWidget {
             Positioned(
               top: -4,
               right: -4,
+              // Sized by its text, not a fixed height: a fixed pill cut the
+              // digit off at larger system font sizes.
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                height: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: const Color(0xFFFF4444),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(7),
                   border: Border.all(color: context.cs.surface, width: 1),
                 ),
                 child: Text(
@@ -444,6 +447,7 @@ class PresetUtilButton extends StatelessWidget {
                     fontSize: 9,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
+                    height: 1,
                   ),
                 ),
               ),
