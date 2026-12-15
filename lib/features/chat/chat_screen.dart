@@ -66,6 +66,7 @@ import '../settings/api_list_provider.dart';
 import '../settings/api_settings_screen.dart';
 import '../settings/context_budget_check.dart';
 import '../settings/app_settings_provider.dart';
+import 'chat_keyboard_gate.dart';
 import 'chat_drawer_controller.dart'
     show ChatDrawerController, kKeyboardHeightPref;
 import 'chat_provider.dart';
@@ -154,10 +155,12 @@ Future<void> _openBannerCropForCharacter(
     borderRadius: preset.charBubbleRadius,
   );
   if (saved == null || !context.mounted) return;
-  await ref.read(characterRepoProvider).updateExtensionsJson(
-    character.id,
-    (ext) => BannerCrop.writeToExtensions(ext, saved),
-  );
+  await ref
+      .read(characterRepoProvider)
+      .updateExtensionsJson(
+        character.id,
+        (ext) => BannerCrop.writeToExtensions(ext, saved),
+      );
   if (context.mounted) ref.invalidate(charactersProvider);
 }
 
@@ -239,6 +242,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool _isHeaderHidden = false;
   late final ChatDrawerController _drawerCtrl;
   late final ChatSearchDelegate _search;
+
+  /// Keeps the chat still while a sheet or dialog over it has the keyboard.
+  final ChatKeyboardGate _keyboardGate = ChatKeyboardGate();
 
   /// The header, composer and drawer, drawn in the chat WebView (see
   /// `assets/chat_webview/chrome/`). This screen sends the header's state and
@@ -358,6 +364,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _removeHeaderIntents();
     _chrome.dispose();
     _drawerCtrl.dispose();
+    _keyboardGate.dispose();
     _search.removeListener(_onSearchChanged);
     _search.dispose();
     super.dispose();
@@ -496,7 +503,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // the left, the search field on the right with the bar's other buttons.
     final inTitleBar = TitleBarHeaderScope.of(context);
 
-    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+    // A keyboard opened by a sheet or dialog over the chat is not the chat's:
+    // following it would lift the composer and scroll the messages under the
+    // sheet. The gate holds the chat at its own keyboard height meanwhile.
+    final keyboardHeight = _keyboardGate.resolve(
+      MediaQuery.viewInsetsOf(context).bottom,
+      composerFocused: _drawerCtrl.inputFocus.hasFocus,
+    );
     _drawerCtrl.handleKeyboardFrame(keyboardHeight);
 
     if (_drawerCtrl.switchingToDrawer && keyboardHeight == 0) {
@@ -689,21 +702,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final useLayer =
         pluginsUseLayer(ref.watch(enabledPluginsProvider)) ||
         (pluginLayerSupported() && ref.watch(extBlocksPageActiveProvider));
-    return PluginChatHost(
-      key: ValueKey('plugins-$charId'),
-      charId: charId,
-      child: useLayer
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                tracked,
-                PluginLayer(
-                  key: ValueKey('plugin-layer-$charId'),
-                  charId: charId,
-                ),
-              ],
-            )
-          : tracked,
+    // The gate's node marks what is inside the chat: focus anywhere under it
+    // (the WebView, the search field) keeps the keyboard the chat's.
+    return Focus(
+      focusNode: _keyboardGate.focusNode,
+      child: PluginChatHost(
+        key: ValueKey('plugins-$charId'),
+        charId: charId,
+        child: useLayer
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  tracked,
+                  PluginLayer(
+                    key: ValueKey('plugin-layer-$charId'),
+                    charId: charId,
+                  ),
+                ],
+              )
+            : tracked,
+      ),
     );
   }
 
@@ -2697,8 +2715,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                     // the tap of Send, not once the message is written and the
                     // reply starts, and Stop there calls the send off.
                     isGenerating:
-                        widget.state.isGenerating ||
-                        widget.state.isSendPending,
+                        widget.state.isGenerating || widget.state.isSendPending,
                     isGeneratingImage: widget.state.isGeneratingImage,
                     isPostGenRunning: widget.state.isPostGenRunning,
                     // Always wired: the composer offers Stop only while
