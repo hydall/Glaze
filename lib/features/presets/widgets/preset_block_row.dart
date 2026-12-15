@@ -36,6 +36,9 @@ class PresetBlockRow extends StatelessWidget {
   /// Replaces the switch entirely — a pick-one folder passes its radio glyph.
   final Widget? trailing;
 
+  /// Long press (or right click) on the row's name: the row's action menu.
+  final VoidCallback? onMenu;
+
   const PresetBlockRow({
     super.key,
     required this.block,
@@ -48,6 +51,7 @@ class PresetBlockRow extends StatelessWidget {
     this.indent = 0,
     this.moveDragData,
     this.trailing,
+    this.onMenu,
   });
 
   @override
@@ -103,49 +107,54 @@ class PresetBlockRow extends StatelessWidget {
               const SizedBox(width: 8),
             ],
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          text: block.name,
-                          children: [
-                            if (block.content.contains('{{setvar::'))
-                              _macroBadge('set', context.cs.primary),
-                            if (block.content.contains('{{getvar::'))
-                              _macroBadge('get', _kGetvarGreen),
-                          ],
-                        ),
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: context.cs.onSurface,
-                        ),
-                      ),
-                    ),
-                    if (block.content.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${estimateTokens(block.content)}',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onLongPress: onMenu,
+                onSecondaryTap: onMenu,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            text: block.name,
+                            children: [
+                              if (block.content.contains('{{setvar::'))
+                                _macroBadge('set', context.cs.primary),
+                              if (block.content.contains('{{getvar::'))
+                                _macroBadge('get', _kGetvarGreen),
+                            ],
+                          ),
                           style: TextStyle(
-                            fontSize: 11,
-                            color: context.cs.onSurfaceVariant,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                            color: context.cs.onSurface,
                           ),
                         ),
                       ),
+                      if (block.content.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '${estimateTokens(block.content)}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: context.cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

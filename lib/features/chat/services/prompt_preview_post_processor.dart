@@ -59,7 +59,7 @@ const String _tokenSuffix = '\u0000';
 ///
 /// With [PromptPostProcessing.none] every message passes through untouched,
 /// one row each. Any other mode reproduces the request faithfully, so empty
-/// blocks are dropped unless their per-block opt-in keeps them.
+/// blocks are dropped unless the preset's opt-in keeps them.
 List<PreviewMessage> buildPreviewMessages(
   List<PromptMessage> messages,
   String mode, {

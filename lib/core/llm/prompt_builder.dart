@@ -336,7 +336,7 @@ PromptResult _buildPromptOnce(PromptPayload payload) {
       // runtime payload value, then the resolver default).
       summaryPrefix: rawBlock.prefix ?? payload.summaryPrefix,
       authorsNote: payload.authorsNote,
-      sendEmptyBlock: rawBlock.sendEmptyBlock,
+      sendEmptyBlock: preset.sendEmptyBlocks,
     );
 
     if (notifyObj.varsChanged) {
@@ -379,7 +379,7 @@ PromptResult _buildPromptOnce(PromptPayload payload) {
           content: resolved.content,
           depth: rawBlock.depth ?? 0,
           isSummary: blockIsSummary,
-          sendEmptyBlock: rawBlock.sendEmptyBlock,
+          sendEmptyBlock: preset.sendEmptyBlocks,
         ),
       );
     } else {
@@ -392,7 +392,7 @@ PromptResult _buildPromptOnce(PromptPayload payload) {
           contentForAccounting: resolved.contentForAccounting,
           isSummary: blockIsSummary,
           appendToLastMessage: rawBlock.appendToLastMessage,
-          sendEmptyBlock: rawBlock.sendEmptyBlock,
+          sendEmptyBlock: preset.sendEmptyBlocks,
         ),
       );
     }

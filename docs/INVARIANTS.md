@@ -1209,13 +1209,16 @@ Rules (enforced in `lib/core/llm/prompt_builder.dart:_assembleMessages` via `app
 ### INV-PS10: Empty block emission is explicit
 
 After macro expansion, content that is empty or whitespace-only is not sent as
-an API message by default. `PresetBlock.sendEmptyBlock = true` is the explicit
-per-block opt-in for emitting that blank message.
+an API message by default. `Preset.sendEmptyBlocks = true` (preset editor →
+Advanced settings → Prompt Postprocessing) is the explicit per-preset opt-in
+for emitting that blank message; it applies to every block of the preset.
+Presets saved while the switch was per-block migrate on load: it is on when
+any of their blocks had `sendEmptyBlock` on.
 
 Enforced at four points:
 
 1. `resolveBlockContent()` checks trimmed content before and after macros (`lib/core/llm/prompt_block_resolver.dart`). Variable mutations still run even when their block is not emitted.
-2. `_assembleMessages` carries the block opt-in into the built message (`lib/core/llm/prompt_builder.dart`).
+2. `_assembleMessages` carries the preset opt-in into each built message (`lib/core/llm/prompt_builder.dart`).
 3. The final message filter in `buildPrompt`, same file.
 4. `buildApiMessages()` retains whitespace only when `sendEmptyBlock` is true (images remain independently sufficient), mirrored by `buildPreviewMessages()`.
 

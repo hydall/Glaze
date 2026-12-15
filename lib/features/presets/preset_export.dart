@@ -42,7 +42,7 @@ Future<void> exportPreset(BuildContext context, Preset preset) async {
 /// `prompts` but not in the order, which is how SillyTavern keeps one too.
 ///
 /// Glaze's own keys stay next to them — `enabled`, `insertion_mode`, `depth`,
-/// `isStashed`, `appendToLastMessage`, `sendEmptyBlock`, `regexes` — so the
+/// `isStashed`, `appendToLastMessage`, `sendEmptyBlocks`, `regexes` — so the
 /// file comes back here without loss (`parseSillyTavernPreset` prefers them
 /// when present) and a frontend that knows nothing about them ignores them.
 /// Folders ride along the same way: a separate `block_folders` list plus a
@@ -64,6 +64,7 @@ Map<String, dynamic> presetExportJson(Preset preset) {
     if (preset.impersonationPrompt != null &&
         preset.impersonationPrompt!.isNotEmpty)
       'impersonation_prompt': preset.impersonationPrompt,
+    if (preset.sendEmptyBlocks) 'sendEmptyBlocks': true,
     'prompts': preset.blocks
         .map(
           (b) => <String, dynamic>{
@@ -85,7 +86,6 @@ Map<String, dynamic> presetExportJson(Preset preset) {
             'insertion_mode': b.insertionMode,
             if (b.depth != null) 'depth': b.depth,
             if (b.appendToLastMessage) 'appendToLastMessage': true,
-            if (b.sendEmptyBlock) 'sendEmptyBlock': true,
             // Folder membership is an explicit reference into
             // `block_folders`; other frontends ignore the extra key and read
             // the preset as the flat prompt list it still is.

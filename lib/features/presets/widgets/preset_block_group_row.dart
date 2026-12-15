@@ -44,6 +44,9 @@ class PresetBlockGroupRow extends StatefulWidget {
   /// A block dragged onto the folder, by id.
   final ValueChanged<String> onMoveBlockIn;
 
+  /// Long press on one of the folder's blocks.
+  final ValueChanged<PresetBlock>? onBlockMenu;
+
   const PresetBlockGroupRow({
     super.key,
     required this.group,
@@ -56,6 +59,7 @@ class PresetBlockGroupRow extends StatefulWidget {
     required this.onSelectBlock,
     required this.onMoveBlockIn,
     this.onStash,
+    this.onBlockMenu,
   });
 
   @override
@@ -227,6 +231,9 @@ class _PresetBlockGroupRowState extends State<PresetBlockGroupRow> {
                   onStash: widget.onStash == null || group.children[i].isStatic
                       ? null
                       : () => widget.onStash!(group.children[i]),
+                  onMenu: widget.onBlockMenu == null
+                      ? null
+                      : () => widget.onBlockMenu!(group.children[i]),
                 ),
           ],
         ),

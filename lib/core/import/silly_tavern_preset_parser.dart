@@ -217,7 +217,6 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
           insertionMode: insertionMode,
           depth: depth,
           appendToLastMessage: pm['appendToLastMessage'] as bool? ?? false,
-          sendEmptyBlock: pm['sendEmptyBlock'] as bool? ?? false,
           folderId: _declaredFolderRef(pm, folderIds),
         ),
       );
@@ -326,7 +325,6 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
           insertionMode: insertionMode,
           depth: depth,
           appendToLastMessage: p['appendToLastMessage'] as bool? ?? false,
-          sendEmptyBlock: p['sendEmptyBlock'] as bool? ?? false,
           folderId: _declaredFolderRef(p, folderIds),
         ),
       );
@@ -404,9 +402,19 @@ Preset parseSillyTavernPreset(Map<String, dynamic> json, String fileName) {
           json['reasoning'] as bool? ??
           json['reasoning_enabled'] as bool? ??
           false,
+      sendEmptyBlocks: _readSendEmptyBlocks(json, promptsList),
       createdAt: currentTimestampSeconds(),
     ),
   );
+}
+
+/// The preset-wide `sendEmptyBlocks` switch. Files exported before it moved
+/// off the blocks carry `sendEmptyBlock` on each prompt instead: any one of
+/// them turns it on.
+bool _readSendEmptyBlocks(Map<String, dynamic> json, List<dynamic> prompts) {
+  final flag = json['sendEmptyBlocks'];
+  if (flag is bool) return flag;
+  return prompts.any((p) => p is Map && p['sendEmptyBlock'] == true);
 }
 
 /// Reads the preset's declared folders. Anything without a usable id is
