@@ -29,10 +29,6 @@ abstract class PresetBlock with _$PresetBlock {
     /// history, the block is silently dropped. See docs/INVARIANTS.md.
     @Default(false) bool appendToLastMessage,
 
-    /// Emits this block as an API message even when macro expansion leaves no
-    /// visible content. Disabled by default to avoid accidental blank turns.
-    @Default(false) bool sendEmptyBlock,
-
     /// Id of the [PresetBlockFolder] this block belongs to, or null when it
     /// sits at the top level. Membership is always explicit — it is never
     /// inferred from the block's name or content. A reference to a folder the
@@ -152,6 +148,11 @@ abstract class Preset with _$Preset {
     @Default('') String userPrefix,
     @Default('') String charPrefix,
     @Default('assistant') String squashRole,
+
+    /// Emits every block of this preset as an API message even when macro
+    /// expansion leaves no visible content. Off by default to avoid
+    /// accidental blank turns. See docs/INVARIANTS.md INV-PS10.
+    @Default(false) bool sendEmptyBlocks,
     @Default(0) int createdAt,
   }) = _Preset;
 
@@ -185,7 +186,6 @@ Map<String, dynamic> _normalizeBlock(Map<String, dynamic> json) {
   final alreadyStatic = _coerceBool(n['isStatic'], false);
   n['isStatic'] = alreadyStatic || (id != null && _staticBlockIds.contains(id));
   n['appendToLastMessage'] = _coerceBool(n['appendToLastMessage'], false);
-  n['sendEmptyBlock'] = _coerceBool(n['sendEmptyBlock'], false);
   n['depth'] = _coerceInt(n['depth']);
   // Bring the guided-generation wrapper to parity with hydall/Glaze. Presets
   // still carrying the legacy '[System Note: {{guidance}}]' default (i.e.
@@ -275,9 +275,18 @@ Map<String, dynamic> _normalizePreset(Map<String, dynamic> json) {
   n['squashRole'] = squashRole is String && squashRole.isNotEmpty
       ? squashRole
       : 'assistant';
+  // The switch used to live on each block: a preset saved before it moved
+  // keeps sending empty blocks if any of its blocks had it on.
+  n['sendEmptyBlocks'] = n.containsKey('sendEmptyBlocks')
+      ? _coerceBool(n['sendEmptyBlocks'], false)
+      : _anyBlockSendsEmpty(n['blocks']);
   n['createdAt'] = _coerceInt(n['createdAt']) ?? 0;
   return n;
 }
+
+bool _anyBlockSendsEmpty(dynamic blocks) =>
+    blocks is List &&
+    blocks.any((b) => b is Map && _coerceBool(b['sendEmptyBlock'], false));
 
 int? _coerceInt(dynamic v) {
   if (v is int) return v;

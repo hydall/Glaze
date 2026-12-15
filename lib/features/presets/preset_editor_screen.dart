@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/llm/converters/no_assistant.dart';
@@ -232,6 +234,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     text: widget.preset?.impersonationPrompt ?? '',
   );
   late bool _noAssistant = widget.preset?.noAssistant ?? false;
+  late bool _sendEmptyBlocks = widget.preset?.sendEmptyBlocks ?? false;
   late String _mergeRole = NoAssistantMergeRole.normalize(
     widget.preset?.mergeRole,
   );
@@ -249,6 +252,9 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
   );
   bool _showAdvanced = false;
   int? _expandedBlockIndex;
+
+  /// The block list never scrolls by itself; the page does.
+  final ViewportOffset _blockListOffset = ViewportOffset.zero();
 
   double? _savedScrollOffset;
   late final ScrollController _scrollController = ScrollController();
@@ -356,6 +362,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       userPrefix: _userPrefixCtrl.text,
       charPrefix: _charPrefixCtrl.text,
       squashRole: _squashRole,
+      sendEmptyBlocks: _sendEmptyBlocks,
       createdAt: _createdAt,
     );
     await ref.read(presetListProvider.notifier).updatePreset(presetToSave);
@@ -677,22 +684,41 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
           findPresetFolderForBlock(activeBlocks, _blockFolders, details.data) !=
           null,
       onAcceptWithDetails: (details) => _moveBlockOutOfFolder(details.data),
-      builder: (context, candidates, _) => ReorderableListView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.zero,
-        buildDefaultDragHandles: false,
-        itemCount: rows.length,
-        // TODO: migrate to onReorderItem (newIndex semantics differ — see Flutter changelog).
-        // ignore: deprecated_member_use
-        onReorder: (oldIndex, newIndex) {
-          if (newIndex > oldIndex) newIndex -= 1;
-          final reordered = [...rows];
-          reordered.insert(newIndex, reordered.removeAt(oldIndex));
-          _writeActiveBlocks(flattenPresetBlockGroups(reordered));
-        },
-        itemBuilder: (_, i) => _buildBlockRow(rows, i),
+      // A viewport with no Scrollable of its own: the reorderable list then
+      // finds the page's scroll view as its Scrollable, so dragging a block
+      // to the top or bottom edge of the screen scrolls the whole editor.
+      builder: (context, candidates, _) => ShrinkWrappingViewport(
+        offset: _blockListOffset,
+        slivers: [
+          SliverReorderableList(
+            itemCount: rows.length,
+            onReorderStart: (_) => HapticFeedback.mediumImpact(),
+            onReorderEnd: (_) => HapticFeedback.selectionClick(),
+            // newIndex is already the row's final index.
+            onReorderItem: (oldIndex, newIndex) {
+              final reordered = [...rows];
+              reordered.insert(newIndex, reordered.removeAt(oldIndex));
+              _writeActiveBlocks(flattenPresetBlockGroups(reordered));
+            },
+            proxyDecorator: _dragProxy,
+            itemBuilder: (_, i) => _buildBlockRow(rows, i),
+          ),
+        ],
       ),
+    );
+  }
+
+  /// The row lifted under the finger: an elevated copy on the card colour.
+  Widget _dragProxy(Widget child, int index, Animation<double> animation) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) => Material(
+        elevation: Curves.easeOut.transform(animation.value) * 6,
+        color: context.cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
+        child: child,
+      ),
+      child: child,
     );
   }
 
@@ -715,6 +741,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
         onSelectBlock: (blockId) => _selectFolderBlock(folder, blockId),
         onStash: (block) => _stashBlock(block.id),
         onMoveBlockIn: (blockId) => _moveBlockIntoFolder(blockId, folder),
+        onBlockMenu: _showBlockInsertMenu,
       );
     }
     final block = row.standalone!;
@@ -727,6 +754,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       onEdit: () => _openBlockEditorFor(block),
       onToggle: (enabled) => _setBlockEnabled(block, enabled),
       onStash: block.isStatic ? null : () => _stashBlock(block.id),
+      onMenu: () => _showBlockInsertMenu(block),
     );
   }
 
@@ -1083,6 +1111,16 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       _SectionLabel('section_postprocessing'.tr()),
       const SizedBox(height: 8),
       _SettingsToggle(
+        label: 'label_send_empty_blocks'.tr(),
+        description: 'desc_send_empty_blocks'.tr(),
+        value: _sendEmptyBlocks,
+        onChanged: (v) {
+          setState(() => _sendEmptyBlocks = v);
+          _scheduleSave();
+        },
+      ),
+      const SizedBox(height: 12),
+      _SettingsToggle(
         label: 'label_no_assistant'.tr(),
         description: 'desc_no_assistant'.tr(),
         value: _noAssistant,
@@ -1435,6 +1473,57 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
     _scheduleSave();
   }
 
+  /// Long press (right click on desktop) on a block row: adds a new block
+  /// right next to it, so a long preset needs no drag from either end.
+  void _showBlockInsertMenu(PresetBlock anchor) {
+    HapticFeedback.mediumImpact();
+    GlazeBottomSheet.show<void>(
+      context,
+      title: anchor.name,
+      items: [
+        BottomSheetItem(
+          icon: Icons.vertical_align_top,
+          label: 'block_insert_above'.tr(),
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            _insertCustomBlock(anchor, after: false);
+          },
+        ),
+        BottomSheetItem(
+          icon: Icons.vertical_align_bottom,
+          label: 'block_insert_below'.tr(),
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            _insertCustomBlock(anchor, after: true);
+          },
+        ),
+      ],
+    );
+  }
+
+  /// Inserts a blank custom block beside [anchor], in the same folder. A
+  /// pick-one folder keeps its current pick, so the new block starts off.
+  void _insertCustomBlock(PresetBlock anchor, {required bool after}) {
+    final index = _blocks.indexWhere((b) => b.id == anchor.id);
+    if (index == -1) return;
+    final folderId = anchor.folderId;
+    final exclusive = _blockFolders.any((f) => f.id == folderId && f.exclusive);
+    setState(() {
+      _blocks.insert(
+        after ? index + 1 : index,
+        PresetBlock(
+          id: generateId(),
+          name: 'Block ${_blocks.length + 1}',
+          role: 'system',
+          content: '',
+          enabled: !exclusive,
+          folderId: folderId,
+        ),
+      );
+    });
+    _scheduleSave();
+  }
+
   void _addCustomBlock() {
     final atTop = ref.read(appSettingsProvider).value?.addBlockAtTop ?? false;
     setState(() {
@@ -1556,6 +1645,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       userPrefix: _userPrefixCtrl.text,
       charPrefix: _charPrefixCtrl.text,
       squashRole: _squashRole,
+      sendEmptyBlocks: _sendEmptyBlocks,
       createdAt: _createdAt,
     );
   }
@@ -1854,12 +1944,6 @@ class _BlockEditorInline extends StatelessWidget {
             ],
           ),
           GenericEditorField(
-            key: 'sendEmptyBlock',
-            label: 'label_send_empty_block'.tr(),
-            type: 'switch',
-            showIf: (item) => item['appendToLastMessage'] != true,
-          ),
-          GenericEditorField(
             key: 'content',
             label: 'section_content'.tr(),
             type: 'textarea',
@@ -1964,7 +2048,8 @@ class _AuthorsNoteBlockEditor extends ConsumerWidget {
             context,
             charId: charId,
             content: content,
-            hint: "Author's note content is tied to a chat. Open a chat to edit it.",
+            hint:
+                "Author's note content is tied to a chat. Open a chat to edit it.",
             onEdit: () =>
                 showAuthorsNoteSheet(context, charId, presetId: presetId),
           ),
