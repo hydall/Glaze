@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/haptics.dart';
-import '../../../core/state/db_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
@@ -21,6 +20,7 @@ import 'drawer_panel_scaffold.dart';
 import 'magic_drawer_models.dart';
 import 'magic_drawer_widgets.dart';
 import '../../plugins/widgets/plugin_action_cards.dart';
+import '../../settings/app_features_provider.dart';
 
 class QuickRepliesPanel extends ConsumerStatefulWidget {
   final String charId;
@@ -129,9 +129,7 @@ class _QuickRepliesPanelState extends ConsumerState<QuickRepliesPanel> {
     final pins = ref.watch(composerPinsProvider).value ?? const <ComposerPin>[];
     final hiddenIds =
         ref.watch(hiddenComposerActionsProvider).value ?? const <String>{};
-    final translationEnabled = ref.watch(
-      pipelineSettingsProvider.select((p) => p.translation.enabled),
-    );
+    final translationEnabled = ref.watch(translationActiveProvider);
 
     // Anything pinned to the composer's row is dropped from the grid: the two
     // must never offer the same button twice. The stored order is untouched, so

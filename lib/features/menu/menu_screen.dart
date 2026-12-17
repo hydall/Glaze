@@ -47,6 +47,8 @@ import 'search/menu_search_index.dart';
 import 'search/menu_search_results.dart';
 import 'update_dialog.dart';
 import '../../core/services/update_check_service.dart';
+import '../settings/app_features_provider.dart';
+import '../settings/features_screen.dart';
 
 class MenuScreen extends ConsumerStatefulWidget {
   const MenuScreen({super.key});
@@ -295,11 +297,18 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
                         onTap: () => openThirdPartyProvidersScreen(context),
                       ),
                       MenuItem(
-                        icon: Icons.widgets_outlined,
-                        label: 'menu_plugins'.tr(),
-                        subtitle: 'menu_plugins_hint'.tr(),
-                        onTap: () => openPluginsScreen(context),
+                        icon: Icons.tune_rounded,
+                        label: 'features_title'.tr(),
+                        subtitle: 'features_menu_hint'.tr(),
+                        onTap: () => openFeaturesScreen(context),
                       ),
+                      if (ref.watch(featureEnabledProvider(AppFeature.plugins)))
+                        MenuItem(
+                          icon: Icons.widgets_outlined,
+                          label: 'menu_plugins'.tr(),
+                          subtitle: 'menu_plugins_hint'.tr(),
+                          onTap: () => openPluginsScreen(context),
+                        ),
                     ],
                   ),
                 ),
@@ -560,12 +569,13 @@ class _MenuScreenState extends ConsumerState<MenuScreen> with ShellHeaderMixin {
                     header: 'section_help'.tr(),
                     headerIcon: Icons.help_rounded,
                     items: [
-                      MenuItem(
-                        icon: Icons.school_rounded,
-                        label: 'guides_menu'.tr(),
-                        subtitle: 'guides_hint'.tr(),
-                        onTap: () => showGuidesList(context),
-                      ),
+                      if (ref.watch(featureEnabledProvider(AppFeature.guides)))
+                        MenuItem(
+                          icon: Icons.school_rounded,
+                          label: 'guides_menu'.tr(),
+                          subtitle: 'guides_hint'.tr(),
+                          onTap: () => showGuidesList(context),
+                        ),
                       MenuItem(
                         icon: Icons.menu_book_rounded,
                         label: 'menu_glossary'.tr(),

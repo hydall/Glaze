@@ -33,6 +33,7 @@ import 'state/chat_session_write_queue.dart';
 import 'state/generation_phase_provider.dart';
 import '../extensions/services/extension_post_gen_service.dart';
 import '../../core/plugins/plugin_hooks.dart';
+import '../settings/app_features_provider.dart';
 
 final chatProvider =
     AsyncNotifierProvider.family<ChatNotifier, ChatState, String>(
@@ -645,7 +646,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       }
       if (_isSendStopped(request)) return;
       var outgoingText = hookedText;
-      if (translation.enabled &&
+      if (ref.read(translationActiveProvider) &&
           translation.autoTranslateUser &&
           hookedText.trim().isNotEmpty) {
         outgoingText = await _autoTranslateOutgoing(

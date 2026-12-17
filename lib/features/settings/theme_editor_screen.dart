@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
+import '../../shared/theme/app_layout.dart';
 import '../../shared/theme/default_chat_settings.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
@@ -377,6 +378,24 @@ class _GeneralTab extends StatelessWidget {
                 ],
                 onChanged: (v) => onUpdate((p) => p.copyWith(themeMode: v)),
               ),
+            // The app's own layout around the chat (app_layout.dart). Picking
+            // a base drops any single switches the theme file overrode.
+            _FontModeRow(
+              label: 'theme_app_layout'.tr(),
+              mode: preset.appLayoutValue.base,
+              modes: kAppLayoutBases,
+              modeLabels: [
+                'theme_app_layout_glaze'.tr(),
+                'theme_app_layout_glaze_r'.tr(),
+              ],
+              onChanged: (v) => onUpdate(
+                (p) => p.copyWith(
+                  appLayout: v == kAppLayoutGlaze
+                      ? const <String, dynamic>{}
+                      : <String, dynamic>{'base': v},
+                ),
+              ),
+            ),
           ],
         ),
         MenuGroup(

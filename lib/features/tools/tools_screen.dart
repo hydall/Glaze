@@ -32,6 +32,7 @@ import '../presets/preset_list_provider.dart';
 import 'tools_layout_service.dart';
 import 'tools_tile_models.dart';
 import '../../shared/widgets/glaze_sheet.dart';
+import '../settings/app_features_provider.dart';
 
 class PersonaInfo {
   final String name;
@@ -230,10 +231,19 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen>
         : size;
   }
 
-  List<ToolsTileDef> _visibleTiles() =>
-      _itemIds.map(_defFor).whereType<ToolsTileDef>().toList();
+  /// Tiles of features switched off in Settings → Features stay in the saved
+  /// layout, so they come back where they were when switched on again.
+  Set<String> get _hiddenIds => ref.read(hiddenToolIdsProvider);
 
-  bool _canAdd() => _allTiles.any((tile) => !_itemIds.contains(tile.id));
+  List<ToolsTileDef> _visibleTiles() => _itemIds
+      .where((id) => !_hiddenIds.contains(id))
+      .map(_defFor)
+      .whereType<ToolsTileDef>()
+      .toList();
+
+  bool _canAdd() => _allTiles.any(
+    (tile) => !_itemIds.contains(tile.id) && !_hiddenIds.contains(tile.id),
+  );
 
   Future<void> _removeTile(String id) async {
     setState(() {
@@ -263,8 +273,12 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen>
   }
 
   Future<void> _showAddSheet() async {
+    final hiddenIds = ref.read(hiddenToolIdsProvider);
     final hidden = _allTiles
-        .where((tile) => !_itemIds.contains(tile.id))
+        .where(
+          (tile) =>
+              !_itemIds.contains(tile.id) && !hiddenIds.contains(tile.id),
+        )
         .toList();
     if (hidden.isEmpty) return;
 
@@ -401,6 +415,8 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen>
       });
     }
 
+    // Rebuild when a feature is switched on or off.
+    ref.watch(hiddenToolIdsProvider);
     final tiles = _visibleTiles();
     _landscape = !widget.inSidebar && isPhoneLandscape(context);
 

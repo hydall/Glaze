@@ -11,6 +11,7 @@ import 'glow_ripple.dart';
 import 'help_tip.dart';
 import 'glaze_slider.dart';
 import 'glaze_switch.dart';
+import '../theme/app_layout.dart';
 import '../theme/ui_scale.dart';
 
 enum MenuGroupHeaderVariant { standard, accentCaps }
@@ -342,6 +343,10 @@ class MenuGroup extends StatelessWidget {
 
   Widget _buildHeader(BuildContext context, {required bool hasItems}) {
     final isAccentCaps = headerVariant == MenuGroupHeaderVariant.accentCaps;
+    // A sentence-case layout keeps the accent caption but not the capitals.
+    final caps =
+        isAccentCaps &&
+        GlazeAppLayout.of(context).headers == AppHeaderCase.upper;
     // With rows below, the header only needs a hairline gap before them, and
     // the hint sits tight under the title. Without rows the header *is* the
     // group, so it takes a full bottom pad to mirror the 16pt top — otherwise
@@ -375,14 +380,14 @@ class MenuGroup extends StatelessWidget {
                     ],
                     Flexible(
                       child: Text(
-                        isAccentCaps ? header!.toUpperCase() : header!,
+                        caps ? header!.toUpperCase() : header!,
                         style: TextStyle(
                           color: isAccentCaps
                               ? context.cs.primary
                               : context.cs.onSurface,
                           fontWeight: FontWeight.w700,
-                          fontSize: isAccentCaps ? 13 : 18,
-                          letterSpacing: isAccentCaps ? 0.3 : null,
+                          fontSize: isAccentCaps ? (caps ? 13 : 14) : 18,
+                          letterSpacing: caps ? 0.3 : null,
                         ),
                       ),
                     ),

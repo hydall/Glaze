@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../application/sync_theme_store.dart';
+import 'app_layout.dart';
 import 'theme_preset.dart';
 import 'tavo_theme_css.dart';
 import 'theme_settings_schema.dart';
@@ -243,6 +244,8 @@ class ThemePresetStorage implements SyncThemePresetStore, ThemePresetStore {
     if (stripped['layoutSettings'] is! String) {
       stripped.remove('layoutSettings');
     }
+    // What export writes; only known switches survive (app_layout.dart).
+    stripped['appLayout'] = GlazeAppLayout.sanitize(stripped['appLayout']);
 
     return _withLayout(themePresetFromStoredJson(stripped), json, archive);
   }
@@ -308,6 +311,9 @@ class ThemePresetStorage implements SyncThemePresetStore, ThemePresetStore {
       ], preset.layoutChromeCss),
       layoutSettings:
           _settingsPart(raw['settings'], archive) ?? preset.layoutSettings,
+      appLayout: raw['app'] is Map
+          ? GlazeAppLayout.sanitize(raw['app'])
+          : preset.appLayout,
     );
   }
 

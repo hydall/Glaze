@@ -23,6 +23,7 @@ import '../../catalog/widgets/lorebook_build_settings.dart';
 import '../../chat/widgets/custom_prompt_manager_sheet.dart';
 import '../../settings/api_list_provider.dart';
 import '../../settings/widgets/api_slot_group.dart';
+import '../../settings/app_features_provider.dart';
 import '../../translation/translation_languages.dart';
 import '../../translation/translation_providers.dart';
 import '../../../shared/widgets/list_controls.dart';
@@ -126,10 +127,12 @@ class _StudioSlotsTabState extends ConsumerState<StudioSlotsTab> {
           onModelChanged: (value) =>
               _saveMemoryBookApi((api) => api.copyWith(generationModel: value)),
         ),
-        _TranslationSlotPanel(
-          settings: pipeline.translation,
-          onChanged: _saveTranslation,
-        ),
+        // Hidden while the translator is switched off in Settings → Features.
+        if (ref.watch(featureEnabledProvider(AppFeature.translator)))
+          _TranslationSlotPanel(
+            settings: pipeline.translation,
+            onChanged: _saveTranslation,
+          ),
         // The catalog's lorebook builds (closed JanitorAI lorebooks, scripted
         // ones) are an auxiliary call too. The capture sheet's settings and the
         // content providers screen show this same group.

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/error_format.dart';
+import '../theme/app_layout.dart';
 import '../theme/theme_font_provider.dart';
 import '../theme/ui_scale.dart';
 import 'glass_surface.dart';
@@ -65,6 +66,7 @@ class _ErrorDialogContentState extends ConsumerState<_ErrorDialogContent> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final uiFont = ref.watch(uiFontFamilyProvider).value;
+    final calm = GlazeAppLayout.of(context).errors == AppErrorStyle.calm;
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -85,20 +87,24 @@ class _ErrorDialogContentState extends ConsumerState<_ErrorDialogContent> {
                 child: Row(
                   children: [
                     Icon(
-                      Icons.warning_amber_rounded,
-                      color: cs.primary,
+                      calm
+                          ? Icons.error_outline_rounded
+                          : Icons.warning_amber_rounded,
+                      color: calm ? cs.error : cs.primary,
                       size: 17,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'error_oops'.tr().toUpperCase(),
+                        calm
+                            ? 'error_oops'.tr()
+                            : 'error_oops'.tr().toUpperCase(),
                         style: TextStyle(
                           fontFamily: uiFont,
-                          color: cs.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          letterSpacing: 0.5,
+                          color: calm ? cs.error : cs.primary,
+                          fontWeight: calm ? FontWeight.w600 : FontWeight.w700,
+                          fontSize: calm ? 15 : 13,
+                          letterSpacing: calm ? null : 0.5,
                         ),
                       ),
                     ),
@@ -127,7 +133,7 @@ class _ErrorDialogContentState extends ConsumerState<_ErrorDialogContent> {
                       widget.message,
                       style: TextStyle(
                         fontFamily: uiFont,
-                        color: const Color(0xFFCF6679),
+                        color: calm ? cs.onSurface : const Color(0xFFCF6679),
                         fontSize: 12.5,
                         height: 1.55,
                       ),

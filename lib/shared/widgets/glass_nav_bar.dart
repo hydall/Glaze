@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/guides/guide_anchor.dart';
 import '../shell/nav_height_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_layout.dart';
 import 'glass_surface.dart';
 import 'nav_tab_button.dart';
 
@@ -41,6 +42,9 @@ class _GlassNavBarState extends ConsumerState<GlassNavBar> {
 
   @override
   Widget build(BuildContext context) {
+    if (GlazeAppLayout.of(context).navBar == AppNavBarStyle.bar) {
+      return _buildBar(context);
+    }
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final isIosLikeTargetPlatform =
         !kIsWeb &&
@@ -81,6 +85,45 @@ class _GlassNavBarState extends ConsumerState<GlassNavBar> {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: context.cs.outlineVariant),
           child: row,
+        ),
+      ),
+    );
+  }
+}
+
+extension on _GlassNavBarState {
+  /// The `bar` app layout: a solid strip along the bottom edge, the active tab
+  /// in an accent capsule, no glass and no ripple.
+  Widget _buildBar(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      key: _key,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: GuideAnchor(
+          id: GuideIds.navBar,
+          child: SizedBox(
+            height: 72,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final button in _buttons(
+                  context,
+                  ref,
+                  currentIndex: widget.currentIndex,
+                  onTap: widget.onTap,
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  expand: true,
+                  capsule: true,
+                ))
+                  Expanded(child: button),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -128,6 +171,7 @@ class GlassNavRail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final padding = MediaQuery.paddingOf(context);
+    final bar = GlazeAppLayout.of(context).navBar == AppNavBarStyle.bar;
     final buttons = _buttons(
       context,
       ref,
@@ -135,6 +179,7 @@ class GlassNavRail extends ConsumerWidget {
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       expand: true,
+      capsule: bar,
     );
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -146,8 +191,8 @@ class GlassNavRail extends ConsumerWidget {
       child: GuideAnchor(
         id: GuideIds.navBar,
         child: GlassSurface(
-          enableRipple: true,
-          borderRadius: BorderRadius.circular(20),
+          enableRipple: !bar,
+          borderRadius: BorderRadius.circular(bar ? 999 : 20),
           border: Border.all(color: context.cs.outlineVariant),
           child: SizedBox(
             width: kGlassNavRailWidth,
@@ -188,11 +233,13 @@ List<Widget> _buttons(
   required ValueChanged<int> onTap,
   required EdgeInsets padding,
   bool expand = false,
+  bool capsule = false,
 }) => List.generate(kNavTabItems.length, (i) {
   final button = NavTabButton(
     item: kNavTabItems[i],
     isActive: i == currentIndex,
     padding: padding,
+    capsule: capsule,
     onTap: () => handleNavTabTap(
       context,
       ref,

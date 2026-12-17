@@ -591,6 +591,12 @@ window.GLAZE = {
           lead: { ru: 'Шаблоны сообщений, шапки и поля ввода, стили и собственные настройки темы.', en: 'Message, header and composer templates, styles, and the theme\'s own settings.' },
         },
         {
+          slug: 'themes-app-layout',
+          icon: 'space_dashboard',
+          title: { ru: 'Раскладка приложения', en: 'App layout' },
+          lead: { ru: 'Вид экранов вокруг чата: панель вкладок, подписи, панели, ошибки и переходы. Встроенная раскладка Glaze R.', en: 'How the screens around the chat look: tab bar, captions, sheets, errors and transitions. The stock Glaze R layout.' },
+        },
+        {
           slug: 'themes-tavo',
           icon: 'swap_horiz',
           title: { ru: 'Темы Tavo', en: 'Tavo themes' },

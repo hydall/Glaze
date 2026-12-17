@@ -74,16 +74,22 @@ class NavTabButton extends StatelessWidget {
   /// Space around the icon and label, which is also the tab's hit area.
   final EdgeInsets padding;
 
+  /// Draws the active tab's icon in an accent capsule (the `bar` app layout)
+  /// instead of tinting icon and label.
+  final bool capsule;
+
   const NavTabButton({
     super.key,
     required this.item,
     required this.isActive,
     required this.onTap,
     this.padding = const EdgeInsets.symmetric(horizontal: 20),
+    this.capsule = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (capsule) return _buildCapsule(context);
     final target = isActive ? 1.0 : 0.0;
     final label = item.labelKey.tr();
     return Semantics(
@@ -165,5 +171,90 @@ class NavTabButton extends StatelessWidget {
     final hsl = HSLColor.fromColor(active);
     final shift = surfaceLum < 0.5 ? 0.3 : -0.3;
     return hsl.withLightness((hsl.lightness + shift).clamp(0.0, 1.0)).toColor();
+  }
+
+  /// Icon in a capsule that grows out from its centre when the tab becomes
+  /// active, label underneath in the plain text colour.
+  Widget _buildCapsule(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = item.labelKey.tr();
+    final capsuleColor = Color.alphaBlend(
+      scheme.primary.withValues(alpha: 0.18),
+      scheme.surfaceContainer,
+    );
+    final iconColor = isActive ? scheme.primary : scheme.onSurfaceVariant;
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    return Semantics(
+      button: true,
+      selected: isActive,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: padding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 60,
+                height: 32,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    AnimatedScale(
+                      scale: isActive ? 1 : 0.4,
+                      duration: motion,
+                      curve: Curves.easeOutCubic,
+                      child: AnimatedOpacity(
+                        opacity: isActive ? 1 : 0,
+                        duration: motion,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: capsuleColor,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                    SvgPicture.string(
+                      _iconSvg(item.svgPath),
+                      width: 24,
+                      height: 24,
+                      colorFilter: ColorFilter.mode(iconColor, BlendMode.srcIn),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: _kMaxLabelTextScale,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      fontVariations: const [FontVariation('wght', 500)],
+                      color: isActive
+                          ? scheme.onSurface
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

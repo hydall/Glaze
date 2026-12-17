@@ -333,3 +333,33 @@ preset: it can be edited, exported and shared like any other.
   <button g-action="search"><g-icon name="search"></g-icon></button>
 </div>
 ```
+
+## App layout
+
+Everything around the chat — the tab bar, section captions, sheets, error
+cards, page transitions — is native Flutter, so a theme cannot template it.
+Instead `layout.app` (exported as the preset's top-level `appLayout`) picks a
+built-in layout and may override single switches:
+
+```json
+"layout": { "app": { "base": "glaze-r", "transitions": "platform" } }
+```
+
+| Key | Values | Read by |
+|-----|--------|---------|
+| `base` | `glaze` (default), `glaze-r` | the defaults for every key below |
+| `navBar` | `floating`, `bar` | `GlassNavBar`, `GlassNavRail`, `NavTabButton` |
+| `headers` | `upper`, `sentence` | `MenuGroup` accent captions, sheet section labels |
+| `sheetEdge` | `hairline`, `accent` | `glazeSheetBorder` |
+| `errors` | `strip`, `calm` | `GlazeErrorBlock`, `GlazeErrorDialog` |
+| `transitions` | `platform`, `fade` | `ThemeData.pageTransitionsTheme` (MaterialPage routes) |
+
+The model is `lib/shared/theme/app_layout.dart`. It rides on the `ThemeData` as
+a `ThemeExtension`, so a kit widget reads it with `GlazeAppLayout.of(context)`
+and needs no provider. Import keeps only known keys with allowed values
+(`GlazeAppLayout.sanitize`). To add a switch: add the enum and key there, read
+it in the kit widget, and document it here and in
+`site/docs/themes-app-layout.*.md`.
+
+The stock **Glaze R** theme (`kGlazeRTheme` in `built_in_themes.dart`, author
+RafiHDW) pairs `glaze-r` with the Glaze-R fork's palette.

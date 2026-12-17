@@ -6,6 +6,7 @@ import '../shell/desktop/desktop_layout_provider.dart';
 import '../shell/desktop/desktop_window_chrome.dart';
 import '../shell/desktop/desktop_window_geometry.dart';
 import '../shell/shell_header_provider.dart';
+import '../theme/app_layout.dart';
 import '../theme/ui_scale.dart';
 
 /// Width cap of a desktop sheet window. Matches the modal-sheet cap the theme
@@ -19,9 +20,15 @@ const double kGlazeSheetWindowHeightFactor = 0.85;
 /// Outline of a modal bottom sheet: the top edge only, thinning out along the
 /// rounded corners. Paint it over the content — the sheet's pinned header scrim
 /// would cover a background border.
-Border glazeSheetBorder(BuildContext context) => Border(
-  top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-);
+Border glazeSheetBorder(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  final accent = GlazeAppLayout.of(context).sheetEdge == AppSheetEdge.accent;
+  return Border(
+    top: accent
+        ? BorderSide(color: scheme.primary, width: 2)
+        : BorderSide(color: scheme.outlineVariant),
+  );
+}
 
 /// Marks content hosted inside a [showGlazeSheet] desktop window.
 ///

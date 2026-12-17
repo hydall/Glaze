@@ -13,10 +13,12 @@ import '../../core/services/onboarding_service.dart';
 import '../guides/guide_service.dart';
 import '../backup/backup_screen.dart';
 import '../glossary/glossary_sheet.dart';
+import '../settings/app_features_provider.dart';
 import '../settings/widgets/chat_layout_picker.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
 import 'onboarding_models.dart';
 import 'widgets/onboarding_desktop_wizard.dart';
+import 'widgets/onboarding_setup_step.dart';
 import 'widgets/onboarding_widgets.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 
@@ -183,7 +185,11 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
 
   void _setGuides(bool enabled) {
     setState(() => _guidesOn = enabled);
-    unawaited(setGuidesEnabled(enabled));
+    unawaited(
+      ref
+          .read(disabledFeaturesProvider.notifier)
+          .setEnabled(AppFeature.guides, enabled),
+    );
   }
 
   Future<void> _loadNotificationState() async {
@@ -542,6 +548,12 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
         );
       case OnboardingSlideType.layout:
         return _buildLayoutSlide(slide);
+      case OnboardingSlideType.setup:
+        return _buildCenteredSlide(
+          slide,
+          fallbackIcon: Icons.tune_rounded,
+          child: const OnboardingSetupStep(),
+        );
       case OnboardingSlideType.guides:
         return _buildCenteredSlide(
           slide,
@@ -568,6 +580,9 @@ class _OnboardingFlowState extends ConsumerState<_OnboardingFlow> {
       );
     }
     if (slide.type == OnboardingSlideType.layout) return _buildLayoutPicker();
+    if (slide.type == OnboardingSlideType.setup) {
+      return const OnboardingSetupStep();
+    }
     if (slide.type == OnboardingSlideType.guides) return _buildGuidesChoice();
     return null;
   }

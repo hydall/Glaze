@@ -103,6 +103,7 @@ import '../plugins/runtime/plugin_chat_host.dart';
 import '../plugins/providers/plugin_library_provider.dart';
 import '../plugins/widgets/plugin_holes.dart';
 import '../plugins/widgets/plugin_layer.dart';
+import '../settings/app_features_provider.dart';
 
 void _showImageViewerWithOptionalBannerCrop(
   BuildContext context,
@@ -1074,7 +1075,10 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
       return;
     }
     final settings = ref.read(pipelineSettingsProvider).translation;
-    if (!settings.enabled || !settings.autoTranslateCharacter) return;
+    if (!ref.read(translationActiveProvider) ||
+        !settings.autoTranslateCharacter) {
+      return;
+    }
     final messages = state.messages;
     if (messages.isEmpty) return;
     final last = messages.last;
@@ -2167,11 +2171,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                                 )
                                 .value ??
                             false,
-                        translationEnabled: ref.watch(
-                          pipelineSettingsProvider.select(
-                            (p) => p.translation.enabled,
-                          ),
-                        ),
+                        translationEnabled: ref.watch(translationActiveProvider),
                         messageActions: MessageActionsCallbacks(
                           onMessageContext:
                               (index, messageId, isUser, isSystem, content) {

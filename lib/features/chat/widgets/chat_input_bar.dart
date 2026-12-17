@@ -39,6 +39,7 @@ import '../../guides/guide_anchor.dart';
 import '../../translation/composer_translator.dart';
 import '../../translation/translation_service.dart';
 import 'magic_drawer_widgets.dart';
+import '../../settings/app_features_provider.dart';
 
 Border _uiBorder(BuildContext context, ThemePreset preset) {
   final base = preset.borderParsed ?? context.cs.onSurface;
@@ -277,7 +278,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
   }
 
   bool get _translationEnabled =>
-      ref.read(pipelineSettingsProvider).translation.enabled;
+      ref.read(translationActiveProvider);
 
   void _onDraftTranslatorChanged() {
     if (mounted) setState(() {});
@@ -1165,6 +1166,8 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
         // Tools open sheets against a chat; without a charId (theme preview,
         // tests) there is none to open them against.
         if (charId == null || def == null) return null;
+        // A pin to a feature switched off in Settings → Features.
+        if (ref.watch(hiddenToolIdsProvider).contains(def.id)) return null;
         return _ResolvedPin(
           icon: def.icon,
           onTap: () => DrawerItemLauncher(
@@ -1214,9 +1217,7 @@ class _ChatInputBarState extends ConsumerState<ChatInputBar> {
           onTap: () => _insertSurround(token),
         );
       case ComposerAction.translate:
-        if (!ref.watch(
-          pipelineSettingsProvider.select((p) => p.translation.enabled),
-        )) {
+        if (!ref.watch(translationActiveProvider)) {
           return null;
         }
         // The glyph says what the tap does next: translate, or — while the
