@@ -13,6 +13,7 @@ import 'endpoint_normalizer.dart';
 import 'endpoint_resolution_cache.dart';
 import 'extra_request_parameters.dart';
 import 'llm_protocol.dart';
+import 'same_origin_redirect_interceptor.dart';
 
 /// OpenAI Chat Completions transport. Also handles any OpenAI-compatible
 /// custom endpoint (LM Studio, Koboldcpp, vLLM, OpenRouter-as-custom, etc.).
@@ -36,15 +37,7 @@ class OpenAiChatTransport implements ChatTransport {
     Dio? dio,
     Map<String, String>? extraHeaders,
     this._protocol = LlmProtocol.openai,
-  }) : _dio =
-           dio ??
-           Dio(
-             BaseOptions(
-               connectTimeout: const Duration(seconds: 30),
-               sendTimeout: const Duration(seconds: 60),
-               receiveTimeout: const Duration(seconds: 120),
-             ),
-           ),
+  }) : _dio = dio ?? createLlmDio(receiveTimeout: const Duration(seconds: 120)),
        _extraHeaders = extraHeaders ?? const {};
 
   static const String _modelsRoute = '/models';

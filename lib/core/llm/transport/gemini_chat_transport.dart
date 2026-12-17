@@ -12,6 +12,7 @@ import 'chat_transport.dart';
 import 'chat_transport_request.dart';
 import 'endpoint_normalizer.dart';
 import 'extra_request_parameters.dart';
+import 'same_origin_redirect_interceptor.dart';
 
 /// Result of [GeminiChatTransport.buildRequest] — URL/body/headers ready to
 /// POST. Exposed for unit testing.
@@ -64,15 +65,7 @@ class GeminiChatTransport implements ChatTransport {
   static const int _maxRetries = 1;
 
   GeminiChatTransport({Dio? dio})
-    : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 30),
-              sendTimeout: const Duration(seconds: 60),
-              receiveTimeout: const Duration(seconds: 180),
-            ),
-          );
+    : _dio = dio ?? createLlmDio(receiveTimeout: const Duration(seconds: 180));
 
   /// Gemini builds `{base}/v1beta/models/{model}:{action}` itself, so the base
   /// must not carry a version segment — `EndpointNormalizer.geminiBase` strips
