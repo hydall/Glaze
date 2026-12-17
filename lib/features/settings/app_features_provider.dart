@@ -53,8 +53,7 @@ enum AppFeature {
 /// The three ready-made sets onboarding offers.
 enum FeatureSet {
   /// The everyday chat set: characters, chats, presets, personas, lorebooks,
-  /// memory and plugins — what Janitor or Character.AI users expect, and what
-  /// the Glaze-R fork keeps.
+  /// memory and plugins — what Janitor or Character.AI users expect.
   minimal,
 
   /// Everything Glaze has.

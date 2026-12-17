@@ -208,7 +208,7 @@ When editing files matching a pattern below, READ the corresponding rule file FI
 | Formal invariants with code references | `docs/INVARIANTS.md` |
 | Message rendering — `assets/chat_webview/formatter/`, `renderer/`, `useVirtualScroll.js` | `docs/rules/message-rendering.md` + `docs/INVARIANTS.md` (INV-MR1–9) |
 | A theme's own layout (templates for messages and chrome, theme CSS) | `docs/THEME_LAYOUTS.md` |
-| App layouts / skins (`lib/shared/theme/app_skin.dart`, `lib/skins/<id>/` — generated except `skin.dart` and `compat/`), `tools/skins/` | `tools/skins/README.md` |
+| App layout and a theme's own screens (`lib/shared/theme/app_layout.dart`, `screen_style.dart`, `theme_widgets/`) | `docs/THEME_LAYOUTS.md` § App layout |
 | Custom `==...==` markdown markers | `docs/markdown-markers.md` |
 | Windows/build failures, dependency overrides | `docs/BUILD_NOTES.md` |
 | Class/file organization, decomposition | `docs/CODE_STYLE.md` |

@@ -2,60 +2,21 @@
 
 A [chat layout](#info/themes-layouts) rearranges the chat page with HTML
 templates. The app layout covers everything around the chat: the tab bar,
-section captions, bottom sheets, error cards and the way screens change.
-These screens are native Flutter, not HTML, so a theme cannot ship templates
-for them. Instead it picks one of the layouts installed in the app and can
-switch single parts of it on or off.
+section captions, bottom sheets, error cards, the way screens change, and
+whole screens. These screens are native Flutter, not HTML, so a theme works
+with them on two levels:
+
+- **Switches** pick how Glaze's own parts look: a floating or a solid tab
+  bar, captions in capitals or as written, and so on.
+- **Theme widgets** are screens of the theme's own. The theme describes them
+  in a small widget language, and Glaze draws them natively, with the
+  reader's characters and chats.
+
+Glaze has no built-in layouts besides its own. Whatever a theme looks like
+comes from its file, so any author can make an app that looks nothing like
+Glaze and share it as one theme file.
 
 A theme that says nothing about the app layout keeps the classic Glaze look.
-
-## Installed layouts
-
-Glaze itself knows one layout, `glaze`. Every other layout is a plug-in:
-it ships in its own folder of the app and registers itself at start, with
-its look, its author and, if it wants, a whole set of screens of its own.
-The editor lists whatever this build has installed. A theme that names a
-layout your build does not have still loads, with the classic look, and
-keeps the name, so it picks that layout up in a build that has it.
-
-Glaze R, below, is the layout that ships with Glaze and the example of
-everything a layout can do. Authors who want to add one: see
-`tools/skins/README.md` in the repository.
-
-| Name | What it looks like |
-|------|--------------------|
-| `glaze` | The classic look: a floating glass tab bar, captions in capitals, a hairline over sheets, red error cards with an `ERROR` strip, and the platform's own page transition. |
-| `glaze-r` | The look of the [Glaze-R](https://github.com/RafiHDW/Glaze-R) fork by RafiHDW: a solid tab bar along the bottom edge with the active tab in an accent capsule, captions as written in the accent colour, the accent along the top of every sheet, calm error cards, and pages that fade into each other. |
-
-The **Glaze R** theme on the **Built-In** tab of the theme list uses `glaze-r`
-together with its own palette: pure black, warm amber, solid surfaces instead
-of glass, and the Geist font.
-
-## `glaze-r` brings its own screens
-
-`glaze-r` is more than a set of switches. While a theme with that base is
-active, Glaze swaps in the whole screen set of the Glaze-R fork:
-
-- five tabs: **Chats**, **Characters**, **Setup**, **Browse** and **More**;
-- the fork's own chat page, with the composer and message menu drawn in
-  Flutter;
-- its own Appearance page, settings, character library, catalog and
-  onboarding tour.
-
-Your characters, chats, presets and settings are the same in both layouts:
-only the screens change. Pick any theme without `glaze-r` (in the theme list,
-or the **Theme library** on the Glaze R Appearance page) to go back to the
-Glaze screens. Switching layouts returns you to the start page.
-
-These screens are ported from the fork as its author publishes them, so they
-can lag behind new Glaze features: a feature Glaze adds after the last port
-shows up in the Glaze layout first.
-
-## Pick a layout in the editor
-
-Open a theme in the editor. **General → Accent Color → App layout** lists
-every installed layout (`glaze` and `glaze-r` out of the box). Picking one there resets any single parts a
-theme file overrode.
 
 ## The `app` object
 
@@ -67,20 +28,15 @@ In a theme file the app layout lives under `layout.app`:
   "accentColor": "#FFB347",
   "layout": {
     "app": {
-      "base": "glaze-r",
-      "transitions": "platform"
+      "navBar": "bar",
+      "transitions": "fade"
     }
   }
 }
 ```
 
-`base` names the stock layout to start from. Every other key overrides one
-part of it. This example keeps everything from `glaze-r` except the page
-transition.
-
-| Key | Values | What it changes |
+| Key | Values (first is the default) | What it changes |
 |-----|--------|-----------------|
-| `base` | `glaze`, `glaze-r` or any other installed layout | The layout the other keys start from. Default `glaze`. |
 | `navBar` | `floating`, `bar` | The phone's tab bar: a floating glass pill, or a solid bar along the bottom edge with the active tab in a capsule. The side rail of a phone held sideways follows it. |
 | `headers` | `upper`, `sentence` | Section captions in settings groups and sheets: in capitals, or as written in the accent colour. |
 | `sheetEdge` | `hairline`, `accent` | The line along the top of a bottom sheet. |
@@ -88,11 +44,14 @@ transition.
 | `transitions` | `platform`, `fade` | How a pushed screen appears. `fade` has no effect on iOS, which keeps its swipe-back transition. |
 
 Unknown keys and values are dropped on import, so a theme written for a newer
-version still loads: the parts this version does not know keep the base's
-value.
+version still loads: the parts this version does not know keep the classic
+look.
 
 Export writes the same object as `appLayout` at the top level of the preset,
 next to the other fields. Both spellings import.
+
+In the editor, **General → Accent Color → Tab bar** switches `navBar`. The
+other keys are set in the theme file.
 
 ## Style single screens
 
@@ -102,7 +61,6 @@ a screen's route, each value says what changes there:
 ```json
 "layout": {
   "app": {
-    "base": "glaze",
     "screens": {
       "/characters": {
         "preset": { "accentColor": "#7FB3FF", "elementOpacity": 1 },
@@ -122,7 +80,9 @@ a screen's route, each value says what changes there:
   `elementBlur`, `uiFontWeight`, `uiLetterSpacing`, `borderWidth`,
   `borderOpacity`, `cornerScale`, `noiseOpacity`, `noiseIntensity`,
   `bgNoiseOpacity`, `bgNoiseIntensity`, `bgDim`.
-- `app` takes the switches from the table above, except `base`.
+- `app` takes the switches from the table above.
+- `widget` draws one of the theme's widgets in place of the screen (see
+  below).
 
 Fonts, the background picture and chat templates are app-wide, so a screen
 cannot change them. A screen with no entry looks like the rest of the app.
@@ -134,32 +94,151 @@ screen it was opened from.
 A screen's name is its route pattern. A sub-screen opened inside another one
 (a sheet, a pushed editor) takes the style of the screen it belongs to.
 
-| Glaze layout | Glaze R layout | Screen |
-|--------------|----------------|--------|
-| `/` | `/` | Chats list |
-| `/chat/:charId` | `/chat/:charId` | A chat |
-| `/characters` | `/characters` | Character library |
-| `/character/:charId` | `/character/:charId` | A character's page |
-| `/character/:charId/edit` | `/character/:charId/edit` | Character editor |
-| `/tools` | `/setup` | Tools / Setup tab |
-| `/tools/api` | — | API connections |
-| `/tools/presets` | — | Presets |
-| `/tools/lorebooks` | `/settings/lorebooks` | Lorebooks |
-| `/tools/personas` | `/settings/personas` | Personas |
-| `/tools/regex` | `/settings/regex` | Regex |
-| `/menu` | `/settings` | More tab |
-| `/menu/settings` | `/settings/app` | App settings |
-| `/menu/themes` | `/settings/appearance` | Themes / Appearance |
-| `/menu/about` | `/settings/about` | About |
-| — | `/browse` | Catalog |
+| Route | Screen |
+|-------|--------|
+| `/` | Chats list |
+| `/chat/:charId` | A chat |
+| `/characters` | Character library |
+| `/character/:charId` | A character's page |
+| `/character/:charId/edit` | Character editor |
+| `/tools` | Tools tab |
+| `/tools/api` | API connections |
+| `/tools/presets` | Presets |
+| `/tools/lorebooks` | Lorebooks |
+| `/tools/personas` | Personas |
+| `/tools/regex` | Regex |
+| `/menu` | More tab |
+| `/menu/settings` | App settings |
+| `/menu/themes` | Themes |
+| `/menu/about` | About |
+| `/t/:page` | The theme's own pages (see below) |
 
-A theme can list routes of both layouts; the ones the active layout does not
-have are ignored.
+## Theme widgets
+
+A theme can draw screens of its own. It cannot carry program code, so it
+describes its widgets in the text format of
+[Remote Flutter Widgets](https://pub.dev/packages/rfw) (rfw), Flutter's
+language for widget trees loaded at run time. Glaze draws them as native
+widgets, feeds them the reader's data and does what their buttons ask.
+
+```json
+"layout": {
+  "app": {
+    "widgets": [
+      "import core.widgets;",
+      "import glaze;",
+      "",
+      "widget Chats = GlazeScaffold(",
+      "  title: data.strings.title,",
+      "  showBack: false,",
+      "  body: ListView(children: [",
+      "    ...for chat in data.chats:",
+      "      ListItem(",
+      "        title: chat.characterName,",
+      "        subtitle: chat.preview,",
+      "        leading: CharacterAvatar(id: chat.characterId, size: 40.0),",
+      "        onTap: event \"openChat\" { characterId: chat.characterId, session: chat.index },",
+      "      ),",
+      "  ]),",
+      ");"
+    ],
+    "screens": { "/": { "widget": "Chats" } },
+    "strings": {
+      "en": { "title": "Recent" },
+      "ru": { "title": "Недавние" }
+    }
+  }
+}
+```
+
+| Key | What it does |
+|-----|--------------|
+| `widgets` | The widget source: one string, or a list of lines. At most 512 KB. |
+| `screens[route].widget` | Draws that widget in place of the screen at `route`. |
+| `pages` | Pages of the theme's own, by name: `{"setup": "SetupPage"}` is opened at `/t/setup`. |
+| `slots` | Parts of Glaze's chrome the theme draws itself. Today: `navBar`, the phone's tab bar. |
+| `strings` | The theme's own strings by language (`en`, `ru`…), handed to its widgets as `data.strings` in the reader's language, English otherwise. |
+
+A source with a mistake in it is ignored as a whole: Glaze draws its own
+screens and notes the error in **More → Logs & crashes**. Numbers that are sizes are
+written with a decimal point (`40.0`), as rfw expects.
+
+### What a widget can use
+
+A widget imports these libraries:
+
+- `core.widgets`: layout and text (`Column`, `Row`, `Stack`, `ListView`,
+  `GridView`, `Padding`, `Container`, `Text`, `GestureDetector`, `Image`…).
+  `Image` shows a picture the theme carries as a `data:` URI; it never loads
+  from the internet or the reader's disk.
+- `core.material`: Material widgets (`Scaffold`, `AppBar`, `ElevatedButton`,
+  `Divider`…).
+- `glaze`: Glaze's own pieces.
+
+| `glaze` widget | Arguments | What it is |
+|-----------------|-----------|------------|
+| `Original` | — | Glaze's own screen (or tab bar) the widget replaces, so a theme can wrap it instead of redrawing it. |
+| `Tr` | `key`, `args`, `style`, `textAlign`, `maxLines` | A Glaze string in the reader's language. |
+| `GlazeScaffold` | `title`, `body`, `showBack`, `actions`, `hideHeader` | A Glaze screen with its header and background. |
+| `GlassSurface` | `child`, `radius`, `padding`, `onTap`, `onLongPress` | A glass card in the theme's look. |
+| `MenuGroup` | `header`, `description`, `items` | A settings group. |
+| `ListItem` | `title`, `subtitle`, `leading`, `trailing`, `selected`, `onTap` | A list row. |
+| `CharacterAvatar` | `id`, `size`, `radius` | A character's picture. |
+| `GlazeIcon` | `name`, `size`, `color` | An icon by name: `add`, `back`, `search`, `settings`, `chat`, `chats`, `person`, `people`, `book`, `star`, `heart`, `edit`, `delete`, `image`, `palette`, `api`, `cloud`, `info`, `help`, `home`, `grid`, `list`, `tools`, `magic`, `memory`, `send`, `more`, `menu`, `close`, `check`, `chevron_right` and more. |
+| `TabIcon` | `index`, `size`, `color` | The icon of Glaze's tab `index`. |
+| `Spinner` | `size`, `color` | A loading spinner. |
+
+### Data
+
+| `data.` | What it holds |
+|---------|---------------|
+| `characters` | The library: `id`, `name`, `creator`, `tags`, `fav`, `updatedAt`. |
+| `chats` | Chats, newest first: `sessionId`, `characterId`, `characterName`, `name`, `preview`, `time`, `messages`, `index`. |
+| `theme` | The theme's colours: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, and `dark`. |
+| `route` | Where the widget is: `path`, `location`, `params`, `query`. |
+| `screen` | `width`, `height`, `wide` (a tablet or a desktop window). |
+| `strings` | The theme's own strings. |
+| `tabs`, `currentTab` | In the `navBar` slot: each tab's `index`, `label` and `active`. |
+
+### Events
+
+A widget acts with `event "name" { ... }`:
+
+| Event | Arguments | What it does |
+|-------|-----------|--------------|
+| `go` | `to` | Opens an app route in place: `/characters`, `/t/setup`. |
+| `push` | `to` | Opens an app route on top, with a way back. |
+| `back` | — | Closes the current page. |
+| `openChat` | `characterId`, `session` (optional) | Opens a character's chat. |
+| `selectTab` | `index` | In the `navBar` slot: switches the tab. |
+
+Routes must be paths inside the app. A widget cannot open web pages, read
+files or change settings: it shows what Glaze hands it and asks Glaze to
+navigate.
+
+### The tab bar
+
+```json
+"slots": { "navBar": "Tabs" }
+```
+
+```
+widget Tabs = Row(children: [
+  ...for tab in data.tabs:
+    Expanded(child: GestureDetector(
+      onTap: event "selectTab" { index: tab.index },
+      child: Column(mainAxisSize: "min", children: [
+        TabIcon(index: tab.index),
+        Text(text: tab.label),
+      ]),
+    )),
+]);
+```
 
 ## Colours are separate
 
-The app layout decides shapes and arrangement, not colour. To get the solid
-look of Glaze R in another palette, combine `glaze-r` with these preset fields
+The app layout decides shapes and arrangement, not colour. For a solid,
+flat look, combine `navBar: "bar"` with these preset fields
 (see [The theme file](#info/themes-json)):
 
 | Field | Value | Why |
@@ -167,8 +246,7 @@ look of Glaze R in another palette, combine `glaze-r` with these preset fields
 | `elementOpacity` | `1` | Solid cards and bars instead of glass. |
 | `elementBlur` | `0` | No blur behind them. |
 | `noiseOpacity`, `bgNoiseOpacity` | `0` | No grain. |
-| `uiFontWeight` | `500` | The medium weight Glaze-R uses. |
-| `uiFontMode` | `geist` | Geist, the open font Glaze R uses for the interface. |
+| `uiFontMode` | `geist` | Geist, a bundled open font with Cyrillic. |
 
 ## Hidden features
 

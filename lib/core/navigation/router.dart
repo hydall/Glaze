@@ -32,9 +32,7 @@ import '../../features/glossary/glossary_sheet.dart';
 import '../../shared/shell/shell_screen.dart';
 import '../../shared/shell/desktop/desktop_shell.dart';
 import '../../shared/theme/screen_style.dart';
-import '../../shared/theme/theme_preset.dart';
-import '../../shared/theme/theme_provider.dart';
-import '../../shared/theme/app_skin.dart';
+import '../../shared/theme/theme_widgets/theme_widget_view.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -46,7 +44,7 @@ CustomTransitionPage<void> _noTransitionPage({
     key: state.pageKey,
     transitionDuration: Duration.zero,
     reverseTransitionDuration: Duration.zero,
-    child: child,
+    child: ThemeScreen(child: child),
     transitionsBuilder: (_, _, _, child) => child,
   );
 }
@@ -59,7 +57,7 @@ CustomTransitionPage<void> _overlayPage({
     key: state.pageKey,
     transitionDuration: Duration.zero,
     reverseTransitionDuration: Duration.zero,
-    child: child,
+    child: ThemeScreen(child: child),
     // This page's own enter/exit stays instant (zero duration, ignoring
     // `animation`) — that's the point of `_overlayPage`. But `secondaryAnimation`
     // drives THIS route while a child route (e.g. /menu/settings) is pushed on
@@ -96,7 +94,7 @@ CustomTransitionPage<void> _fadePage({
     key: state.pageKey,
     transitionDuration: duration,
     reverseTransitionDuration: duration,
-    child: child,
+    child: ThemeScreen(child: child),
     // Drive the incoming page's own fade off `animation`; the parent overlay's
     // fade-out is driven off its `secondaryAnimation` (see `_overlayPage`), and
     // both run over this same duration, producing a symmetric cross-fade.
@@ -111,7 +109,10 @@ Page<void> _adaptivePage({
 }) {
   final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
   if (isIos) {
-    return CupertinoPage<void>(key: state.pageKey, child: child);
+    return CupertinoPage<void>(
+      key: state.pageKey,
+      child: ThemeScreen(child: child),
+    );
   }
   // On Android/macOS/other, use a real platform page transition (MaterialPage) so the
   // forward (open) navigation animates instead of snapping in. Previously this
@@ -119,7 +120,10 @@ Page<void> _adaptivePage({
   // e.g. a chat — flicker into place while closing still animated (the
   // underlying MaterialPage shell reappears with its default transition),
   // leaving the open/close pair visibly asymmetric.
-  return MaterialPage<void>(key: state.pageKey, child: child);
+  return MaterialPage<void>(
+    key: state.pageKey,
+    child: ThemeScreen(child: child),
+  );
 }
 
 /// Constructs a [GoRouter] with the given [navigatorKey].
@@ -168,7 +172,8 @@ GoRouter buildRouter(
               routes: [
                 GoRoute(
                   path: '/',
-                  builder: (_, _) => const ChatHistoryScreen(),
+                  builder: (_, _) =>
+                      const ThemeScreen(child: ChatHistoryScreen()),
                 ),
               ],
             ),
@@ -176,8 +181,10 @@ GoRouter buildRouter(
               routes: [
                 GoRoute(
                   path: '/characters',
-                  builder: (_, state) => CharacterListScreen(
-                    initialCharacterId: state.uri.queryParameters['open'],
+                  builder: (_, state) => ThemeScreen(
+                    child: CharacterListScreen(
+                      initialCharacterId: state.uri.queryParameters['open'],
+                    ),
                   ),
                 ),
               ],
@@ -367,6 +374,13 @@ GoRouter buildRouter(
             ),
           ),
         ),
+        // The active theme's own pages (layout.app.pages), drawn by
+        // ThemeScreen; a page the theme lacks shows an empty screen.
+        GoRoute(
+          path: kThemePageRoute,
+          pageBuilder: (_, state) =>
+              _adaptivePage(state: state, child: const MissingThemePage()),
+        ),
         GoRoute(
           path: '/sync',
           pageBuilder: (_, state) =>
@@ -377,19 +391,9 @@ GoRouter buildRouter(
   ],
 );
 
-/// The app's router. The active theme's app layout picks the route tree: a
-/// layout with screens of its own ([AppSkin.router], app_skins.dart) builds
-/// its tree, every other one gets Glaze's. Switching rebuilds the router at
-/// the start page.
-final routerProvider = Provider<GoRouter>((ref) {
-  final base = ref.watch(
-    themeProvider.select((s) => s.activePreset.appLayoutValue.base),
-  );
-  final ownRouter = AppSkins.named(base).router;
-  return ownRouter != null
-      ? ownRouter(rootNavigatorKey)
-      : buildRouter(
-          rootNavigatorKey,
-          isForceMobile: () => ref.read(forceMobileLayoutProvider),
-        );
-});
+final routerProvider = Provider<GoRouter>(
+  (ref) => buildRouter(
+    rootNavigatorKey,
+    isForceMobile: () => ref.read(forceMobileLayoutProvider),
+  ),
+);

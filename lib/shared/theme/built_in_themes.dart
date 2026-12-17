@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'app_skin.dart';
 import 'theme_preset.dart';
 
 /// Catalog of ready-made themes curated by the authors, surfaced in the
@@ -20,10 +19,8 @@ import 'theme_preset.dart';
 /// Give each one a stable, unique [ThemePreset.id] prefixed with `builtin_`
 /// (e.g. `builtin_midnight`) so it can be recognised across app updates and
 /// never collides with user-created (`custom_…`) or system (`default`) ids.
-/// The ready-made themes of every registered app layout: each layout brings
-/// the themes that show it off.
-List<ThemePreset> get kBuiltInThemes => <ThemePreset>[
-  for (final skin in AppSkins.all) ...skin.themes,
+final List<ThemePreset> kBuiltInThemes = <ThemePreset>[
+  // Author themes go here — intentionally empty for now.
 ];
 
 /// Exposes the built-in theme catalog to the UI.

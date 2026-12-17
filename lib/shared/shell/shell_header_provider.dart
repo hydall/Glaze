@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
-import '../theme/app_skin.dart';
-
 /// Immutable description of what a shell screen wants the persistent header to
 /// show. Screens publish this into [shellHeaderProvider]; [ShellScreen] renders
 /// a single header from the topmost config of the active branch.
@@ -39,11 +37,6 @@ class ShellHeaderConfig {
   /// Called on a tap on the plain-text [title] (not on [titleWidget]).
   final VoidCallback? onTitleTap;
 
-  /// Asks for a plain app bar (a large title and bare icons on the page
-  /// colour) in place of floating pills. Read by app layouts with screens of
-  /// their own that draw one; the Glaze header ignores it.
-  final bool flat;
-
   const ShellHeaderConfig({
     this.title,
     this.titleWidget,
@@ -55,17 +48,24 @@ class ShellHeaderConfig {
     this.leading,
     this.below,
     this.hidden = false,
-    this.flat = false,
   });
 }
 
 /// Maps a GoRouter location to the shell branch (bottom-nav tab) it belongs to,
-/// or null if it is not one of the active layout's persistent-header branches.
+/// or null if it is not one of the four persistent-header branches.
 int? shellBranchForLocation(String location) {
   final segments = Uri.parse(location).pathSegments;
   if (segments.isEmpty) return 0; // '/'
-  // Each app layout names its own tabs (AppSkin.shellBranches).
-  return AppSkins.shellBranch(segments.first);
+  switch (segments.first) {
+    case 'characters':
+      return 1;
+    case 'tools':
+      return 2;
+    case 'menu':
+      return 3;
+    default:
+      return null;
+  }
 }
 
 /// A single screen's claim on the persistent header.

@@ -594,7 +594,7 @@ window.GLAZE = {
           slug: 'themes-app-layout',
           icon: 'space_dashboard',
           title: { ru: 'Раскладка приложения', en: 'App layout' },
-          lead: { ru: 'Вид экранов вокруг чата: панель вкладок, подписи, панели, ошибки и переходы. Встроенная раскладка Glaze R.', en: 'How the screens around the chat look: tab bar, captions, sheets, errors and transitions. The stock Glaze R layout.' },
+          lead: { ru: 'Вид экранов вокруг чата и собственные экраны темы: переключатели, стиль отдельных экранов и виджеты темы.', en: 'How the screens around the chat look, and a theme's own screens: switches, per-screen styling and theme widgets.' },
         },
         {
           slug: 'themes-tavo',

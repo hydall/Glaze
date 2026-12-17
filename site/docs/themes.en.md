@@ -50,7 +50,7 @@ the file arrives.
 | App palette | Accent, surfaces, text, borders, corner rounding, fonts, the app background and glass effects. |
 | Chat | Chat font, bubble colours, gradients and radii, quote, text and italic colours, avatars, names, timestamps and tokens, chat background. |
 | Layout | Message, header, composer and drawer templates, plus page, message-body and chrome stylesheets. |
-| App layout | The tab bar, section captions, sheets, error cards and page transitions, picked from the built-in layouts. See [App layout](#info/themes-app-layout). |
+| App layout | The tab bar, section captions, sheets, error cards and page transitions, single screens restyled, and screens of the theme's own. See [App layout](#info/themes-app-layout). |
 | Chat settings | The tabs, groups and rows the theme adds to the editor's Chat screen. |
 
 ## The smallest useful theme

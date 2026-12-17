@@ -369,11 +369,6 @@ class ChatBridgeController {
   /// The "Macro limit reached" chip under a reply whose prompt had a macro
   /// clamped by `MacroLimits`. Carries the message id.
   void Function(String id)? onMacroLimitClick;
-
-  /// Edit and Delete in a message's own menu, drawn by app layouts whose chat
-  /// page has one (Glaze R). Each carries the message id.
-  void Function(String id)? onEditMessage;
-  void Function(String id)? onDeleteMessage;
   // `blockIndex` addresses one image block of the message; null when the tap
   // did not come from an image gen block.
   void Function(String instruction, String messageId, int? blockIndex)?
@@ -731,10 +726,6 @@ class ChatBridgeController {
         onOutputLimitClick?.call(s);
       case 'onMacroLimitClick':
         onMacroLimitClick?.call(s);
-      case 'onEditMessage':
-        onEditMessage?.call(s);
-      case 'onDeleteMessage':
-        onDeleteMessage?.call(s);
       case 'onExtBlocksRunAll':
         onExtBlocksRunAll?.call(s);
       case 'onRerunCleaner':

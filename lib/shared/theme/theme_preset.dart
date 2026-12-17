@@ -184,8 +184,14 @@ extension ThemePresetLayout on ThemePreset {
   bool get hasCustomLayout => messageLayout != null || chromeLayout != null;
 
   /// The app layout this preset draws the Flutter screens with.
-  GlazeAppLayout get appLayoutValue => GlazeAppLayout.fromJson(appLayout);
+  /// Parsed once per map: a theme's widget source can be large.
+  GlazeAppLayout get appLayoutValue {
+    if (appLayout.isEmpty) return GlazeAppLayout.glaze;
+    return _appLayoutCache[appLayout] ??= GlazeAppLayout.fromJson(appLayout);
+  }
 }
+
+final _appLayoutCache = Expando<GlazeAppLayout>('appLayout');
 
 /// Decode a preset stored/exported by an older build, migrating dropped
 /// fields to their current equivalents before handing the map to

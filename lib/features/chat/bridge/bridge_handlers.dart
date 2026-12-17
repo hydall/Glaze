@@ -82,8 +82,6 @@ const Map<String, HandlerSpec> bridgeHandlers = {
   'onInjectClick': HandlerSpec(HandlerKind.stringArg),
   'onOutputLimitClick': HandlerSpec(HandlerKind.stringArg),
   'onMacroLimitClick': HandlerSpec(HandlerKind.stringArg),
-  'onEditMessage': HandlerSpec(HandlerKind.stringArg),
-  'onDeleteMessage': HandlerSpec(HandlerKind.stringArg),
   // Image generation
   'onImgRetry': HandlerSpec(HandlerKind.imageAction),
   'onImgEnableRetry': HandlerSpec(HandlerKind.imageAction),

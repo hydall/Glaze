@@ -33,7 +33,6 @@ import 'widgets/chat_layout_picker.dart';
 import 'widgets/theme_color_picker.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_slider.dart';
-import '../../shared/theme/app_skin.dart';
 
 part 'theme_editor_chat_tab.dart';
 
@@ -379,18 +378,19 @@ class _GeneralTab extends StatelessWidget {
                 ],
                 onChanged: (v) => onUpdate((p) => p.copyWith(themeMode: v)),
               ),
-            // The app's own layout around the chat (app_layout.dart). Picking
-            // a base drops any single switches the theme file overrode.
+            // The tab bar switch of the app layout (app_layout.dart); the
+            // other switches and the theme's own screens come from its file.
             _FontModeRow(
-              label: 'theme_app_layout'.tr(),
-              mode: preset.appLayoutValue.base,
-              modes: [for (final skin in AppSkins.all) skin.id],
-              modeLabels: [for (final skin in AppSkins.all) skin.name],
+              label: 'theme_nav_bar'.tr(),
+              mode: preset.appLayoutValue.navBar.name,
+              modes: [for (final v in AppNavBarStyle.values) v.name],
+              modeLabels: [
+                'theme_nav_bar_floating'.tr(),
+                'theme_nav_bar_bar'.tr(),
+              ],
               onChanged: (v) => onUpdate(
                 (p) => p.copyWith(
-                  appLayout: v == kAppLayoutGlaze
-                      ? const <String, dynamic>{}
-                      : <String, dynamic>{'base': v},
+                  appLayout: <String, dynamic>{...p.appLayout, 'navBar': v},
                 ),
               ),
             ),

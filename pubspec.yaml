@@ -53,6 +53,7 @@ dependencies:
   window_manager: ^0.5.2
   unorm_dart: ^0.3.2
   ffi: ^2.1.0
+  rfw: ^2.0.0
 
 dev_dependencies:
   flutter_test:
@@ -79,15 +80,6 @@ flutter:
     - assets/chat_webview/plugins/
     - assets/chat_webview/plugins/compat/
     - assets/chat_webview/renderer/
-    # The Glaze R app layout's chat page and strings (tools/glaze_r/sync.dart).
-    - assets/chat_webview/skins/glaze_r/
-    - assets/chat_webview/skins/glaze_r/bridge/
-    - assets/chat_webview/skins/glaze_r/chrome/
-    - assets/chat_webview/skins/glaze_r/formatter/
-    - assets/chat_webview/skins/glaze_r/plugins/
-    - assets/chat_webview/skins/glaze_r/plugins/compat/
-    - assets/chat_webview/skins/glaze_r/renderer/
-    - assets/skins/glaze_r/translations/
     - assets/translations/
     - .env
   fonts:

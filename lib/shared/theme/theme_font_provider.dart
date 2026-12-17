@@ -12,8 +12,8 @@ import '../theme/theme_provider.dart';
 import '../theme/theme_preset.dart';
 
 /// Fonts bundled with the app, by font mode: `glaze` is Inter, `geist` is
-/// Geist (SIL OFL, assets/fonts/geist/OFL.txt) — the open stand-in for the
-/// Glaze-R fork's Neue Montreal, with Cyrillic.
+/// Geist (SIL OFL, assets/fonts/geist/OFL.txt), a neo-grotesque with
+/// Cyrillic.
 const _kBundledFonts = <String, ({String family, String asset})>{
   'glaze': (family: 'Inter', asset: 'assets/fonts/InterVariable.ttf'),
   'geist': (family: 'Geist', asset: 'assets/fonts/geist/GeistVariable.ttf'),

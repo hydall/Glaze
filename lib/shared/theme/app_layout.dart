@@ -2,33 +2,40 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-import 'app_skin.dart';
+import 'theme_widgets/theme_widgets_spec.dart';
 
 /// The app's own layout — how the Flutter screens around the chat are drawn —
 /// as a theme preset chooses it (`ThemePreset.appLayout`).
 ///
-/// A theme cannot ship Dart code, so this is a set of named switches the app
-/// knows how to draw, not templates. A theme picks a [base] (a complete,
-/// built-in layout) and may then override single switches. Unknown names and
-/// values are ignored, so a theme written for a newer build still loads.
+/// Two levels. The light one is a set of named switches Glaze's own widgets
+/// read (tab bar, captions, sheet edge, errors, transitions); a theme sets
+/// any of them, the rest keep the classic look. The heavy one is screens of
+/// the theme's own ([widgets]): a theme cannot ship Dart code, so it ships
+/// Remote Flutter Widgets source that Glaze draws in place of a screen, on a
+/// page of its own or in a slot of the chrome. Glaze names no theme and no
+/// layout: whatever a theme looks like comes from its file. Unknown names
+/// and values are ignored, so a theme written for a newer build still loads.
 ///
 /// Theme file shape (docs/THEME_LAYOUTS.md § App layout):
 ///
 /// ```json
 /// "layout": {
 ///   "app": {
-///     "base": "glaze-r", "navBar": "bar", "transitions": "fade",
+///     "navBar": "bar", "transitions": "fade",
 ///     "screens": {
 ///       "/characters": { "preset": { "accentColor": "#7FB3FF" } },
-///       "/chat/:charId": { "app": { "errors": "strip" } }
-///     }
+///       "/chat/:charId": { "app": { "errors": "strip" } },
+///       "/": { "widget": "Home" }
+///     },
+///     "widgets": "import core.widgets; import glaze; widget Home = ...;"
 ///   }
 /// }
 /// ```
 ///
 /// `screens` restyles single screens, keyed by their route pattern: `preset`
 /// overrides the theme's own look values there ([kScreenPresetKeys]), `app`
-/// overrides the switches. See `screen_style.dart`.
+/// overrides the switches, `widget` draws one of the theme's widgets in its
+/// place. See `screen_style.dart` and `theme_widgets/`.
 ///
 /// Read it in a widget with [GlazeAppLayout.of]; it rides on the [ThemeData]
 /// as a [ThemeExtension], so a widget that already reads the theme needs no
@@ -74,10 +81,6 @@ enum AppTransitions {
   fade,
 }
 
-/// Glaze's own layout. Every other one a theme can start from is an
-/// [AppSkin] in the registry (app_skin.dart).
-const String kAppLayoutGlaze = 'glaze';
-
 /// The theme values a screen may override, with the JSON type each takes.
 /// Values that live outside a screen — fonts, the background picture, chat
 /// templates — are app-wide and stay out.
@@ -113,20 +116,27 @@ class GlazeScreenStyle {
   /// Layout switches to use on the screen ([GlazeAppLayout.keys]).
   final Map<String, dynamic> app;
 
-  const GlazeScreenStyle({this.preset = const {}, this.app = const {}});
+  /// The theme's widget ([GlazeAppLayout.widgets]) drawn in place of the
+  /// screen, or null to keep Glaze's.
+  final String? widget;
 
-  bool get isEmpty => preset.isEmpty && app.isEmpty;
+  const GlazeScreenStyle({
+    this.preset = const {},
+    this.app = const {},
+    this.widget,
+  });
+
+  bool get isEmpty => preset.isEmpty && app.isEmpty && widget == null;
 
   Map<String, dynamic> toJson() => {
     if (preset.isNotEmpty) 'preset': preset,
     if (app.isNotEmpty) 'app': app,
+    if (widget != null) 'widget': widget,
   };
 }
 
 @immutable
 class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
-  /// The built-in layout the switches below started from.
-  final String base;
   final AppNavBarStyle navBar;
   final AppHeaderCase headers;
   final AppSheetEdge sheetEdge;
@@ -136,29 +146,27 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   /// Per-screen overrides by route pattern (`/characters`, `/chat/:charId`).
   final Map<String, GlazeScreenStyle> screens;
 
+  /// The theme's own widgets, pages and chrome slots.
+  final ThemeWidgetsSpec widgets;
+
   const GlazeAppLayout({
-    this.base = kAppLayoutGlaze,
     this.navBar = AppNavBarStyle.floating,
     this.headers = AppHeaderCase.upper,
     this.sheetEdge = AppSheetEdge.hairline,
     this.errors = AppErrorStyle.strip,
     this.transitions = AppTransitions.platform,
     this.screens = const {},
+    this.widgets = ThemeWidgetsSpec.empty,
   });
 
   /// The classic Glaze look.
   static const glaze = GlazeAppLayout();
 
-  /// The switches of the layout [name] names in the registry; Glaze's own
-  /// for an unknown one.
-  static GlazeAppLayout baseNamed(String? name) => AppSkins.named(name).layout;
-
   /// Reads a theme's `appLayout` object. Anything missing, unknown or of the
-  /// wrong type falls back to the base's value.
+  /// wrong type keeps the classic value.
   factory GlazeAppLayout.fromJson(Map<String, dynamic>? json) {
     if (json == null || json.isEmpty) return glaze;
-    final rawBase = json['base'];
-    final base = baseNamed(rawBase is String ? rawBase.trim() : null);
+    const base = glaze;
     T pick<T extends Enum>(List<T> values, String key, T fallback) {
       final raw = json[key];
       if (raw is! String) return fallback;
@@ -169,13 +177,13 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     }
 
     return GlazeAppLayout(
-      base: base.base,
       navBar: pick(AppNavBarStyle.values, 'navBar', base.navBar),
       headers: pick(AppHeaderCase.values, 'headers', base.headers),
       sheetEdge: pick(AppSheetEdge.values, 'sheetEdge', base.sheetEdge),
       errors: pick(AppErrorStyle.values, 'errors', base.errors),
       transitions: pick(AppTransitions.values, 'transitions', base.transitions),
       screens: _parseScreens(json['screens']),
+      widgets: ThemeWidgetsSpec.fromJson(json),
     );
   }
 
@@ -186,6 +194,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
         e.key: GlazeScreenStyle(
           preset: (e.value['preset'] as Map<String, dynamic>?) ?? const {},
           app: (e.value['app'] as Map<String, dynamic>?) ?? const {},
+          widget: e.value['widget'] as String?,
         ),
     };
   }
@@ -194,16 +203,11 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   /// it. The screen map itself is kept, so nested lookups still work.
   GlazeAppLayout forScreen(GlazeScreenStyle style) {
     if (style.app.isEmpty) return this;
-    final over = GlazeAppLayout.fromJson({
-      ..._switchesJson(),
-      ...style.app,
-      'base': base,
-    });
-    return over.copyWith(screens: screens);
+    final over = GlazeAppLayout.fromJson({..._switchesJson(), ...style.app});
+    return over.copyWith(screens: screens, widgets: widgets);
   }
 
   Map<String, dynamic> _switchesJson() => {
-    'base': base,
     'navBar': navBar.name,
     'headers': headers.name,
     'sheetEdge': sheetEdge.name,
@@ -212,8 +216,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   };
 
   /// The switches a theme file may set, with their allowed values. Used to
-  /// clean an imported object and by the docs. `base` is apart: it names an
-  /// app layout ([AppSkin]), registered in this build or not.
+  /// clean an imported object and by the docs.
   static const keys = <String, List<String>>{
     'navBar': ['floating', 'bar'],
     'headers': ['upper', 'sentence'],
@@ -226,21 +229,15 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   /// smuggle anything else into the preset.
   static Map<String, dynamic> sanitize(Object? raw) {
     if (raw is! Map) return const <String, dynamic>{};
-    final out = <String, dynamic>{};
-    final base = raw['base'];
-    // Kept even when this build has no such layout: the theme then draws
-    // with Glaze's own, and picks its layout up once one registers it.
-    if (base is String && _layoutId.hasMatch(base.trim())) {
-      out['base'] = base.trim();
-    }
-    out.addAll(_sanitizeSwitches(raw));
+    final out = <String, dynamic>{..._sanitizeSwitches(raw)};
     final screens = _sanitizeScreens(raw['screens']);
     if (screens.isNotEmpty) out['screens'] = screens;
+    out.addAll(ThemeWidgetsSpec.sanitize(raw));
     return out;
   }
 
-  /// What a layout id may look like: `glaze`, `glaze-r`, `my_layout2`.
-  static final _layoutId = RegExp(r'^[a-z][a-z0-9_-]{0,39}$');
+  /// A widget name in `screens[route].widget`.
+  static final _widgetName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$');
 
   static Map<String, dynamic> _sanitizeSwitches(Map<dynamic, dynamic> raw) {
     final out = <String, dynamic>{};
@@ -282,10 +279,15 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
       final app = rawApp is Map
           ? _sanitizeSwitches(rawApp)
           : const <String, dynamic>{};
-      if (preset.isEmpty && app.isEmpty) continue;
+      final rawWidget = value['widget'];
+      final widget = rawWidget is String && _widgetName.hasMatch(rawWidget)
+          ? rawWidget
+          : null;
+      if (preset.isEmpty && app.isEmpty && widget == null) continue;
       out[key] = {
         if (preset.isNotEmpty) 'preset': preset,
         if (app.isNotEmpty) 'app': app,
+        'widget': ?widget,
       };
     }
     return out;
@@ -313,21 +315,21 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
 
   @override
   GlazeAppLayout copyWith({
-    String? base,
     AppNavBarStyle? navBar,
     AppHeaderCase? headers,
     AppSheetEdge? sheetEdge,
     AppErrorStyle? errors,
     AppTransitions? transitions,
     Map<String, GlazeScreenStyle>? screens,
+    ThemeWidgetsSpec? widgets,
   }) => GlazeAppLayout(
-    base: base ?? this.base,
     navBar: navBar ?? this.navBar,
     headers: headers ?? this.headers,
     sheetEdge: sheetEdge ?? this.sheetEdge,
     errors: errors ?? this.errors,
     transitions: transitions ?? this.transitions,
     screens: screens ?? this.screens,
+    widgets: widgets ?? this.widgets,
   );
 
   /// Switches are discrete: a theme change swaps them at the midpoint.
@@ -338,23 +340,23 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   @override
   bool operator ==(Object other) =>
       other is GlazeAppLayout &&
-      other.base == base &&
       other.navBar == navBar &&
       other.headers == headers &&
       other.sheetEdge == sheetEdge &&
       other.errors == errors &&
       other.transitions == transitions &&
+      other.widgets == widgets &&
       _screensJson(other.screens) == _screensJson(screens);
 
   @override
   int get hashCode => Object.hash(
-    base,
     navBar,
     headers,
     sheetEdge,
     errors,
     transitions,
     _screensJson(screens),
+    widgets,
   );
 
   static String _screensJson(Map<String, GlazeScreenStyle> screens) =>

@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import '../../features/guides/guide_anchor.dart';
 import '../shell/nav_height_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_layout.dart';
+import '../theme/theme_widgets/theme_widget_view.dart';
 import 'glass_surface.dart';
 import 'nav_tab_button.dart';
 
@@ -42,6 +44,45 @@ class _GlassNavBarState extends ConsumerState<GlassNavBar> {
 
   @override
   Widget build(BuildContext context) {
+    // A theme may draw the tab bar itself (layout.app.slots.navBar); Glaze's
+    // own stays underneath as its `Original`. Measured either way: screens
+    // pad their bodies by the bar's height.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    return KeyedSubtree(
+      key: _key,
+      child: ThemeSlot(
+        slot: 'navBar',
+        extra: <String, Object>{
+          'tabs': <Object>[
+            for (var i = 0; i < kNavTabItems.length; i++)
+              <String, Object>{
+                'index': i,
+                'label': kNavTabItems[i].labelKey.tr(),
+                'active': i == widget.currentIndex,
+              },
+          ],
+          'currentTab': widget.currentIndex,
+        },
+        onEvent: (name, args) {
+          if (name != 'selectTab') return false;
+          final index = args['index'];
+          if (index is int && index >= 0 && index < kNavTabItems.length) {
+            handleNavTabTap(
+              context,
+              ref,
+              index: index,
+              currentIndex: widget.currentIndex,
+              onTap: widget.onTap,
+            );
+          }
+          return true;
+        },
+        child: _buildOwn(context),
+      ),
+    );
+  }
+
+  Widget _buildOwn(BuildContext context) {
     if (GlazeAppLayout.of(context).navBar == AppNavBarStyle.bar) {
       return _buildBar(context);
     }
@@ -71,7 +112,6 @@ class _GlassNavBarState extends ConsumerState<GlassNavBar> {
     );
 
     return Padding(
-      key: _key,
       padding: EdgeInsets.fromLTRB(
         16,
         0,
@@ -97,7 +137,6 @@ extension on _GlassNavBarState {
   Widget _buildBar(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return DecoratedBox(
-      key: _key,
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
         border: Border(top: BorderSide(color: scheme.outlineVariant)),

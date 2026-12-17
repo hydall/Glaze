@@ -337,17 +337,22 @@ preset: it can be edited, exported and shared like any other.
 ## App layout
 
 Everything around the chat — the tab bar, section captions, sheets, error
-cards, page transitions — is native Flutter, so a theme cannot template it.
-Instead `layout.app` (exported as the preset's top-level `appLayout`) picks a
-registered layout and may override single switches:
+cards, page transitions, whole screens — is native Flutter, so a theme cannot
+template it with HTML. `layout.app` (exported as the preset's top-level
+`appLayout`) works on two levels instead. Glaze itself names no layout and no
+theme: whatever a theme looks like comes from its own file.
+
+### Switches
+
+Named switches Glaze's own widgets read. A theme sets any of them; the rest
+keep the classic look.
 
 ```json
-"layout": { "app": { "base": "glaze-r", "transitions": "platform" } }
+"layout": { "app": { "navBar": "bar", "transitions": "fade" } }
 ```
 
-| Key | Values | Read by |
+| Key | Values (first is the default) | Read by |
 |-----|--------|---------|
-| `base` | `glaze` (default) or the id of any registered layout (`glaze-r` ships) | the defaults for every key below, and the layout's own screens if it has any |
 | `navBar` | `floating`, `bar` | `GlassNavBar`, `GlassNavRail`, `NavTabButton` |
 | `headers` | `upper`, `sentence` | `MenuGroup` accent captions, sheet section labels |
 | `sheetEdge` | `hairline`, `accent` | `glazeSheetBorder` |
@@ -361,32 +366,13 @@ and needs no provider. Import keeps only known keys with allowed values
 it in the kit widget, and document it here and in
 `site/docs/themes-app-layout.*.md`.
 
-### Registering a layout
-
-The framework knows one layout, Glaze's own (`glazeSkin` in
-`lib/shared/theme/app_skin.dart`). Every other one registers itself: it
-declares an `AppSkin` (id, name, author, its switches, and optionally its own
-router, first-run tour, translations, tab map and ready-made themes) as a
-top-level `skin` in `lib/skins/<id>/skin.dart`, and the generated
-`lib/skins/installed_skins.dart` hands each one to `AppSkins.register` at
-start. Everything that depends on the layout reads `AppSkins`: `routerProvider`,
-`showOnboarding`, `LayeredAssetLoader`, `shellBranchForLocation`,
-`kBuiltInThemes` and the theme editor's picker. Nothing in the core names a
-skin, so adding or removing one touches only its folder and the generated
-index. A theme whose base this build has not installed loads with Glaze's
-layout; import keeps the id. How to add one: `tools/skins/README.md`.
-
-The stock **Glaze R** theme (`kGlazeRTheme` in `lib/skins/glaze_r/skin.dart`,
-author RafiHDW) pairs `glaze-r` with the Glaze-R fork's palette and the
-bundled Geist font (`uiFontMode: "geist"`).
-
 ### Per-screen styling
 
 `layout.app.screens` maps a route pattern (GoRouter `fullPath`:
 `/characters`, `/menu/settings`, `/chat/:charId`) to overrides for that screen:
-`preset` (theme values from `kScreenPresetKeys`) and `app` (switches, no
-`base`). `GlazeAppLayout.sanitize` keeps only those keys; `GlazeAppLayout`
-carries them as `screens`.
+`preset` (theme values from `kScreenPresetKeys`), `app` (switches) and
+`widget` (below). `GlazeAppLayout.sanitize` keeps only those keys;
+`GlazeAppLayout` carries them as `screens`.
 
 `ScreenStyleScope` (`lib/shared/theme/screen_style.dart`) applies them: it
 builds a `ThemeData` from the active preset merged with the screen's values
@@ -399,14 +385,59 @@ match, for tab pages that have no scaffold). Styles never stack; a widget
 that reads `themeProvider.activePreset` for a look value should ask
 `ScreenPreset.maybeOf(context)` first.
 
-### Layouts with their own screens (example: `lib/skins/glaze_r`)
+### Theme screens (Remote Flutter Widgets)
 
-A layout with a `router` swaps the app's screens while a theme picks it.
-Glaze R is the example: its skin builds the router from
-`lib/skins/glaze_r/core/navigation/router.dart`, brings its own tour, and its
-chat runs the fork's page from `assets/chat_webview/skins/glaze_r/`. Those
-files are generated from the Glaze-R fork by `tools/skins/sync.dart --skin
-glaze_r` and run on Glaze's own core (database, providers, services); see
-`tools/skins/README.md`. Do not edit them by hand: change
-`tools/skins/glaze_r/sync_config.json` or the hand-written
-`lib/skins/glaze_r/skin.dart` and `compat/`, and sync again.
+A theme can bring screens of its own. It cannot ship Dart code (the app is
+compiled, and iOS forbids loading code), so it ships widget descriptions in
+the text format of [`package:rfw`](https://pub.dev/packages/rfw), and Glaze
+draws them natively. Code: `lib/shared/theme/theme_widgets/`.
+
+```json
+"layout": { "app": {
+  "widgets": "import core.widgets; import glaze; widget Home = ...;",
+  "screens": { "/": { "widget": "Home" } },
+  "pages":   { "setup": "SetupPage" },
+  "slots":   { "navBar": "TabBar" },
+  "strings": { "en": { "hello": "Hello" }, "ru": { "hello": "Привет" } }
+} }
+```
+
+| Key | What it does |
+|-----|--------------|
+| `widgets` | The rfw library (`widget Name = ...;`). At most 512 KiB; source that names a URL scheme (`https:`, `file:`…) is dropped whole. |
+| `screens[route].widget` | Draws that widget in place of the screen at `route`. |
+| `pages` | The theme's own pages, opened at `/t/<name>` (`kThemePageRoute`). |
+| `slots` | Parts of the chrome the theme draws itself (`kThemeSlots`): `navBar`. |
+| `strings` | The theme's strings by language, handed over as `data.strings`. |
+
+How it is wired:
+
+- `ThemeWidgetsSpec` (`theme_widgets_spec.dart`) is the model and its import
+  rules; `GlazeAppLayout.widgets` carries it. `ThemePreset.appLayoutValue`
+  parses once per map.
+- `ThemeWidgetRuntime` (`theme_widget_runtime.dart`) parses the source once
+  per text into an rfw `Runtime` with the libraries a theme imports:
+  `core.widgets` (rfw's, with `Image` limited to `data:` URIs and app
+  assets), `core.material`, and `glaze` (`glaze_widget_catalog.dart`). A
+  source that does not parse is logged and draws nothing of its own.
+- `ThemeScreen` (`theme_widget_view.dart`) wraps every page the router builds
+  (the page helpers in `router.dart` and the two tab builders). It draws the
+  theme's widget for the page's route, or Glaze's screen when there is none.
+  `ThemeSlot` does the same for a chrome part (`GlassNavBar` uses it for
+  `navBar`).
+- `ThemeWidgetView` hands the widget its data (`theme_widget_data.dart`:
+  `characters`, `chats`, `theme` colours, `route`, `screen`, `strings`, plus
+  a slot's own, e.g. `tabs`) and answers its events: `go {to}`,
+  `push {to}`, `back`, `openChat {characterId, session?}`, plus a slot's own
+  (`selectTab {index}`). Routes must be paths inside the app
+  (`appRouteOrNull`).
+- The `glaze` library: `Original` (the screen being replaced, so a theme can
+  wrap rather than redraw it), `Tr` (a Glaze string), `GlazeScaffold`,
+  `GlassSurface`, `MenuGroup`, `ListItem`, `CharacterAvatar`, `GlazeIcon`
+  (by name), `TabIcon`, `Spinner`.
+
+To give themes more: add a widget to `glaze_widget_catalog.dart`, a value to
+`theme_widget_data.dart`, an event to `ThemeWidgetView`, or a slot to
+`kThemeSlots` and the widget that draws it. Keep data plain (ids, names,
+numbers) and actions behind events, and document it here and in
+`site/docs/themes-app-layout.*.md`.
