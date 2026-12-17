@@ -17,8 +17,28 @@ A theme that says nothing about the app layout keeps the classic Glaze look.
 | `glaze-r` | The look of the [Glaze-R](https://github.com/RafiHDW/Glaze-R) fork by RafiHDW: a solid tab bar along the bottom edge with the active tab in an accent capsule, captions as written in the accent colour, the accent along the top of every sheet, calm error cards, and pages that fade into each other. |
 
 The **Glaze R** theme on the **Built-In** tab of the theme list uses `glaze-r`
-together with its own palette: pure black, warm amber and solid surfaces
-instead of glass.
+together with its own palette: pure black, warm amber, solid surfaces instead
+of glass, and the Geist font.
+
+## `glaze-r` brings its own screens
+
+`glaze-r` is more than a set of switches. While a theme with that base is
+active, Glaze swaps in the whole screen set of the Glaze-R fork:
+
+- five tabs: **Chats**, **Characters**, **Setup**, **Browse** and **More**;
+- the fork's own chat page, with the composer and message menu drawn in
+  Flutter;
+- its own Appearance page, settings, character library, catalog and
+  onboarding tour.
+
+Your characters, chats, presets and settings are the same in both layouts:
+only the screens change. Pick any theme without `glaze-r` (in the theme list,
+or the **Theme library** on the Glaze R Appearance page) to go back to the
+Glaze screens. Switching layouts returns you to the start page.
+
+These screens are ported from the fork as its author publishes them, so they
+can lag behind new Glaze features: a feature Glaze adds after the last port
+shows up in the Glaze layout first.
 
 ## Pick a layout in the editor
 
@@ -63,6 +83,68 @@ value.
 Export writes the same object as `appLayout` at the top level of the preset,
 next to the other fields. Both spellings import.
 
+## Style single screens
+
+`screens` restyles single screens apart from the rest of the app. Each key is
+a screen's route, each value says what changes there:
+
+```json
+"layout": {
+  "app": {
+    "base": "glaze",
+    "screens": {
+      "/characters": {
+        "preset": { "accentColor": "#7FB3FF", "elementOpacity": 1 },
+        "app": { "headers": "sentence" }
+      },
+      "/menu/settings": {
+        "preset": { "bgColor": "#000000", "elementBlur": 0 }
+      }
+    }
+  }
+}
+```
+
+- `preset` takes theme values, spelled as at the top level of a theme file.
+  Allowed: `themeMode`, `accentColor`, `uiColor`, `bgColor`, `uiTextColor`,
+  `uiTextGrayColor`, `borderColor`, `bgBlur`, `elementOpacity`,
+  `elementBlur`, `uiFontWeight`, `uiLetterSpacing`, `borderWidth`,
+  `borderOpacity`, `cornerScale`, `noiseOpacity`, `noiseIntensity`,
+  `bgNoiseOpacity`, `bgNoiseIntensity`, `bgDim`.
+- `app` takes the switches from the table above, except `base`.
+
+Fonts, the background picture and chat templates are app-wide, so a screen
+cannot change them. A screen with no entry looks like the rest of the app.
+Styles do not add up: a screen starts from the theme itself, not from the
+screen it was opened from.
+
+### Screen names
+
+A screen's name is its route pattern. A sub-screen opened inside another one
+(a sheet, a pushed editor) takes the style of the screen it belongs to.
+
+| Glaze layout | Glaze R layout | Screen |
+|--------------|----------------|--------|
+| `/` | `/` | Chats list |
+| `/chat/:charId` | `/chat/:charId` | A chat |
+| `/characters` | `/characters` | Character library |
+| `/character/:charId` | `/character/:charId` | A character's page |
+| `/character/:charId/edit` | `/character/:charId/edit` | Character editor |
+| `/tools` | `/setup` | Tools / Setup tab |
+| `/tools/api` | — | API connections |
+| `/tools/presets` | — | Presets |
+| `/tools/lorebooks` | `/settings/lorebooks` | Lorebooks |
+| `/tools/personas` | `/settings/personas` | Personas |
+| `/tools/regex` | `/settings/regex` | Regex |
+| `/menu` | `/settings` | More tab |
+| `/menu/settings` | `/settings/app` | App settings |
+| `/menu/themes` | `/settings/appearance` | Themes / Appearance |
+| `/menu/about` | `/settings/about` | About |
+| — | `/browse` | Catalog |
+
+A theme can list routes of both layouts; the ones the active layout does not
+have are ignored.
+
 ## Colours are separate
 
 The app layout decides shapes and arrangement, not colour. To get the solid
@@ -75,6 +157,7 @@ look of Glaze R in another palette, combine `glaze-r` with these preset fields
 | `elementBlur` | `0` | No blur behind them. |
 | `noiseOpacity`, `bgNoiseOpacity` | `0` | No grain. |
 | `uiFontWeight` | `500` | The medium weight Glaze-R uses. |
+| `uiFontMode` | `geist` | Geist, the open font Glaze R uses for the interface. |
 
 ## Hidden features
 

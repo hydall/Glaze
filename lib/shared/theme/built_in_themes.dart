@@ -48,6 +48,9 @@ const kGlazeRTheme = ThemePreset(
   noiseOpacity: 0,
   bgNoiseOpacity: 0,
   uiFontWeight: 500,
+  // Geist: the open (SIL OFL) stand-in for the fork's Neue Montreal, which is
+  // not licensed for redistribution and has no Cyrillic.
+  uiFontMode: 'geist',
   appLayout: <String, dynamic>{'base': kAppLayoutGlazeR},
 );
 

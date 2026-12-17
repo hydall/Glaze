@@ -37,6 +37,11 @@ class ShellHeaderConfig {
   /// Called on a tap on the plain-text [title] (not on [titleWidget]).
   final VoidCallback? onTitleTap;
 
+  /// Asks for a plain app bar (a large title and bare icons on the page
+  /// colour) in place of floating pills. Read by app layouts that draw one,
+  /// such as Glaze R; the Glaze header ignores it.
+  final bool flat;
+
   const ShellHeaderConfig({
     this.title,
     this.titleWidget,
@@ -48,6 +53,7 @@ class ShellHeaderConfig {
     this.leading,
     this.below,
     this.hidden = false,
+    this.flat = false,
   });
 }
 
@@ -63,6 +69,14 @@ int? shellBranchForLocation(String location) {
       return 2;
     case 'menu':
       return 3;
+    // The Glaze R layout's own tabs (lib/skins/glaze_r): Setup, Settings and
+    // Browse. Glaze has no routes under these names.
+    case 'setup':
+      return 2;
+    case 'settings':
+      return 3;
+    case 'browse':
+      return 4;
     default:
       return null;
   }

@@ -4367,5 +4367,6 @@
   "onboarding_set_minimal_sub": "Like Janitor or Character.AI: characters, chats, presets, personas, lorebooks, memory and plugins. The same set Glaze-R keeps.",
   "onboarding_set_full_sub": "Everything: ExtBlocks trackers, image generation, smart search, the translator, the prompt inspector and model tools on top.",
   "onboarding_set_custom_sub": "Pick each feature yourself.",
-  "onboarding_setup_note": "Hidden features keep their data. Turn them back on in More → Features."
+  "onboarding_setup_note": "Hidden features keep their data. Turn them back on in More → Features.",
+  "theme_font_geist": "Geist"
 }

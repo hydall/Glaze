@@ -404,8 +404,8 @@ class _GeneralTab extends StatelessWidget {
             _FontModeRow(
               label: 'tab_font'.tr(),
               mode: preset.uiFontMode,
-              modes: const ['glaze', 'system', 'custom', 'google'],
-              modeLabels: ['theme_font_glaze'.tr(), 'theme_font_system'.tr(), 'theme_font_custom'.tr(), 'theme_font_google'.tr()],
+              modes: const ['glaze', 'geist', 'system', 'custom', 'google'],
+              modeLabels: ['theme_font_glaze'.tr(), 'theme_font_geist'.tr(), 'theme_font_system'.tr(), 'theme_font_custom'.tr(), 'theme_font_google'.tr()],
               onChanged: (v) async {
                 if (v == 'custom') {
                   await _pickCustomFont(context, onUpdate, isUi: true, preset: preset);

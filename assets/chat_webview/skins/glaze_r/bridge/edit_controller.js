@@ -1,0 +1,211 @@
+﻿/* Extracted from ../bridge.legacy.js. Keep public behavior stable. */
+import { refreshMessageLayout } from '../renderer/theme_layout.js';
+
+
+import { WHEEL_PIXEL_SCALE } from './scroll_relay.js';
+
+export class EditController {
+  constructor(sendToFlutter) {
+    this._sendToFlutter = sendToFlutter;
+  }
+
+  startEdit(messageId, scrollTopFn) {
+    const section = document.querySelector(`[data-message-id="${messageId}"]`);
+    if (!section) return;
+
+    // If the section is already in editing state (e.g. a rapid cancel
+    // followed immediately by another startEdit, or Dart sent startEdit
+    // twice), restore it first so that originalHtml is captured from
+    // the rendered content, not from the textarea.
+    if (section.classList.contains('editing')) {
+      const prevBody = section.querySelector('.msg-body');
+      if (prevBody && prevBody.dataset.originalHtml !== undefined) {
+        prevBody.innerHTML = prevBody.dataset.originalHtml;
+        delete prevBody.dataset.originalHtml;
+      }
+      const prevFooter = section.querySelector('.msg-footer');
+      if (prevFooter && prevFooter.dataset.originalHtml !== undefined) {
+        prevFooter.innerHTML = prevFooter.dataset.originalHtml;
+        delete prevFooter.dataset.originalHtml;
+      }
+      section.classList.remove('editing');
+    }
+
+    const scrollPos = scrollTopFn();
+    section.classList.add('editing');
+    _refreshLayout(section, true);
+
+    // Edit the stored text, not the rendering. `rawText` holds the display
+    // form — macros expanded and display regexes applied — so saving from it
+    // would persist the rendered output over the source (a `markdownOnly`
+    // card regex would eat its own `{TRK|…}` marker). `sourceText` is sent
+    // whenever the two differ; without it they are the same string.
+    const editSource = section.dataset.sourceText ?? section.dataset.rawText ?? '';
+    const rawText = editSource.replace(/^<think\b[^>]*>[\s\S]*?<\/think>\s*/, '');
+    const reasoning = section.dataset.reasoning || '';
+    let editText = rawText;
+    if (reasoning) editText = '<' + 'think>\n' + reasoning + '\n</' + 'think>\n' + rawText;
+
+    const body = section.querySelector('.msg-body');
+    if (!body) return;
+
+    body.dataset.originalHtml = body.innerHTML;
+    // The attachment block and the bubble meta stay in the body, hidden by the
+    // `.editing` rule: `updateMessageContent` carries them across a re-render
+    // only when it finds them there, and neither can be rebuilt from the
+    // section dataset — clearing them here lost the images until the chat was
+    // re-rendered from Flutter.
+    for (const child of [...body.children]) {
+      if (!child.matches('.msg-image-attachment, .bubble-meta')) child.remove();
+    }
+    const textarea = document.createElement('textarea');
+    textarea.className = 'edit-textarea';
+    textarea.rows = 1;
+    textarea.value = editText;
+    textarea.dataset.originalText = editText;
+    body.insertBefore(textarea, body.firstChild);
+
+    textarea.addEventListener('wheel', (e) => {
+      const delta = this._scaledWheelDelta(e, textarea);
+      const maxScrollTop = textarea.scrollHeight - textarea.clientHeight;
+      const canScrollSelf = maxScrollTop > 1 && (
+        (delta < 0 && textarea.scrollTop > 0) ||
+        (delta > 0 && textarea.scrollTop < maxScrollTop - 1)
+      );
+
+      if (!canScrollSelf) {
+        // Let the event bubble to #chat-container. The container's own wheel
+        // handler applies the same WebView scale factor and scrolls the chat.
+        return;
+      }
+
+      e.preventDefault();
+      e.stopPropagation();
+      textarea.scrollTop += delta;
+    }, { passive: false });
+
+    const stopEditEventPropagation = (e) => e.stopPropagation();
+    textarea.addEventListener('pointerdown', stopEditEventPropagation);
+    textarea.addEventListener('mousedown', stopEditEventPropagation);
+    textarea.addEventListener('click', stopEditEventPropagation);
+    textarea.addEventListener('dblclick', stopEditEventPropagation);
+    textarea.addEventListener('focus', () => {
+      this._sendToFlutter('onEditFocusChange', [messageId, true]);
+    });
+    textarea.addEventListener('blur', () => {
+      this._sendToFlutter('onEditFocusChange', [messageId, false]);
+    });
+
+    // Modern Chromium (123+) sizes textareas to content via `field-sizing: content`.
+    // Old WebViews don't — fall back to JS-driven auto-grow on input.
+    const supportsFieldSizing = typeof CSS !== 'undefined'
+      && CSS.supports && CSS.supports('field-sizing', 'content');
+    if (!supportsFieldSizing) {
+      const autoGrow = () => {
+        textarea.style.height = 'auto';
+        textarea.style.height = textarea.scrollHeight + 'px';
+      };
+      textarea.addEventListener('input', autoGrow);
+      autoGrow();
+    }
+
+    textarea.focus();
+
+    const footer = section.querySelector('.msg-footer');
+    if (footer) {
+      footer.dataset.originalHtml = footer.innerHTML;
+      footer.innerHTML = '';
+
+      const metaCol = document.createElement('div');
+      metaCol.className = 'msg-meta';
+      footer.appendChild(metaCol);
+
+      const center = document.createElement('div');
+      center.className = 'msg-center-controls';
+      footer.appendChild(center);
+
+      const editBox = document.createElement('div');
+      editBox.className = 'edit-buttons';
+      editBox.innerHTML = `
+        <div class="edit-btn cancel" data-action="edit-cancel" data-message-id="${messageId}" title="Cancel">
+          <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </div>
+        <div class="edit-btn save" data-action="edit-save" data-message-id="${messageId}" title="Save">
+          <svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+        </div>
+      `;
+      footer.appendChild(editBox);
+    }
+
+    scrollTopFn(scrollPos);
+  }
+
+  stopEdit(messageId) {
+    const section = document.querySelector(`[data-message-id="${messageId}"]`);
+    if (!section) return;
+    section.classList.remove('editing');
+    _refreshLayout(section, false);
+
+    // Do NOT restore from originalHtml — innerHTML does not serialise shadow
+    // roots, so the snapshot captured in startEdit() is always empty for
+    // shadow-DOM-hosted content.  Instead, re-render the body from the
+    // authoritative rawText / reasoning stored on the section dataset.
+    // This works for both Cancel (rawText unchanged) and Save (Dart updates
+    // rawText via updateMessage before calling stopEdit).
+    const body = section.querySelector('.msg-body');
+    if (body) {
+      delete body.dataset.originalHtml;   // discard stale snapshot
+      if (window.bridge?.renderer) {
+        const renderer = window.bridge.renderer;
+        const isUser = section.classList.contains('user');
+        renderer.updateMessageContent(
+          section,
+          section.dataset.rawText || '',
+          section.dataset.reasoning || null,
+          isUser, false, false,
+        );
+        // While the bubble was in edit mode it held a textarea instead of a
+        // content host, so a search pass that ran in the meantime skipped it
+        // and numbered the matches without it. Re-run the pass now that the
+        // saved text is back in the DOM, or the counter and the active-match
+        // highlight stay out of step with what is on screen.
+        if (renderer.searchQuery) {
+          renderer.setSearch(renderer.searchQuery, renderer.activeSearchIndex, false);
+        }
+      }
+    }
+
+    const footer = section.querySelector('.msg-footer');
+    if (footer && footer.dataset.originalHtml !== undefined) {
+      footer.innerHTML = footer.dataset.originalHtml;
+      delete footer.dataset.originalHtml;
+    }
+  }
+
+  handleSave(el) {
+    const section = el.closest('.message-section');
+    const ta = section ? section.querySelector('.edit-textarea') : null;
+    this._sendToFlutter('onEditSave', [el.dataset.messageId, ta ? ta.value : '']);
+  }
+
+  handleCancel(el) {
+    this._sendToFlutter('onEditCancel', [el.dataset.messageId]);
+  }
+
+  isEditing(section) {
+    return section && section.classList.contains('editing');
+  }
+
+  _scaledWheelDelta(e, textarea) {
+    if (e.deltaMode === 0) return e.deltaY * WHEEL_PIXEL_SCALE;
+    if (e.deltaMode === 1) return e.deltaY * 16;
+    return e.deltaY * textarea.clientHeight;
+  }
+}
+
+/// A theme's layout can show its own Save/Cancel row instead of the footer.
+function _refreshLayout(section, editing) {
+  try {
+    refreshMessageLayout(section, { isEditing: editing });
+  } catch (_) { /* no layout, nothing to refresh */ }
+}

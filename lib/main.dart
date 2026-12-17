@@ -14,6 +14,7 @@ import 'core/platform/screen_orientation.dart';
 import 'core/services/dev_mode_flag_migration.dart';
 import 'core/services/preset_seeder.dart';
 import 'core/services/windows_preferences_migration.dart';
+import 'core/utils/layered_asset_loader.dart';
 import 'features/catalog/services/janitor_webview_proxy.dart';
 import 'features/catalog/services/janny_webview_proxy.dart';
 import 'features/extensions/services/js_engine_service.dart';
@@ -129,6 +130,7 @@ Future<void> main() async {
     EasyLocalization(
       supportedLocales: const [Locale('en'), Locale('ru')],
       path: 'assets/translations',
+      assetLoader: const LayeredAssetLoader(),
       fallbackLocale: const Locale('en'),
       child: _RestartableApp(key: _appKey),
     ),

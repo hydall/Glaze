@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/features/settings/app_features_provider.dart';
 import 'package:glaze_flutter/shared/theme/app_layout.dart';
 import 'package:glaze_flutter/shared/theme/app_theme.dart';
 import 'package:glaze_flutter/shared/theme/built_in_themes.dart';
+import 'package:glaze_flutter/shared/theme/screen_style.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
+import 'package:glaze_flutter/shared/theme/theme_preset_storage.dart';
+import 'package:glaze_flutter/shared/theme/theme_provider.dart';
 
 void main() {
   group('GlazeAppLayout.fromJson', () {
@@ -80,6 +86,123 @@ void main() {
     expect(kBuiltInThemes, contains(kGlazeRTheme));
     expect(kGlazeRTheme.author, 'RafiHDW');
     expect(kGlazeRTheme.id, startsWith('builtin_'));
+  });
+
+  group('per-screen styling', () {
+    const json = {
+      'base': 'glaze',
+      'screens': {
+        '/characters': {
+          'preset': {
+            'accentColor': '#7FB3FF',
+            'elementOpacity': 1,
+            'name': 'hijack',
+            'bgImage': '/etc/passwd',
+          },
+          'app': {'headers': 'sentence', 'base': 'glaze-r'},
+        },
+        'characters': {
+          'preset': {'accentColor': '#000000'},
+        },
+        '/empty': {
+          'preset': {'script': 1},
+        },
+      },
+    };
+
+    test('sanitize keeps routes, look values and switches only', () {
+      expect(GlazeAppLayout.sanitize(json), {
+        'base': 'glaze',
+        'screens': {
+          '/characters': {
+            'preset': {'accentColor': '#7FB3FF', 'elementOpacity': 1},
+            'app': {'headers': 'sentence'},
+          },
+        },
+      });
+    });
+
+    test('a screen overrides switches but never the base', () {
+      final layout = GlazeAppLayout.fromJson(json);
+      final style = layout.screens['/characters']!;
+      final screen = layout.forScreen(style);
+      expect(screen.headers, AppHeaderCase.sentence);
+      expect(screen.base, kAppLayoutGlaze);
+      expect(screen.navBar, layout.navBar);
+      expect(screen.screens, layout.screens);
+    });
+
+    test('the merged preset takes the screen values over the theme', () {
+      const theme = ThemePreset(id: 't', name: 'T', accentColor: '#FF0000');
+      final layout = GlazeAppLayout.fromJson(json);
+      final merged = mergeScreenPreset(theme, layout.screens['/characters']!);
+      expect(merged.accentColor, '#7FB3FF');
+      expect(merged.elementOpacity, 1);
+      expect(merged.id, 't');
+      expect(merged.name, 'T');
+    });
+
+    test('screens survive the preset JSON round trip', () {
+      final preset = ThemePreset(
+        id: 'x',
+        name: 'x',
+        appLayout: GlazeAppLayout.sanitize(json),
+      );
+      final back = ThemePreset.fromJson(preset.toJson());
+      expect(back.appLayoutValue, GlazeAppLayout.fromJson(json));
+      expect(back.appLayoutValue.screens.keys, ['/characters']);
+    });
+
+    testWidgets('ScreenStyleScope restyles only the named screen', (
+      tester,
+    ) async {
+      final preset = ThemePreset(
+        id: 'x',
+        name: 'x',
+        themeMode: kThemeModeDark,
+        accentColor: '#FF0000',
+        appLayout: GlazeAppLayout.sanitize(json),
+      );
+      Color? styled;
+      Color? plain;
+      final notifier = ThemeNotifier(
+        storageFactory: () => Completer<ThemePresetStore>().future,
+      );
+      // ignore: invalid_use_of_protected_member
+      notifier.state = ThemeSettings(activePreset: preset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [themeProvider.overrideWith((ref) => notifier)],
+          child: MaterialApp(
+            theme: AppTheme.dark(preset),
+            home: Column(
+              children: [
+                ScreenStyleScope(
+                  screen: '/characters',
+                  child: Builder(
+                    builder: (context) {
+                      styled = Theme.of(context).colorScheme.primary;
+                      return const SizedBox();
+                    },
+                  ),
+                ),
+                ScreenStyleScope(
+                  screen: '/menu',
+                  child: Builder(
+                    builder: (context) {
+                      plain = Theme.of(context).colorScheme.primary;
+                      return const SizedBox();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(plain, AppTheme.dark(preset).colorScheme.primary);
+      expect(styled, isNot(plain));
+    });
   });
 
   group('FeatureSet', () {

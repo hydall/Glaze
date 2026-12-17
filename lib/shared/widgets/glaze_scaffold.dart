@@ -8,6 +8,7 @@ import '../shell/desktop/desktop_floating_provider.dart';
 import '../shell/shell_header_provider.dart';
 import '../shell/title_bar_header.dart';
 import '../theme/app_colors.dart';
+import '../theme/screen_style.dart';
 import '../theme/ui_scale.dart';
 import 'glass_surface.dart';
 import 'glaze_background.dart';
@@ -136,7 +137,10 @@ class _GlazeScaffoldState extends State<GlazeScaffold> {
   final GlobalKey _contentKey = GlobalKey();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ScreenStyleScope(child: Builder(builder: _build));
+
+  Widget _build(BuildContext context) {
     // Inside a desktop window the window's title bar is the header: nothing is
     // drawn or kept clear for one here, the title and actions are published to
     // that bar, and going back steps the window back. The window's glass is

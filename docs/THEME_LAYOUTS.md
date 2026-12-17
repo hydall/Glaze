@@ -362,4 +362,35 @@ it in the kit widget, and document it here and in
 `site/docs/themes-app-layout.*.md`.
 
 The stock **Glaze R** theme (`kGlazeRTheme` in `built_in_themes.dart`, author
-RafiHDW) pairs `glaze-r` with the Glaze-R fork's palette.
+RafiHDW) pairs `glaze-r` with the Glaze-R fork's palette and the bundled Geist
+font (`uiFontMode: "geist"`).
+
+### Per-screen styling
+
+`layout.app.screens` maps a route pattern (GoRouter `fullPath`:
+`/characters`, `/menu/settings`, `/chat/:charId`) to overrides for that screen:
+`preset` (theme values from `kScreenPresetKeys`) and `app` (switches, no
+`base`). `GlazeAppLayout.sanitize` keeps only those keys; `GlazeAppLayout`
+carries them as `screens`.
+
+`ScreenStyleScope` (`lib/shared/theme/screen_style.dart`) applies them: it
+builds a `ThemeData` from the active preset merged with the screen's values
+(fonts stay app-wide) and puts the merged preset in a `ScreenPreset`
+inherited widget for widgets that read look values off the preset instead of
+the theme (`GlassSurface`). Two places wrap screens in one, so screens need
+nothing: `GlazeScaffold` (route read from the enclosing page) and the tab
+shell (`ScreenStyleScope.router`, route read from the router's current
+match, for tab pages that have no scaffold). Styles never stack; a widget
+that reads `themeProvider.activePreset` for a look value should ask
+`ScreenPreset.maybeOf(context)` first.
+
+### The Glaze R screens (`lib/skins/glaze_r`)
+
+With `base: glaze-r` the app also swaps its screens: `routerProvider` builds
+the Glaze R router from `lib/skins/glaze_r/core/navigation/router.dart`,
+`showOnboarding` opens the Glaze R tour, and the chat runs the fork's page
+from `assets/chat_webview/skins/glaze_r/`. Those files are generated from
+the Glaze-R fork by `tools/glaze_r/sync.dart` and run on Glaze's own core
+(database, providers, services); see `tools/glaze_r/README.md`. Do not edit
+them by hand: change `tools/glaze_r/sync_config.json` or the hand-written
+`lib/skins/glaze_r/compat/` and sync again.

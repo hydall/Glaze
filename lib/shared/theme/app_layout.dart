@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 /// The app's own layout — how the Flutter screens around the chat are drawn —
@@ -12,9 +14,19 @@ import 'package:flutter/material.dart';
 ///
 /// ```json
 /// "layout": {
-///   "app": { "base": "glaze-r", "navBar": "bar", "transitions": "fade" }
+///   "app": {
+///     "base": "glaze-r", "navBar": "bar", "transitions": "fade",
+///     "screens": {
+///       "/characters": { "preset": { "accentColor": "#7FB3FF" } },
+///       "/chat/:charId": { "app": { "errors": "strip" } }
+///     }
+///   }
 /// }
 /// ```
+///
+/// `screens` restyles single screens, keyed by their route pattern: `preset`
+/// overrides the theme's own look values there ([kScreenPresetKeys]), `app`
+/// overrides the switches. See `screen_style.dart`.
 ///
 /// Read it in a widget with [GlazeAppLayout.of]; it rides on the [ThemeData]
 /// as a [ThemeExtension], so a widget that already reads the theme needs no
@@ -66,6 +78,51 @@ const String kAppLayoutGlazeR = 'glaze-r';
 
 const kAppLayoutBases = <String>[kAppLayoutGlaze, kAppLayoutGlazeR];
 
+/// The theme values a screen may override, with the JSON type each takes.
+/// Values that live outside a screen — fonts, the background picture, chat
+/// templates — are app-wide and stay out.
+const kScreenPresetKeys = <String, Type>{
+  'themeMode': String,
+  'accentColor': String,
+  'uiColor': String,
+  'bgColor': String,
+  'uiTextColor': String,
+  'uiTextGrayColor': String,
+  'borderColor': String,
+  'bgBlur': num,
+  'elementOpacity': num,
+  'elementBlur': num,
+  'uiFontWeight': num,
+  'uiLetterSpacing': num,
+  'borderWidth': num,
+  'borderOpacity': num,
+  'cornerScale': num,
+  'noiseOpacity': num,
+  'noiseIntensity': num,
+  'bgNoiseOpacity': num,
+  'bgNoiseIntensity': num,
+  'bgDim': num,
+};
+
+/// One screen's overrides in a theme's `layout.app.screens`.
+@immutable
+class GlazeScreenStyle {
+  /// Theme values to use on the screen, as in a theme file.
+  final Map<String, dynamic> preset;
+
+  /// Layout switches to use on the screen ([GlazeAppLayout.keys], no base).
+  final Map<String, dynamic> app;
+
+  const GlazeScreenStyle({this.preset = const {}, this.app = const {}});
+
+  bool get isEmpty => preset.isEmpty && app.isEmpty;
+
+  Map<String, dynamic> toJson() => {
+    if (preset.isNotEmpty) 'preset': preset,
+    if (app.isNotEmpty) 'app': app,
+  };
+}
+
 @immutable
 class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   /// The built-in layout the switches below started from.
@@ -76,6 +133,9 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   final AppErrorStyle errors;
   final AppTransitions transitions;
 
+  /// Per-screen overrides by route pattern (`/characters`, `/chat/:charId`).
+  final Map<String, GlazeScreenStyle> screens;
+
   const GlazeAppLayout({
     this.base = kAppLayoutGlaze,
     this.navBar = AppNavBarStyle.floating,
@@ -83,6 +143,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     this.sheetEdge = AppSheetEdge.hairline,
     this.errors = AppErrorStyle.strip,
     this.transitions = AppTransitions.platform,
+    this.screens = const {},
   });
 
   /// The classic Glaze look.
@@ -125,8 +186,41 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
       sheetEdge: pick(AppSheetEdge.values, 'sheetEdge', base.sheetEdge),
       errors: pick(AppErrorStyle.values, 'errors', base.errors),
       transitions: pick(AppTransitions.values, 'transitions', base.transitions),
+      screens: _parseScreens(json['screens']),
     );
   }
+
+  static Map<String, GlazeScreenStyle> _parseScreens(Object? raw) {
+    final clean = _sanitizeScreens(raw);
+    return {
+      for (final e in clean.entries)
+        e.key: GlazeScreenStyle(
+          preset: (e.value['preset'] as Map<String, dynamic>?) ?? const {},
+          app: (e.value['app'] as Map<String, dynamic>?) ?? const {},
+        ),
+    };
+  }
+
+  /// This layout with one screen's [GlazeScreenStyle.app] switches laid over
+  /// it. The screen map itself is kept, so nested lookups still work.
+  GlazeAppLayout forScreen(GlazeScreenStyle style) {
+    if (style.app.isEmpty) return this;
+    final over = GlazeAppLayout.fromJson({
+      ..._switchesJson(),
+      ...style.app,
+      'base': base,
+    });
+    return over.copyWith(screens: screens);
+  }
+
+  Map<String, dynamic> _switchesJson() => {
+    'base': base,
+    'navBar': navBar.name,
+    'headers': headers.name,
+    'sheetEdge': sheetEdge.name,
+    'errors': errors.name,
+    'transitions': transitions.name,
+  };
 
   /// The keys a theme file may set, with their allowed values. Used to clean
   /// an imported object and by the docs.
@@ -143,12 +237,61 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   /// smuggle anything else into the preset.
   static Map<String, dynamic> sanitize(Object? raw) {
     if (raw is! Map) return const <String, dynamic>{};
+    final out = _sanitizeSwitches(raw, withBase: true);
+    final screens = _sanitizeScreens(raw['screens']);
+    if (screens.isNotEmpty) out['screens'] = screens;
+    return out;
+  }
+
+  static Map<String, dynamic> _sanitizeSwitches(
+    Map<dynamic, dynamic> raw, {
+    required bool withBase,
+  }) {
     final out = <String, dynamic>{};
     for (final entry in keys.entries) {
+      if (!withBase && entry.key == 'base') continue;
       final value = raw[entry.key];
       if (value is String && entry.value.contains(value.trim())) {
         out[entry.key] = value.trim();
       }
+    }
+    return out;
+  }
+
+  /// Most screens a theme may style; a route pattern is at most 200 chars.
+  static const _maxScreens = 64;
+
+  static Map<String, dynamic> _sanitizeScreens(Object? raw) {
+    if (raw is! Map) return const <String, dynamic>{};
+    final out = <String, dynamic>{};
+    for (final entry in raw.entries) {
+      if (out.length >= _maxScreens) break;
+      final route = entry.key;
+      final value = entry.value;
+      if (route is! String || value is! Map) continue;
+      final key = route.trim();
+      if (!key.startsWith('/') || key.length > 200) continue;
+      final preset = <String, dynamic>{};
+      final rawPreset = value['preset'];
+      if (rawPreset is Map) {
+        for (final p in kScreenPresetKeys.entries) {
+          final v = rawPreset[p.key];
+          if (p.value == String && v is String && v.trim().length <= 64) {
+            preset[p.key] = v.trim();
+          } else if (p.value == num && v is num && v.isFinite) {
+            preset[p.key] = v;
+          }
+        }
+      }
+      final rawApp = value['app'];
+      final app = rawApp is Map
+          ? _sanitizeSwitches(rawApp, withBase: false)
+          : const <String, dynamic>{};
+      if (preset.isEmpty && app.isEmpty) continue;
+      out[key] = {
+        if (preset.isNotEmpty) 'preset': preset,
+        if (app.isNotEmpty) 'app': app,
+      };
     }
     return out;
   }
@@ -181,6 +324,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     AppSheetEdge? sheetEdge,
     AppErrorStyle? errors,
     AppTransitions? transitions,
+    Map<String, GlazeScreenStyle>? screens,
   }) => GlazeAppLayout(
     base: base ?? this.base,
     navBar: navBar ?? this.navBar,
@@ -188,6 +332,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     sheetEdge: sheetEdge ?? this.sheetEdge,
     errors: errors ?? this.errors,
     transitions: transitions ?? this.transitions,
+    screens: screens ?? this.screens,
   );
 
   /// Switches are discrete: a theme change swaps them at the midpoint.
@@ -203,9 +348,22 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
       other.headers == headers &&
       other.sheetEdge == sheetEdge &&
       other.errors == errors &&
-      other.transitions == transitions;
+      other.transitions == transitions &&
+      _screensJson(other.screens) == _screensJson(screens);
 
   @override
-  int get hashCode =>
-      Object.hash(base, navBar, headers, sheetEdge, errors, transitions);
+  int get hashCode => Object.hash(
+    base,
+    navBar,
+    headers,
+    sheetEdge,
+    errors,
+    transitions,
+    _screensJson(screens),
+  );
+
+  static String _screensJson(Map<String, GlazeScreenStyle> screens) =>
+      screens.isEmpty
+      ? ''
+      : jsonEncode({for (final e in screens.entries) e.key: e.value.toJson()});
 }

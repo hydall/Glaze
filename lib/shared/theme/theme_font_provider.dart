@@ -11,28 +11,37 @@ import 'google_font_cache_service.dart';
 import '../theme/theme_provider.dart';
 import '../theme/theme_preset.dart';
 
-const String _kInterFontFamily = 'Inter';
-const String _kInterAssetPath = 'assets/fonts/InterVariable.ttf';
+/// Fonts bundled with the app, by font mode: `glaze` is Inter, `geist` is
+/// Geist (SIL OFL, assets/fonts/geist/OFL.txt) — the open stand-in for the
+/// Glaze-R fork's Neue Montreal, with Cyrillic.
+const _kBundledFonts = <String, ({String family, String asset})>{
+  'glaze': (family: 'Inter', asset: 'assets/fonts/InterVariable.ttf'),
+  'geist': (family: 'Geist', asset: 'assets/fonts/geist/GeistVariable.ttf'),
+};
 
-String? _cachedInterDataUrl;
-Future<String?>? _interLoadFuture;
+final _bundledDataUrls = <String, Future<String?>>{};
 
-Future<String?> _loadInterDataUrl() async {
-  if (_cachedInterDataUrl != null) return _cachedInterDataUrl;
-  _interLoadFuture ??= () async {
-    try {
-      final data = await rootBundle.load(_kInterAssetPath);
-      final bytes = data.buffer.asUint8List(
-        data.offsetInBytes,
-        data.lengthInBytes,
-      );
-      _cachedInterDataUrl = 'data:font/ttf;base64,${base64Encode(bytes)}';
-      return _cachedInterDataUrl;
-    } catch (_) {
-      return null;
-    }
-  }();
-  return _interLoadFuture;
+Future<String?> _loadBundledDataUrl(String asset) =>
+    _bundledDataUrls[asset] ??= () async {
+      try {
+        final data = await rootBundle.load(asset);
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        return 'data:font/ttf;base64,${base64Encode(bytes)}';
+      } catch (_) {
+        return null;
+      }
+    }();
+
+/// A bundled font for [mode], or null when the mode is not a bundled one.
+Future<_ResolvedFont>? _bundledFont(String mode) {
+  final font = _kBundledFonts[mode];
+  if (font == null) return null;
+  return _loadBundledDataUrl(
+    font.asset,
+  ).then((data) => _ResolvedFont(family: font.family, data: data));
 }
 
 /// Resolves the effective chat font mode, following the 'ui' delegation.
@@ -157,10 +166,8 @@ final _resolvedChatFontProvider = FutureProvider<_ResolvedFont>((ref) async {
   if (settings.ignoreCustomFont) return const _ResolvedFont();
   final preset = settings.activePreset;
   final mode = _effectiveChatFontMode(preset);
-  if (mode == 'glaze') {
-    final data = await _loadInterDataUrl();
-    return _ResolvedFont(family: _kInterFontFamily, data: data);
-  }
+  final bundled = _bundledFont(mode);
+  if (bundled != null) return bundled;
   if (mode == 'custom') {
     if (!preset.hasChatFont || preset.chatFontName == null) {
       return const _ResolvedFont();
@@ -195,10 +202,8 @@ final _resolvedUiFontProvider = FutureProvider<_ResolvedFont>((ref) async {
   if (settings.ignoreCustomFont) return const _ResolvedFont();
   final preset = settings.activePreset;
   final mode = preset.uiFontMode;
-  if (mode == 'glaze') {
-    final data = await _loadInterDataUrl();
-    return _ResolvedFont(family: _kInterFontFamily, data: data);
-  }
+  final bundled = _bundledFont(mode);
+  if (bundled != null) return bundled;
   if (mode == 'custom') {
     if (!preset.hasCustomFont || preset.customFontName == null) {
       return const _ResolvedFont();

@@ -290,7 +290,7 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
           'skin': preset.chromeLayoutPayload,
           'font': chromeFont(
             uiFontData,
-            variable: preset.uiFontMode == 'glaze',
+            variable: const {'glaze', 'geist'}.contains(preset.uiFontMode),
           ),
           'layout': {
             'safeTop': 0,

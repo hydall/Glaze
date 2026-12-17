@@ -788,7 +788,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _sentFontData = fontData;
       _chrome.set(
         'font',
-        chromeFont(fontData, variable: preset.uiFontMode == 'glaze'),
+        chromeFont(
+          fontData,
+          variable: const {'glaze', 'geist'}.contains(preset.uiFontMode),
+        ),
       );
     }
 
