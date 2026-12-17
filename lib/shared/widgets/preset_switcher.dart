@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -301,8 +302,10 @@ class _SwitcherLeading extends StatelessWidget {
       child: favicon != null && !entry.isActive
           ? ClipRRect(
               borderRadius: context.glazeBorderRadius(6),
-              child: Image.network(
-                favicon,
+              // Disk-cached, and the same provider the opener precaches with,
+              // so an icon already fetched shows on the sheet's first frame.
+              child: Image(
+                image: CachedNetworkImageProvider(favicon),
                 width: 20,
                 height: 20,
                 errorBuilder: (_, _, _) =>
