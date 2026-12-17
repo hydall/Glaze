@@ -243,9 +243,10 @@ bool _carriesImagePart(Object? data, [int depth = 0]) {
 /// and the reporter had no way to tell it from the server being down.
 ///
 /// The `Location` header is the answer the server actually gave, so it is
-/// quoted rather than guessed at. Following it automatically is the one thing
-/// not done here: the request carries the account's API key, and a redirect may
-/// point at another host.
+/// quoted rather than guessed at. LLM transports already follow a 307/308 that
+/// stays on the same server (`SameOriginRedirectInterceptor`); what reaches
+/// here is a 301/302, a redirect to another host — which must not receive the
+/// account's API key — or one that kept redirecting.
 String _redirectHint(int? code, Response<dynamic> response) {
   if (code != 301 && code != 302 && code != 307 && code != 308) return '';
   final hint = '\n${'error_endpoint_redirect'.tr()}';

@@ -12,6 +12,7 @@ import 'transport/llm_request_capture.dart';
 import 'embedding_request_gate.dart';
 import 'transport/endpoint_normalizer.dart';
 import 'transport/endpoint_resolution_cache.dart';
+import 'transport/same_origin_redirect_interceptor.dart';
 
 class EmbeddingConfig {
   final String endpoint;
@@ -170,13 +171,7 @@ class _EmbeddingRequestTiming {
 class EmbeddingService {
   static const String _embeddingsRoute = '/embeddings';
 
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      sendTimeout: const Duration(seconds: 60),
-      receiveTimeout: const Duration(seconds: 60),
-    ),
-  );
+  final Dio _dio = createLlmDio(receiveTimeout: const Duration(seconds: 60));
   final _EmbeddingCache _cache = _EmbeddingCache();
 
   /// When this service's last HTTP call ended. Each service has its own

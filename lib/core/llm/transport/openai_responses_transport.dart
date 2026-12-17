@@ -11,6 +11,7 @@ import 'endpoint_normalizer.dart';
 import 'extra_request_parameters.dart';
 import 'llm_protocol.dart';
 import 'openai_chat_transport.dart';
+import 'same_origin_redirect_interceptor.dart';
 
 /// Opt-in OpenAI Responses API transport. Existing OpenAI-compatible presets
 /// continue to use Chat Completions unless [ChatTransportRequest.useResponsesApi]
@@ -19,15 +20,7 @@ class OpenAiResponsesTransport implements ChatTransport {
   final Dio _dio;
 
   OpenAiResponsesTransport({Dio? dio})
-    : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 30),
-              sendTimeout: const Duration(seconds: 60),
-              receiveTimeout: const Duration(seconds: 120),
-            ),
-          );
+    : _dio = dio ?? createLlmDio(receiveTimeout: const Duration(seconds: 120));
 
   static String buildResponsesUrl(String endpoint) =>
       EndpointNormalizer.responsesUrl(endpoint);

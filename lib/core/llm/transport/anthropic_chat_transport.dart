@@ -13,6 +13,7 @@ import 'chat_transport_request.dart';
 import 'endpoint_normalizer.dart';
 import 'endpoint_resolution_cache.dart';
 import 'extra_request_parameters.dart';
+import 'same_origin_redirect_interceptor.dart';
 
 /// Result of [AnthropicChatTransport.buildRequest] — body + headers + the
 /// detected prefill text (null when no trailing assistant turn was used).
@@ -62,15 +63,7 @@ class AnthropicChatTransport implements ChatTransport {
   static const int _maxRetries = 1;
 
   AnthropicChatTransport({Dio? dio})
-    : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 30),
-              sendTimeout: const Duration(seconds: 60),
-              receiveTimeout: const Duration(seconds: 180),
-            ),
-          );
+    : _dio = dio ?? createLlmDio(receiveTimeout: const Duration(seconds: 180));
 
   static const String _modelsRoute = '/models';
 
