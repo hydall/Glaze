@@ -243,6 +243,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   late final ChatDrawerController _drawerCtrl;
   late final ChatSearchDelegate _search;
 
+  /// Reaches the chat body's message selection, which the back gesture has to
+  /// clear before it may leave the chat.
+  final GlobalKey<_ChatBodyState> _bodyKey = GlobalKey();
+
   /// Keeps the chat still while a sheet or dialog over it has the keyboard.
   final ChatKeyboardGate _keyboardGate = ChatKeyboardGate();
 
@@ -566,6 +570,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _chrome.set('busy', awaitingTargetSession);
         return ChatColumnWidth(
           child: _ChatBody(
+            key: _bodyKey,
             charId: charId,
             state: state,
             drawerCtrl: _drawerCtrl,
@@ -744,6 +749,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _search.closeSearch();
       return;
     }
+    // Selected messages: back drops the selection, as the toolbar's cancel
+    // button does, instead of leaving the chat with it.
+    if (_bodyKey.currentState?.clearSelection() ?? false) return;
     // Only consume the back to dismiss the keyboard when it is genuinely up.
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
     if (_drawerCtrl.inputFocus.hasFocus && keyboardUp) {
@@ -921,6 +929,7 @@ class _ChatBody extends ConsumerStatefulWidget {
   final ChatChromeChannel chrome;
 
   const _ChatBody({
+    super.key,
     required this.charId,
     required this.state,
     required this.drawerCtrl,
@@ -984,6 +993,18 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
   final GlobalKey _webViewBoxKey = GlobalKey();
 
   final _selectionCtrl = ChatMessageSelectionController();
+
+  /// Leaves selection mode if it is on. Returns whether there was a selection
+  /// to drop, so the back gesture knows it was consumed.
+  bool clearSelection() {
+    if (!_selectionCtrl.isSelectionMode &&
+        _selectionCtrl.selectedMessageIds.isEmpty) {
+      return false;
+    }
+    setState(_selectionCtrl.clearSelection);
+    return true;
+  }
+
   bool _showScrollToBottom = false;
   bool _showScrollToTop = false;
   bool _contextCardExpanded = false;

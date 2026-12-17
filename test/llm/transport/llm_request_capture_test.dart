@@ -8,6 +8,7 @@ import 'package:glaze_flutter/core/llm/transport/llm_request_capture.dart';
 import 'package:glaze_flutter/core/llm/transport/llm_request_dump.dart';
 import 'package:glaze_flutter/core/llm/transport/openrouter_chat_transport.dart';
 import 'package:glaze_flutter/core/llm/transport/post_processing_chat_transport.dart';
+import 'package:glaze_flutter/core/models/extra_request_parameter.dart';
 
 class _RecordingSink implements LlmRequestCaptureSink {
   final events = <LlmRequestCaptureEvent>[];
@@ -105,6 +106,44 @@ void main() {
     expect(sanitized.request['protocolEndpoint'], 'https://example.test/v1');
     expect(sanitized.request.toString(), isNot(contains('super-secret-key')));
     expect(sink.events, isEmpty);
+  });
+
+  test('records extra request parameters as sent, minus credentials', () {
+    final sanitized = LlmRequestCapture.sanitizeRequest(
+      ChatTransportRequest(
+        endpoint: 'https://example.test/v1',
+        apiKey: 'k',
+        model: 'model',
+        messages: const [],
+        maxTokens: 20,
+        temperature: 0.2,
+        topP: 1,
+        extraRequestParameters: const [
+          ExtraRequestParameter(
+            key: 'safetySettings',
+            value:
+                '[{"category":"HARM_CATEGORY_HARASSMENT","threshold":"BLOCK_NONE"}]',
+          ),
+          ExtraRequestParameter(key: 'x_api_key', value: 'hunter2'),
+          ExtraRequestParameter(key: 'off', value: '1', enabled: false),
+          ExtraRequestParameter(key: 'messages', value: '[]'),
+        ],
+      ),
+    );
+
+    final extra =
+        sanitized.request['extraRequestParameters'] as Map<String, dynamic>;
+    expect(extra.keys, ['safetySettings', 'x_api_key']);
+    expect(extra['safetySettings'], [
+      {'category': 'HARM_CATEGORY_HARASSMENT', 'threshold': 'BLOCK_NONE'},
+    ]);
+    expect(extra['x_api_key'], '***');
+    expect(sanitized.request.toString(), isNot(contains('hunter2')));
+  });
+
+  test('omits extra request parameters when there are none', () {
+    final sanitized = LlmRequestCapture.sanitizeRequest(_request());
+    expect(sanitized.request.containsKey('extraRequestParameters'), isFalse);
   });
 
   test('sink failure never prevents the provider call', () async {
