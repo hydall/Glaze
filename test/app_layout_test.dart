@@ -5,14 +5,59 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/features/settings/app_features_provider.dart';
 import 'package:glaze_flutter/shared/theme/app_layout.dart';
+import 'package:glaze_flutter/shared/theme/app_skin.dart';
 import 'package:glaze_flutter/shared/theme/app_theme.dart';
 import 'package:glaze_flutter/shared/theme/built_in_themes.dart';
 import 'package:glaze_flutter/shared/theme/screen_style.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset_storage.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
+import 'package:glaze_flutter/skins/glaze_r/skin.dart' as glaze_r;
 
 void main() {
+  // The app registers installed layouts at start; tests do it by hand.
+  setUp(() => AppSkins.register(glaze_r.skin));
+  tearDown(() => AppSkins.unregister(glaze_r.skin.id));
+
+  group('AppSkins', () {
+    test('the framework knows only the classic layout by itself', () {
+      AppSkins.unregister(glaze_r.skin.id);
+      expect(AppSkins.all.map((s) => s.id), [kAppLayoutGlaze]);
+      expect(AppSkins.named('glaze-r'), same(glazeSkin));
+    });
+
+    test('a layout registers itself and brings its themes', () {
+      const theme = ThemePreset(id: 'builtin_test_skin', name: 'Test');
+      const skin = AppSkin(
+        id: 'test-skin',
+        name: 'Test skin',
+        layout: GlazeAppLayout(
+          base: 'test-skin',
+          navBar: AppNavBarStyle.floating,
+          headers: AppHeaderCase.upper,
+          sheetEdge: AppSheetEdge.hairline,
+          errors: AppErrorStyle.calm,
+          transitions: AppTransitions.platform,
+        ),
+        shellBranches: {'lab': 2},
+        themes: [theme],
+      );
+      AppSkins.register(skin);
+      addTearDown(() => AppSkins.unregister(skin.id));
+      expect(AppSkins.named('test-skin'), same(skin));
+      expect(kBuiltInThemes, contains(theme));
+      expect(AppSkins.shellBranch('lab'), 2);
+      expect(
+        GlazeAppLayout.fromJson(const {'base': 'test-skin'}).navBar,
+        AppNavBarStyle.floating,
+      );
+    });
+
+    test('the classic layout cannot be replaced', () {
+      expect(() => AppSkins.register(glazeSkin), throwsArgumentError);
+    });
+  });
+
   group('GlazeAppLayout.fromJson', () {
     test('an empty object is the classic layout', () {
       expect(GlazeAppLayout.fromJson(const {}), GlazeAppLayout.glaze);
@@ -22,7 +67,7 @@ void main() {
     test('a base brings all of its switches', () {
       expect(
         GlazeAppLayout.fromJson(const {'base': 'glaze-r'}),
-        GlazeAppLayout.glazeR,
+        glaze_r.glazeRLayout,
       );
     });
 
@@ -44,6 +89,17 @@ void main() {
         GlazeAppLayout.fromJson(const {'base': 'neon'}).base,
         kAppLayoutGlaze,
       );
+    });
+
+    test('import keeps an id this build has not installed', () {
+      expect(GlazeAppLayout.sanitize({'base': 'neon'}), {'base': 'neon'});
+      expect(GlazeAppLayout.sanitize({'base': 'Bad Id!'}), isEmpty);
+      const preset = ThemePreset(
+        id: 'n',
+        name: 'n',
+        appLayout: {'base': 'neon'},
+      );
+      expect(ThemePreset.fromJson(preset.toJson()).appLayout, {'base': 'neon'});
     });
   });
 
@@ -67,13 +123,13 @@ void main() {
       appLayout: {'base': 'glaze-r', 'navBar': 'floating'},
     );
     final back = ThemePreset.fromJson(preset.toJson());
-    expect(back.appLayoutValue.base, kAppLayoutGlazeR);
+    expect(back.appLayoutValue.base, glaze_r.kAppLayoutGlazeR);
     expect(back.appLayoutValue.navBar, AppNavBarStyle.floating);
   });
 
   test('the theme carries the layout and its page transitions', () {
-    final theme = AppTheme.dark(kGlazeRTheme);
-    expect(theme.extension<GlazeAppLayout>(), GlazeAppLayout.glazeR);
+    final theme = AppTheme.dark(glaze_r.kGlazeRTheme);
+    expect(theme.extension<GlazeAppLayout>(), glaze_r.glazeRLayout);
     expect(
       theme.pageTransitionsTheme.builders[TargetPlatform.android],
       isA<FadeForwardsPageTransitionsBuilder>(),
@@ -83,9 +139,9 @@ void main() {
   });
 
   test('Glaze R is a built-in theme credited to its author', () {
-    expect(kBuiltInThemes, contains(kGlazeRTheme));
-    expect(kGlazeRTheme.author, 'RafiHDW');
-    expect(kGlazeRTheme.id, startsWith('builtin_'));
+    expect(kBuiltInThemes, contains(glaze_r.kGlazeRTheme));
+    expect(glaze_r.kGlazeRTheme.author, 'RafiHDW');
+    expect(glaze_r.kGlazeRTheme.id, startsWith('builtin_'));
   });
 
   group('per-screen styling', () {

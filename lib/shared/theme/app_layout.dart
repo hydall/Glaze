@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'app_skin.dart';
+
 /// The app's own layout — how the Flutter screens around the chat are drawn —
 /// as a theme preset chooses it (`ThemePreset.appLayout`).
 ///
@@ -72,11 +74,9 @@ enum AppTransitions {
   fade,
 }
 
-/// The built-in layouts a theme can start from.
+/// Glaze's own layout. Every other one a theme can start from is an
+/// [AppSkin] in the registry (app_skin.dart).
 const String kAppLayoutGlaze = 'glaze';
-const String kAppLayoutGlazeR = 'glaze-r';
-
-const kAppLayoutBases = <String>[kAppLayoutGlaze, kAppLayoutGlazeR];
 
 /// The theme values a screen may override, with the JSON type each takes.
 /// Values that live outside a screen — fonts, the background picture, chat
@@ -110,7 +110,7 @@ class GlazeScreenStyle {
   /// Theme values to use on the screen, as in a theme file.
   final Map<String, dynamic> preset;
 
-  /// Layout switches to use on the screen ([GlazeAppLayout.keys], no base).
+  /// Layout switches to use on the screen ([GlazeAppLayout.keys]).
   final Map<String, dynamic> app;
 
   const GlazeScreenStyle({this.preset = const {}, this.app = const {}});
@@ -149,20 +149,9 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   /// The classic Glaze look.
   static const glaze = GlazeAppLayout();
 
-  /// The look of RafiHDW's Glaze-R fork.
-  static const glazeR = GlazeAppLayout(
-    base: kAppLayoutGlazeR,
-    navBar: AppNavBarStyle.bar,
-    headers: AppHeaderCase.sentence,
-    sheetEdge: AppSheetEdge.accent,
-    errors: AppErrorStyle.calm,
-    transitions: AppTransitions.fade,
-  );
-
-  static GlazeAppLayout baseNamed(String? name) => switch (name) {
-    kAppLayoutGlazeR => glazeR,
-    _ => glaze,
-  };
+  /// The switches of the layout [name] names in the registry; Glaze's own
+  /// for an unknown one.
+  static GlazeAppLayout baseNamed(String? name) => AppSkins.named(name).layout;
 
   /// Reads a theme's `appLayout` object. Anything missing, unknown or of the
   /// wrong type falls back to the base's value.
@@ -222,10 +211,10 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     'transitions': transitions.name,
   };
 
-  /// The keys a theme file may set, with their allowed values. Used to clean
-  /// an imported object and by the docs.
+  /// The switches a theme file may set, with their allowed values. Used to
+  /// clean an imported object and by the docs. `base` is apart: it names an
+  /// app layout ([AppSkin]), registered in this build or not.
   static const keys = <String, List<String>>{
-    'base': kAppLayoutBases,
     'navBar': ['floating', 'bar'],
     'headers': ['upper', 'sentence'],
     'sheetEdge': ['hairline', 'accent'],
@@ -237,19 +226,25 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   /// smuggle anything else into the preset.
   static Map<String, dynamic> sanitize(Object? raw) {
     if (raw is! Map) return const <String, dynamic>{};
-    final out = _sanitizeSwitches(raw, withBase: true);
+    final out = <String, dynamic>{};
+    final base = raw['base'];
+    // Kept even when this build has no such layout: the theme then draws
+    // with Glaze's own, and picks its layout up once one registers it.
+    if (base is String && _layoutId.hasMatch(base.trim())) {
+      out['base'] = base.trim();
+    }
+    out.addAll(_sanitizeSwitches(raw));
     final screens = _sanitizeScreens(raw['screens']);
     if (screens.isNotEmpty) out['screens'] = screens;
     return out;
   }
 
-  static Map<String, dynamic> _sanitizeSwitches(
-    Map<dynamic, dynamic> raw, {
-    required bool withBase,
-  }) {
+  /// What a layout id may look like: `glaze`, `glaze-r`, `my_layout2`.
+  static final _layoutId = RegExp(r'^[a-z][a-z0-9_-]{0,39}$');
+
+  static Map<String, dynamic> _sanitizeSwitches(Map<dynamic, dynamic> raw) {
     final out = <String, dynamic>{};
     for (final entry in keys.entries) {
-      if (!withBase && entry.key == 'base') continue;
       final value = raw[entry.key];
       if (value is String && entry.value.contains(value.trim())) {
         out[entry.key] = value.trim();
@@ -285,7 +280,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
       }
       final rawApp = value['app'];
       final app = rawApp is Map
-          ? _sanitizeSwitches(rawApp, withBase: false)
+          ? _sanitizeSwitches(rawApp)
           : const <String, dynamic>{};
       if (preset.isEmpty && app.isEmpty) continue;
       out[key] = {

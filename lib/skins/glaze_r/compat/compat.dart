@@ -36,8 +36,7 @@ import 'package:glaze_flutter/features/settings/api_list_provider.dart';
 import 'package:glaze_flutter/features/settings/app_settings_provider.dart';
 import 'package:glaze_flutter/shared/shell/desktop/desktop_floating_provider.dart';
 import 'package:glaze_flutter/shared/shell/nav_retap_provider.dart';
-import 'package:glaze_flutter/shared/theme/app_layout.dart';
-import 'package:glaze_flutter/shared/theme/built_in_themes.dart';
+import 'package:glaze_flutter/skins/glaze_r/skin.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
 

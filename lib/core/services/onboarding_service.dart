@@ -5,11 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../navigation/router.dart' show rootNavigatorKey;
 import '../../features/guides/guide_service.dart';
 import '../../features/onboarding/onboarding_screen.dart';
-import '../../shared/theme/app_layout.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
-import '../../skins/glaze_r/features/onboarding/onboarding_screen.dart'
-    as glaze_r;
+import '../../shared/theme/app_skin.dart';
 
 const _onboardingCompleteKey = 'onboarding_complete';
 
@@ -51,22 +49,20 @@ Future<void> checkAndShowOnboarding(BuildContext context) async {
 void showOnboarding(BuildContext context) {
   final nav = rootNavigatorKey.currentState;
   if (nav == null) return;
-  // The Glaze R app layout has a tour of its own, for its own tabs.
-  final glazeR =
-      ProviderScope.containerOf(context, listen: false)
-          .read(themeProvider)
-          .activePreset
-          .appLayoutValue
-          .base ==
-      kAppLayoutGlazeR;
+  // A layout with screens of its own may bring a tour of them.
+  final skin = AppSkins.named(
+    ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(themeProvider).activePreset.appLayoutValue.base,
+  );
+  final tour = skin.onboarding;
   nav
       .push(
         PageRouteBuilder<void>(
           opaque: true,
           fullscreenDialog: true,
-          pageBuilder: (_, _, _) => glazeR
-              ? const glaze_r.OnboardingScreen()
-              : const OnboardingScreen(),
+          pageBuilder: (_, _, _) => tour?.call() ?? const OnboardingScreen(),
           transitionsBuilder: (_, anim, _, child) =>
               FadeTransition(opacity: anim, child: child),
         ),
@@ -76,7 +72,8 @@ void showOnboarding(BuildContext context) {
         // reader lands on the tabs. The overlay sits under the root navigator,
         // so sheets can be shown from it.
         final context = nav.overlay?.context;
-        if (!glazeR && context != null && context.mounted) {
+        // Glaze's tabs guide only makes sense over Glaze's own tabs.
+        if (!skin.hasOwnScreens && context != null && context.mounted) {
           maybeShowGuide(context, AppGuide.tabs);
         }
       });

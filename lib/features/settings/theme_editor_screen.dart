@@ -33,6 +33,7 @@ import 'widgets/chat_layout_picker.dart';
 import 'widgets/theme_color_picker.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_slider.dart';
+import '../../shared/theme/app_skin.dart';
 
 part 'theme_editor_chat_tab.dart';
 
@@ -383,11 +384,8 @@ class _GeneralTab extends StatelessWidget {
             _FontModeRow(
               label: 'theme_app_layout'.tr(),
               mode: preset.appLayoutValue.base,
-              modes: kAppLayoutBases,
-              modeLabels: [
-                'theme_app_layout_glaze'.tr(),
-                'theme_app_layout_glaze_r'.tr(),
-              ],
+              modes: [for (final skin in AppSkins.all) skin.id],
+              modeLabels: [for (final skin in AppSkins.all) skin.name],
               onChanged: (v) => onUpdate(
                 (p) => p.copyWith(
                   appLayout: v == kAppLayoutGlaze

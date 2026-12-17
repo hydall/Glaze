@@ -1,11 +1,16 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/utils/layered_asset_loader.dart';
+import 'package:glaze_flutter/shared/theme/app_skin.dart';
+import 'package:glaze_flutter/skins/glaze_r/skin.dart' as glaze_r;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('app layout strings are laid under Glaze\'s own', () async {
+    // By default the layers are the registered layouts' translations.
+    AppSkins.register(glaze_r.skin);
+    addTearDown(() => AppSkins.unregister(glaze_r.skin.id));
     final en = await const LayeredAssetLoader().load(
       'assets/translations',
       const Locale('en'),

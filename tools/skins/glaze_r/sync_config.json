@@ -1,4 +1,6 @@
 {
+  "forkName": "Glaze-R",
+  "forkUrl": "https://github.com/RafiHDW/Glaze-R",
   "include": [
     "lib/features/character_list/filtered_characters_provider.dart",
     "lib/features/character_list/character_selection_provider.dart",

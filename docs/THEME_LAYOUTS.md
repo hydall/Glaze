@@ -339,7 +339,7 @@ preset: it can be edited, exported and shared like any other.
 Everything around the chat — the tab bar, section captions, sheets, error
 cards, page transitions — is native Flutter, so a theme cannot template it.
 Instead `layout.app` (exported as the preset's top-level `appLayout`) picks a
-built-in layout and may override single switches:
+registered layout and may override single switches:
 
 ```json
 "layout": { "app": { "base": "glaze-r", "transitions": "platform" } }
@@ -347,7 +347,7 @@ built-in layout and may override single switches:
 
 | Key | Values | Read by |
 |-----|--------|---------|
-| `base` | `glaze` (default), `glaze-r` | the defaults for every key below |
+| `base` | `glaze` (default) or the id of any registered layout (`glaze-r` ships) | the defaults for every key below, and the layout's own screens if it has any |
 | `navBar` | `floating`, `bar` | `GlassNavBar`, `GlassNavRail`, `NavTabButton` |
 | `headers` | `upper`, `sentence` | `MenuGroup` accent captions, sheet section labels |
 | `sheetEdge` | `hairline`, `accent` | `glazeSheetBorder` |
@@ -361,9 +361,24 @@ and needs no provider. Import keeps only known keys with allowed values
 it in the kit widget, and document it here and in
 `site/docs/themes-app-layout.*.md`.
 
-The stock **Glaze R** theme (`kGlazeRTheme` in `built_in_themes.dart`, author
-RafiHDW) pairs `glaze-r` with the Glaze-R fork's palette and the bundled Geist
-font (`uiFontMode: "geist"`).
+### Registering a layout
+
+The framework knows one layout, Glaze's own (`glazeSkin` in
+`lib/shared/theme/app_skin.dart`). Every other one registers itself: it
+declares an `AppSkin` (id, name, author, its switches, and optionally its own
+router, first-run tour, translations, tab map and ready-made themes) as a
+top-level `skin` in `lib/skins/<id>/skin.dart`, and the generated
+`lib/skins/installed_skins.dart` hands each one to `AppSkins.register` at
+start. Everything that depends on the layout reads `AppSkins`: `routerProvider`,
+`showOnboarding`, `LayeredAssetLoader`, `shellBranchForLocation`,
+`kBuiltInThemes` and the theme editor's picker. Nothing in the core names a
+skin, so adding or removing one touches only its folder and the generated
+index. A theme whose base this build has not installed loads with Glaze's
+layout; import keeps the id. How to add one: `tools/skins/README.md`.
+
+The stock **Glaze R** theme (`kGlazeRTheme` in `lib/skins/glaze_r/skin.dart`,
+author RafiHDW) pairs `glaze-r` with the Glaze-R fork's palette and the
+bundled Geist font (`uiFontMode: "geist"`).
 
 ### Per-screen styling
 
@@ -384,13 +399,14 @@ match, for tab pages that have no scaffold). Styles never stack; a widget
 that reads `themeProvider.activePreset` for a look value should ask
 `ScreenPreset.maybeOf(context)` first.
 
-### The Glaze R screens (`lib/skins/glaze_r`)
+### Layouts with their own screens (example: `lib/skins/glaze_r`)
 
-With `base: glaze-r` the app also swaps its screens: `routerProvider` builds
-the Glaze R router from `lib/skins/glaze_r/core/navigation/router.dart`,
-`showOnboarding` opens the Glaze R tour, and the chat runs the fork's page
-from `assets/chat_webview/skins/glaze_r/`. Those files are generated from
-the Glaze-R fork by `tools/glaze_r/sync.dart` and run on Glaze's own core
-(database, providers, services); see `tools/glaze_r/README.md`. Do not edit
-them by hand: change `tools/glaze_r/sync_config.json` or the hand-written
-`lib/skins/glaze_r/compat/` and sync again.
+A layout with a `router` swaps the app's screens while a theme picks it.
+Glaze R is the example: its skin builds the router from
+`lib/skins/glaze_r/core/navigation/router.dart`, brings its own tour, and its
+chat runs the fork's page from `assets/chat_webview/skins/glaze_r/`. Those
+files are generated from the Glaze-R fork by `tools/skins/sync.dart --skin
+glaze_r` and run on Glaze's own core (database, providers, services); see
+`tools/skins/README.md`. Do not edit them by hand: change
+`tools/skins/glaze_r/sync_config.json` or the hand-written
+`lib/skins/glaze_r/skin.dart` and `compat/`, and sync again.

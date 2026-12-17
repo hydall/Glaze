@@ -31,11 +31,10 @@ import '../../features/tools/tools_screen.dart';
 import '../../features/glossary/glossary_sheet.dart';
 import '../../shared/shell/shell_screen.dart';
 import '../../shared/shell/desktop/desktop_shell.dart';
-import '../../shared/theme/app_layout.dart';
 import '../../shared/theme/screen_style.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
-import '../../skins/glaze_r/core/navigation/router.dart' as glaze_r;
+import '../../shared/theme/app_skin.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -379,15 +378,16 @@ GoRouter buildRouter(
 );
 
 /// The app's router. The active theme's app layout picks the route tree: a
-/// theme whose `layout.app.base` is `glaze-r` gets the Glaze R layout's own
-/// tabs and screens (lib/skins/glaze_r); every other theme gets Glaze's.
-/// Switching rebuilds the router at the start page.
+/// layout with screens of its own ([AppSkin.router], app_skins.dart) builds
+/// its tree, every other one gets Glaze's. Switching rebuilds the router at
+/// the start page.
 final routerProvider = Provider<GoRouter>((ref) {
   final base = ref.watch(
     themeProvider.select((s) => s.activePreset.appLayoutValue.base),
   );
-  return base == kAppLayoutGlazeR
-      ? glaze_r.buildRouter(rootNavigatorKey)
+  final ownRouter = AppSkins.named(base).router;
+  return ownRouter != null
+      ? ownRouter(rootNavigatorKey)
       : buildRouter(
           rootNavigatorKey,
           isForceMobile: () => ref.read(forceMobileLayoutProvider),

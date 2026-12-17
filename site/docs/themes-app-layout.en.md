@@ -4,12 +4,23 @@ A [chat layout](#info/themes-layouts) rearranges the chat page with HTML
 templates. The app layout covers everything around the chat: the tab bar,
 section captions, bottom sheets, error cards and the way screens change.
 These screens are native Flutter, not HTML, so a theme cannot ship templates
-for them. Instead it picks a built-in layout and can switch single parts of
-it on or off.
+for them. Instead it picks one of the layouts installed in the app and can
+switch single parts of it on or off.
 
 A theme that says nothing about the app layout keeps the classic Glaze look.
 
-## Stock layouts
+## Installed layouts
+
+Glaze itself knows one layout, `glaze`. Every other layout is a plug-in:
+it ships in its own folder of the app and registers itself at start, with
+its look, its author and, if it wants, a whole set of screens of its own.
+The editor lists whatever this build has installed. A theme that names a
+layout your build does not have still loads, with the classic look, and
+keeps the name, so it picks that layout up in a build that has it.
+
+Glaze R, below, is the layout that ships with Glaze and the example of
+everything a layout can do. Authors who want to add one: see
+`tools/skins/README.md` in the repository.
 
 | Name | What it looks like |
 |------|--------------------|
@@ -42,8 +53,8 @@ shows up in the Glaze layout first.
 
 ## Pick a layout in the editor
 
-Open a theme in the editor. **General → Accent Color → App layout** switches
-between `glaze` and `glaze-r`. Picking one there resets any single parts a
+Open a theme in the editor. **General → Accent Color → App layout** lists
+every installed layout (`glaze` and `glaze-r` out of the box). Picking one there resets any single parts a
 theme file overrode.
 
 ## The `app` object
@@ -69,7 +80,7 @@ transition.
 
 | Key | Values | What it changes |
 |-----|--------|-----------------|
-| `base` | `glaze`, `glaze-r` | The stock layout the other keys start from. Default `glaze`. |
+| `base` | `glaze`, `glaze-r` or any other installed layout | The layout the other keys start from. Default `glaze`. |
 | `navBar` | `floating`, `bar` | The phone's tab bar: a floating glass pill, or a solid bar along the bottom edge with the active tab in a capsule. The side rail of a phone held sideways follows it. |
 | `headers` | `upper`, `sentence` | Section captions in settings groups and sheets: in capitals, or as written in the accent colour. |
 | `sheetEdge` | `hairline`, `accent` | The line along the top of a bottom sheet. |

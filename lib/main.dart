@@ -15,6 +15,7 @@ import 'core/services/dev_mode_flag_migration.dart';
 import 'core/services/preset_seeder.dart';
 import 'core/services/windows_preferences_migration.dart';
 import 'core/utils/layered_asset_loader.dart';
+import 'skins/installed_skins.dart';
 import 'features/catalog/services/janitor_webview_proxy.dart';
 import 'features/catalog/services/janny_webview_proxy.dart';
 import 'features/extensions/services/js_engine_service.dart';
@@ -28,6 +29,8 @@ Future<void> main() async {
   AppLog.install();
   unawaited(AppLog.start());
   PerfDebug.installFrameLoggerIfEnabled();
+  // App layouts declare themselves; this only hands them to the framework.
+  registerInstalledSkins();
   try {
     await migrateLegacyWindowsPreferences();
   } catch (error, stackTrace) {
