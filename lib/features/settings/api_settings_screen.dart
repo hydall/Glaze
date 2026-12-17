@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -608,6 +609,7 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
 
     final list = asyncList.value ?? [];
     final activeName = _activeName(activeConfig, list);
+    _precacheFavicons(list);
 
     return SheetView(
       startExpanded: widget.startExpanded,
@@ -1705,6 +1707,30 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
         _loadFromConfig(config);
       },
     );
+  }
+
+  final Set<String> _precachedFavicons = {};
+
+  /// Starts fetching the presets' favicons as soon as the screen has the list,
+  /// so the presets sheet opens with its icons already in the image cache
+  /// instead of popping them in one by one after it slides up.
+  void _precacheFavicons(List<ApiConfig> configs) {
+    final pending = <String>[];
+    for (final config in configs) {
+      final url = _faviconFor(config);
+      if (url != null && _precachedFavicons.add(url)) pending.add(url);
+    }
+    if (pending.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final url in pending) {
+        precacheImage(
+          CachedNetworkImageProvider(url),
+          context,
+          onError: (_, _) {},
+        );
+      }
+    });
   }
 
   /// Favicon of the endpoint's host, or null for a local / unparsable one.
