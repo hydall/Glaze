@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import 'chat_transport_request.dart';
+import 'extra_request_parameters.dart';
 import 'llm_capture_context.dart';
 
 abstract interface class LlmRequestCaptureSink {
@@ -105,10 +106,29 @@ class LlmRequestCapture {
         'messages': sanitizer.sanitize(request.messages),
         if (request.tools != null) 'toolCount': request.tools!.length,
         if (request.toolChoice != null) 'toolChoice': request.toolChoice,
+        'extraRequestParameters': ?_extraParameters(request),
       }),
       truncated: sanitizer.truncated,
     );
   }
+
+  /// The user's extra request parameters exactly as they land in the body, so
+  /// the Requests view can show them. A key that looks like a credential keeps
+  /// its name but not its value: a capture never holds a secret.
+  static Map<String, dynamic>? _extraParameters(ChatTransportRequest request) {
+    final extra = <String, dynamic>{};
+    applyExtraRequestParameters(extra, request.extraRequestParameters);
+    if (extra.isEmpty) return null;
+    return {
+      for (final entry in extra.entries)
+        entry.key: _credentialKey.hasMatch(entry.key) ? '***' : entry.value,
+    };
+  }
+
+  static final _credentialKey = RegExp(
+    r'key|token|secret|passw|auth|cookie',
+    caseSensitive: false,
+  );
 
   /// Records a call that does not go through a [ChatTransport] — image
   /// generation and embeddings talk to their own endpoints over Dio, so the

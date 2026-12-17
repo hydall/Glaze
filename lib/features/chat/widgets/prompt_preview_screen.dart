@@ -402,8 +402,27 @@ class _PromptPreviewScreenState extends ConsumerState<PromptPreviewScreen> {
       }
     }
 
+    // What the user added under "Extra request parameters" is always shown,
+    // even a key the grid normally hides (Gemini's own `safetySettings`) or a
+    // list, which no other tile has a way to show — otherwise a parameter
+    // that is sent looks as if it were dropped.
+    final userKeys = {
+      if (_apiConfig case final cfg?)
+        for (final p in cfg.extraRequestParameters)
+          if (p.enabled && p.key.trim().isNotEmpty) p.key.trim(),
+    };
+
     body.forEach((key, value) {
-      if (_bulkBodyKeys.contains(key) || key == 'model') return;
+      if (key == 'model') return;
+      if (userKeys.contains(key)) {
+        if (value is List) {
+          items.add(InspectorParam(label: key, value: jsonEncode(value)));
+        } else {
+          add(key, value);
+        }
+        return;
+      }
+      if (_bulkBodyKeys.contains(key)) return;
       // Hoist Gemini's generationConfig children to top-level tiles.
       if (key == 'generationConfig' && value is Map) {
         value.forEach((k, v) => add('$k', v));
