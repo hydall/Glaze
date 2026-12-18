@@ -123,12 +123,15 @@ The header pieces are `back`, `title` (the whole title box), `character` (the
 character block alone), `avatar`, `name`, `session` and `search`. The mobile
 search field lives inside `title`, so a layout that wants a working search
 places `title`. Its actions are `back`, `character`, `avatar`, `search` and
-`closeSearch`.
+`closeSearch`, and three the built-in bar does not have: `presets` and `api`
+(the quick preset and connection switchers) and `drawer` (opens or closes
+the tools drawer).
 
 The composer pieces are `attachments`, `pill` (the input surface), `guidance`,
 `input`, `row`, `pins` and `send`. The text stays in the field the template
-places, so the keyboard, draft and send keep working. Its actions are `send`
-and `focus`.
+places, so the keyboard, draft and send keep working. Its actions are `send`,
+`focus`, `pin` (inside `g-each="pins"`, taps that pinned button, so a layout
+can draw them its own way) and `attach` (picks images, pinned or not).
 
 A drawer card has `label`, `status`, `icon`, `statusIcon`, `kind`, `add`,
 `editing` and `tab`; a drawer tab has `label`, `icon`, `active` and `index`. The card and tab themselves stay the drawer's, so taps, long-press

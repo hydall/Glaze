@@ -123,12 +123,12 @@ rerun-cleaner, toggle-guided, edit-save, edit-cancel, stop
 Части шапки: `back`, `title` (весь блок заголовка), `character` (только блок
 персонажа), `avatar`, `name`, `session` и `search`. Поле поиска на телефоне
 живёт внутри `title`, поэтому макет с рабочим поиском ставит `title`.
-Действия: `back`, `character`, `avatar`, `search` и `closeSearch`.
+Действия: `back`, `character`, `avatar`, `search` и `closeSearch`, а ещё три, которых нет у встроенной шапки: `presets` и `api` (быстрый выбор пресета и подключения) и `drawer` (открывает и закрывает панель инструментов).
 
 Части поля ввода: `attachments`, `pill` (поверхность ввода), `guidance`,
 `input`, `row`, `pins` и `send`. Текст остаётся в том поле, которое поставил
 шаблон, поэтому клавиатура, черновик и отправка работают как раньше.
-Действия: `send` и `focus`.
+Действия: `send`, `focus`, `pin` (внутри `g-each="pins"` нажимает эту закреплённую кнопку, так что шаблон может нарисовать их по-своему) и `attach` (выбор картинок, даже если кнопка не закреплена).
 
 У ящика для карточки есть поля `label`, `status`, `icon`, `statusIcon`,
 `kind`, `add`, `editing` и `tab`; для вкладки — `label`, `icon`, `active` и

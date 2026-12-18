@@ -134,6 +134,11 @@ export function createHeader(ctx) {
       else openMobile();
     },
     closeSearch: () => closeSearch(),
+    // Only a theme's layout places these: the quick preset and connection
+    // switchers, and the tools drawer.
+    presets: () => ctx.send('quickPresets'),
+    api: () => ctx.send('quickApi'),
+    drawer: () => ctx.send('toggleDrawer'),
   });
 
   function skinData() {

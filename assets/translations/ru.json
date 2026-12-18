@@ -467,6 +467,12 @@
   "create_new": "Создать новую",
   "add_block": "Добавить блок",
   "label_custom_block": "Свой блок",
+  "preset_blocks_n": {
+    "one": "{} блок",
+    "few": "{} блока",
+    "many": "{} блоков",
+    "other": "{} блока"
+  },
   "preset_blocks_title": "{} — блоки",
   "new_block": "Новый блок",
   "dialog_started": "Диалог начат сегодня",

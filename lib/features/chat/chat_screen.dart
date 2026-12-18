@@ -32,6 +32,7 @@ import '../../shared/shell/desktop/desktop_layout_provider.dart'
     show isDesktopLayout;
 import '../../shared/shell/shell_header_provider.dart' show DetachedShellHost;
 import '../../shared/shell/title_bar_header.dart';
+import 'widgets/chat_quick_switchers.dart';
 import 'widgets/chat_column_width.dart';
 import 'widgets/chat_strip.dart';
 import 'widgets/chat_header_search.dart';
@@ -294,6 +295,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (!_search.showSearch) _search.openSearch();
       },
       'searchInlineOpen': (_) => _search.openInline(),
+      // A theme's header can carry quick switchers and the tools drawer
+      // (header.js: the `presets`, `api` and `drawer` actions).
+      'quickPresets': (_) => unawaited(
+        showChatPresetSwitcher(
+          context,
+          ref,
+          charId: widget.charId,
+          sessionId: ref.read(chatProvider(widget.charId)).value?.session?.id,
+        ),
+      ),
+      'quickApi': (_) =>
+          unawaited(showChatApiSwitcher(context, ref, charId: widget.charId)),
+      'toggleDrawer': (_) {
+        if (!_drawerCtrl.drawerOpen) {
+          ref.read(chatDrawerEditingProvider.notifier).state = false;
+        }
+        _drawerCtrl.toggleDrawer(context);
+      },
       'searchClose': (_) => _search.closeSearch(),
       'searchQuery': (d) {
         final q = d['q'];
@@ -2174,7 +2193,9 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                                 )
                                 .value ??
                             false,
-                        translationEnabled: ref.watch(translationActiveProvider),
+                        translationEnabled: ref.watch(
+                          translationActiveProvider,
+                        ),
                         messageActions: MessageActionsCallbacks(
                           onMessageContext:
                               (index, messageId, isUser, isSystem, content) {

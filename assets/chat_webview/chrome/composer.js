@@ -205,7 +205,33 @@ export function createComposer(ctx) {
   ], {
     send: () => tapSend(),
     focus: () => S.focusRaw(input),
+    // A pinned button the layout draws itself: inside `g-each="pins"`, the
+    // pin of the row; `attach` picks images whether or not it is pinned.
+    pin: (scope) => tapPin(scopeKey(scope)),
+    attach: () => ctx.send('pinTap', { key: 'action:attach' }),
   });
+
+  // The `key` of the pin a template action sits in (template.js scopes:
+  // `{vars, parent}`, innermost first).
+  function scopeKey(scope) {
+    for (let s = scope; s; s = s.parent) {
+      if (s.vars && S.hasOwn(s.vars, 'key')) return s.vars.key;
+    }
+    return null;
+  }
+
+  function tapPin(key) {
+    if (typeof key !== 'string' || st.editing) return;
+    const list = st.pins || [];
+    for (let i = 0; i < list.length; i++) {
+      const pin = list[i];
+      if (pin.key !== key) continue;
+      if (!pin.tap) return;
+      if (pin.insert) insertSurround(pin.insert);
+      ctx.send('pinTap', { key });
+      return;
+    }
+  }
   let skinHasText = null;
 
   function skinData() {

@@ -298,6 +298,28 @@ test('the header and the compose area follow a theme layout', async ({ page }) =
   expect(await c.q('.gc-row > .gc-send-wrap')).not.toBeNull();
 });
 
+test('a theme header and composer reach the quick switchers, the drawer and pins', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 720 });
+  const c = await openChrome(page);
+  await c.apply({
+    skin: {
+      header: '<div class="hb"><button class="p" g-action="presets">P</button>' +
+        '<button class="a" g-action="api">A</button><button class="d" g-action="drawer">D</button></div>',
+      composer: '<div class="cb"><button class="at" g-action="attach">+</button><g-part name="pill"></g-part>' +
+        '<span g-each="pins" g-as="pin"><button class="pn" g-action="pin">{{pin.key}}</button></span></div>',
+    },
+  });
+  for (const sel of ['.hb .p', '.hb .a', '.hb .d', '.cb .at', '.cb .pn']) {
+    const [x, y] = await c.center(sel);
+    await page.mouse.click(x, y);
+  }
+  const seen = (await c.intents()).map((i) => (i.t === 'pinTap' ? `pin:${i.d.key}` : i.t));
+  expect(seen).toEqual(expect.arrayContaining([
+    'quickPresets', 'quickApi', 'toggleDrawer', 'pin:action:attach',
+  ]));
+  expect(seen.filter((t) => t === 'pin:action:attach')).toHaveLength(2);
+});
+
 test('drawer cards and tabs follow a theme layout and keep their taps', async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 720 });
   const c = await openChrome(page);

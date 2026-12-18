@@ -405,6 +405,10 @@
   "create_new": "Create New",
   "add_block": "Add Block",
   "label_custom_block": "Custom Block",
+  "preset_blocks_n": {
+    "one": "{} block",
+    "other": "{} blocks"
+  },
   "preset_blocks_title": "{} — Blocks",
   "new_block": "New Block",
   "dialog_started": "Dialog started today",

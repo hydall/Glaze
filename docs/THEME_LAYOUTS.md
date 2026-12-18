@@ -129,7 +129,10 @@ search places `title`.
 | `search.available`, `search.open`, `search.desktop` | the search control |
 | `flush`, `hidden` | desktop edge-to-edge, hidden-on-scroll |
 
-Actions: `back`, `character`, `avatar`, `search`, `closeSearch`.
+Actions: `back`, `character`, `avatar`, `search`, `closeSearch`, and three
+the built-in bar does not have: `presets` and `api` (the quick preset and
+connection switchers, `chat_quick_switchers.dart`) and `drawer` (opens or
+closes the tools drawer).
 
 ### Composer
 
@@ -145,7 +148,8 @@ Pieces: `attachments`, `pill` (the whole input surface), `guidance`,
 
 The text stays in the field the template placed: it is still the app's
 textarea, so the keyboard, draft and send behave as before. Actions: `send`,
-`focus`.
+`focus`, `pin` (inside `g-each="pins"`: taps that pin, so a layout can draw
+the pinned buttons its own way) and `attach` (picks images, pinned or not).
 
 ### Drawer
 
