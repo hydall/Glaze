@@ -1138,12 +1138,21 @@
     var timer = 0;
     var observer = null;
 
+    var BAR = 'data-glaze-docked-bar';
+    var MAX_BAR_ITEMS = 6;
+    var MAX_DEPTH = 8;
+    var MAX_VISITS = 3000;
+    var bars = new Set();
+
     var style = document.createElement('style');
     style.textContent =
       '[' + ATTR + '="closed"]{opacity:0!important;pointer-events:none!important;transition:none!important;animation:none!important}' +
       '[' + ATTR + '="closed"] *{pointer-events:none!important}' +
+      // A bar whose buttons are docked: what is left of it is not shown.
+      '[' + BAR + ']{visibility:hidden!important;pointer-events:none!important}' +
       '[' + ATTR + '="open"]{position:fixed!important;left:var(--glaze-dock-x)!important;top:var(--glaze-dock-y)!important;' +
       'right:auto!important;bottom:auto!important;margin:0!important;' +
+      'visibility:visible!important;pointer-events:auto!important;' +
       'transform:scale(var(--glaze-dock-s,1))!important;transform-origin:50% 50%!important;' +
       'transition:none!important;animation:glaze-dock-in .2s ease-out .06s both!important}' +
       '@keyframes glaze-dock-in{from{opacity:0}to{opacity:1}}';
@@ -1157,38 +1166,123 @@
       return k;
     };
 
-    var isFloater = function (el) {
-      if (!el.isConnected || el === document.body) return false;
-      var opt = el.getAttribute('data-glaze-dock');
-      if (opt === 'off') return false;
-      var cs = getComputedStyle(el);
-      if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility !== 'visible') return false;
-      // Docked, the box is see-through and takes no taps; the plugin's own
-      // pointer-events are only to be read while it is not.
-      if (!el.hasAttribute(ATTR) && cs.pointerEvents === 'none') return false;
-      // Layout size: a scale the window gives it is not the plugin's.
+    // Sized like a button: between MIN and MAX px a side (MAX_ON with
+    // `data-glaze-dock="on"`), not much wider than tall. Layout size: a
+    // scale the window gives it is not the plugin's.
+    var buttonSized = function (el) {
       var w = el.offsetWidth, h = el.offsetHeight;
-      var max = opt === 'on' ? MAX_ON : MAX;
+      var max = el.getAttribute('data-glaze-dock') === 'on' ? MAX_ON : MAX;
       if (w < MIN || h < MIN || w > max || h > max) return false;
       return Math.max(w, h) / Math.min(w, h) <= MAX_RATIO;
     };
 
+    var shown = function (el, cs) {
+      if (cs.display === 'none' || cs.visibility !== 'visible') return false;
+      // Docked, the box is see-through and takes no taps; the plugin's own
+      // pointer-events are only to be read while it is not.
+      return el.hasAttribute(ATTR) || cs.pointerEvents !== 'none';
+    };
+
+    var vw = function () { return window.innerWidth; };
+    var vh = function () { return window.innerHeight; };
+
+    // A see-through box laid over the whole page: plugins hang their
+    // buttons in one, and let the taps between them through. A window the
+    // plugin opened over the page takes its taps, and what is in it is not
+    // a floating button.
+    var overlay = function (el) {
+      if (!el || el === document.body || el === document.documentElement) return true;
+      var cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' || cs.pointerEvents !== 'none') return false;
+      var r = el.getBoundingClientRect();
+      return r.width >= vw() * 0.9 && r.height >= vh() * 0.9;
+    };
+
+    // A window of the plugin's own: nothing in it is looked into.
+    var isWindow = function (el) {
+      var cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' || cs.display === 'none' || cs.pointerEvents === 'none') return false;
+      return el.offsetWidth > MAX_ON || el.offsetHeight > MAX_ON;
+    };
+
+    // Floats over the page: fixed, or absolute in the page or in an
+    // overlay (the page does not scroll: it is a panel over the chat).
+    var floats = function (el, cs) {
+      if (cs.position === 'fixed') return true;
+      return cs.position === 'absolute' && overlay(el.offsetParent);
+    };
+
+    var isFloater = function (el) {
+      if (!el.isConnected || el === document.body || el.getAttribute('data-glaze-dock') === 'off') return false;
+      var cs = getComputedStyle(el);
+      return floats(el, cs) && shown(el, cs) && buttonSized(el);
+    };
+
+    // A floating strip of a few buttons (a column of them at the screen's
+    // edge): each goes into the window on its own.
+    var barItems = function (el) {
+      if (el === document.body || el.getAttribute('data-glaze-dock') === 'off') return null;
+      var cs = getComputedStyle(el);
+      if (!floats(el, cs) || cs.display === 'none') return null;
+      if (!el.hasAttribute(BAR) && (cs.visibility !== 'visible')) return null;
+      var w = el.offsetWidth, h = el.offsetHeight;
+      if (Math.min(w, h) > MAX + 24 || Math.max(w, h) > Math.max(vw(), vh()) * 0.8) return null;
+      var items = [];
+      for (var c = el.firstElementChild; c; c = c.nextElementSibling) {
+        if (c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'TEMPLATE') continue;
+        var ccs = getComputedStyle(c);
+        if (ccs.display === 'none') continue;
+        if (c.getAttribute('data-glaze-dock') === 'off' || !buttonSized(c)) return null;
+        if (!c.hasAttribute(ATTR) && (ccs.visibility !== 'visible' || ccs.pointerEvents === 'none')) continue;
+        items.push(c);
+      }
+      return items.length >= 2 && items.length <= MAX_BAR_ITEMS ? items : null;
+    };
+
+    // Puts a docked box over its cell, wherever its containing block is: a
+    // transformed ancestor moves `position: fixed` with it.
+    // Set first, measured after: taking a button out of a strip moves the
+    // strip, and with it the containing block of the ones already placed.
+    var place = function (f, slot) {
+      var el = f.el;
+      f.at = { x: slot.x - f.w / 2, y: slot.y - f.h / 2 };
+      el.style.setProperty('--glaze-dock-x', f.at.x + 'px');
+      el.style.setProperty('--glaze-dock-y', f.at.y + 'px');
+      el.style.setProperty('--glaze-dock-s', String(slot.s));
+      if (el.getAttribute(ATTR) !== 'open') el.setAttribute(ATTR, 'open');
+    };
+    var correct = function (f, slot) {
+      var el = f.el;
+      var r = el.getBoundingClientRect();
+      var dx = slot.x - (r.left + r.width / 2), dy = slot.y - (r.top + r.height / 2);
+      if (Math.abs(dx) > 0.5) { f.at.x += dx; el.style.setProperty('--glaze-dock-x', f.at.x + 'px'); }
+      if (Math.abs(dy) > 0.5) { f.at.y += dy; el.style.setProperty('--glaze-dock-y', f.at.y + 'px'); }
+      return Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5;
+    };
+
     var apply = function () {
+      var hiddenBars = new Set();
       list.forEach(function (f) {
         var el = f.el;
         var slot = mode === 'open' ? slots[f.key] : null;
-        var want = mode === 'off' ? null : slot ? 'open' : 'closed';
-        if (slot) {
-          el.style.setProperty('--glaze-dock-x', (slot.x - f.w / 2) + 'px');
-          el.style.setProperty('--glaze-dock-y', (slot.y - f.h / 2) + 'px');
-          el.style.setProperty('--glaze-dock-s', String(slot.s));
-        }
-        if (want === null) {
+        if (mode === 'off') {
           if (el.hasAttribute(ATTR)) el.removeAttribute(ATTR);
-        } else if (el.getAttribute(ATTR) !== want) {
-          el.setAttribute(ATTR, want);
+          return;
         }
+        if (f.bar) hiddenBars.add(f.bar);
+        if (slot) place(f, slot);
+        else if (el.getAttribute(ATTR) !== 'closed') el.setAttribute(ATTR, 'closed');
       });
+      bars.forEach(function (b) { if (!hiddenBars.has(b)) b.removeAttribute(BAR); });
+      hiddenBars.forEach(function (b) { if (!b.hasAttribute(BAR)) b.setAttribute(BAR, ''); });
+      bars = hiddenBars;
+      if (mode === 'open') {
+        for (var pass = 0; pass < 3; pass++) {
+          var moved = false;
+          list.forEach(function (f) { if (slots[f.key] && correct(f, slots[f.key])) moved = true; });
+          if (!moved) break;
+        }
+      }
       // Its own marks are not the plugin's changes, and would only bring
       // the scan back.
       if (observer) observer.takeRecords();
@@ -1203,16 +1297,26 @@
     var scan = function () {
       timer = 0;
       var found = [];
+      var visits = 0;
       var walk = function (el, depth) {
         for (var c = el.firstElementChild; c; c = c.nextElementSibling) {
-          if (c === style || c === document.head) continue;
-          if (c !== document.body && isFloater(c)) { found.push(c); continue; }
-          if (depth < 2) walk(c, depth + 1);
+          if (++visits > MAX_VISITS) return;
+          if (c === style || c === document.head || c.tagName === 'SCRIPT' || c.tagName === 'STYLE') continue;
+          if (c !== document.body) {
+            // A strip first: a column of two buttons is button-sized too.
+            var items = barItems(c);
+            if (items) {
+              items.forEach(function (i) { found.push({ el: i, bar: c }); });
+              continue;
+            }
+            if (isFloater(c)) { found.push({ el: c, bar: null }); continue; }
+          }
+          if (depth < MAX_DEPTH && (c === document.body || !isWindow(c))) walk(c, depth + 1);
         }
       };
       walk(document.documentElement, -1);
-      var next = found.map(function (el) {
-        return { el: el, key: keyOf(el), w: el.offsetWidth, h: el.offsetHeight };
+      var next = found.map(function (x) {
+        return { el: x.el, bar: x.bar, key: keyOf(x.el), w: x.el.offsetWidth, h: x.el.offsetHeight };
       });
       list.forEach(function (f) {
         if (next.every(function (n) { return n.el !== f.el; })) release(f.el);

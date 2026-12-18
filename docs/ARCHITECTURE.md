@@ -1957,8 +1957,14 @@ side edge between the status bar and the composer, is dragged to either edge
 (its place kept in `localStorage`, `glaze.pluginDock`) and fades when left
 alone. A tap opens a window next to it with each button in a cell, named
 after its plugin (the payload entry's `name`). The buttons stay in their
-frames: the SDK (`dockFloaters`) finds them — a fixed box near the top of the
-document, 16–96 px a side and no more than 3:1; `data-glaze-dock="off"` keeps
+frames: the SDK (`dockFloaters`) finds them — a box 16–96 px a side and no
+more than 3:1 that floats: fixed, or absolute in the page or in a see-through
+full-page layer (`pointer-events: none`), the way Tavo plugins hang theirs;
+looked for up to 8 levels deep but never inside a window of the plugin's own
+(a fixed box taking taps, bigger than a button). A floating strip of 2–6
+button-sized children (a column at the edge) gives each child a cell and is
+hidden itself (`data-glaze-docked-bar`); a button moved out of a transformed
+box is measured once placed and corrected. `data-glaze-dock="off"` keeps
 one out, `"on"` takes one up to 200 px — and reports `floaters`; the host
 answers each frame with `dock` `off` / `closed` / `open` and, open, the centre
 and scale of each of its buttons' cells. Closed, a button is see-through and

@@ -13,8 +13,10 @@ async function setup(page, plugins, extra = {}) {
   await page.setViewportSize({ width: 400, height: 700 });
   await page.goto(URL);
   await page.evaluate(async ({ list, extra }) => {
-    const sdk = await (await fetch('/assets/chat_webview/plugins/plugin_sdk.js')).text();
-    window.glazePlugins.setup({ sdk, compat: {}, plugins: list, dock: true, ...extra });
+    const load = async (p) => (await fetch('/assets/chat_webview/plugins/' + p)).text();
+    const sdk = await load('plugin_sdk.js');
+    const tavo = await load('compat/tavo_compat.js');
+    window.glazePlugins.setup({ sdk, compat: { tavo }, plugins: list, dock: true, ...extra });
   }, { list: plugins, extra });
   return errors;
 }
@@ -254,4 +256,94 @@ test('in the plugin layer the dock takes taps where it is', async ({ page }) => 
   await expect.poll(() => toasts(page)).toEqual(['a']);
   await expect.poll(async () => (await handlerCalls(page, 'pluginHoles')).at(-1))
     .toEqual([[box.x, box.y, 56, 56]]);
+});
+
+/* ---------- Tavo plugins ---------- */
+// A converted Tavo plugin runs its main script and chat fragments in one page
+// and builds its buttons the way it would in Tavo's chat page: hung in a
+// see-through layer over the page, nested in wrappers, or a few in a strip.
+
+function tavo(id, html, main = '') {
+  return plugin(id, html, {
+    compat: 'tavo',
+    onePage: true,
+    main,
+    panels: [{ id: 'fab', placement: 'chat', src: 'ui/fab.html', html }],
+  });
+}
+
+const tavoButton = (id, label, css) =>
+  `<button id="${label}" style="${css};width:44px;height:44px;border:0;border-radius:50%;background:#e67e22" onclick="tavo.utils.toast('${label}')">${label[0]}</button>`;
+
+const stateOf = (page, id, sel) => inner(page, id).locator(sel).evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  return { docked: el.getAttribute('data-glaze-docked'), x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+});
+
+test('Tavo buttons in a see-through layer, nested, and in a strip all go in', async ({ page }) => {
+  const errors = await setup(page, [
+    // Absolute in a layer over the page that lets taps through.
+    tavo('t1', `<div style="position:fixed;inset:0;pointer-events:none"><div style="pointer-events:auto">
+      ${tavoButton('t1', 'layer', 'position:absolute;right:16px;top:200px')}</div></div>`),
+    // Deep in the plugin's own wrappers, built by its main script.
+    tavo('t2', '<div id="app"></div>', `
+      document.addEventListener('DOMContentLoaded', () => {
+        const root = document.getElementById('app');
+        root.innerHTML = '<div><section><div class="w">${tavoButton('t2', 'deep', 'position:fixed;left:16px;top:300px').replace(/'/g, "\\'")}</div></section></div>';
+      });`),
+    // A column of two at the edge, moved there by a transform.
+    tavo('t3', `<div style="position:fixed;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px">
+      ${tavoButton('t3', 'one', '')}${tavoButton('t3', 'two', '')}</div>`),
+  ]);
+  await expect(dockButton(page)).toBeVisible();
+  for (const [id, sel] of [['t1', '#layer'], ['t2', '#deep'], ['t3', '#one'], ['t3', '#two']]) {
+    await expect.poll(async () => (await stateOf(page, id, sel)).docked).toBe('closed');
+  }
+  await dockButton(page).click();
+  await expect(dockWindow(page)).toContainText('Plugin T3');
+  // Four cells: two rows of two, each button centred in its own.
+  const cells = [];
+  for (const [id, sel] of [['t1', '#layer'], ['t2', '#deep'], ['t3', '#one'], ['t3', '#two']]) {
+    await expect.poll(async () => (await stateOf(page, id, sel)).docked).toBe('open');
+    cells.push(await stateOf(page, id, sel));
+  }
+  expect(cells[0].y).toBe(cells[1].y);
+  expect(cells[2].y).toBe(cells[3].y);
+  expect(cells[2].y - cells[0].y).toBe(90);
+  expect(cells[1].x - cells[0].x).toBe(84);
+  expect(cells[2].x).toBe(cells[0].x);
+  expect(cells[3].x).toBe(cells[1].x);
+  // The strip's button, moved out of a transformed box, takes its tap.
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="t3"]').evaluate((el) => el.style.clipPath)).toContain('path(');
+  await page.mouse.click(cells[3].x, cells[3].y);
+  await expect.poll(() => toasts(page)).toEqual(['two']);
+  await expect.poll(async () => (await stateOf(page, 't3', '#two')).docked).toBe('closed');
+  expect(errors).toEqual([]);
+});
+
+test('a Tavo window and what is in it stay the plugin\'s', async ({ page }) => {
+  await setup(page, [
+    tavo('t1', `<div id="win" style="position:fixed;inset:40px;background:#222">
+      ${tavoButton('t1', 'close', 'position:absolute;right:8px;top:8px')}
+      <div style="position:fixed;left:60px;top:60px;width:40px;height:40px"></div></div>`),
+    fab('a', 100, 200),
+  ]);
+  await page.waitForTimeout(400);
+  expect(await dockButton(page).count()).toBe(0);
+  expect((await stateOf(page, 't1', '#close')).docked).toBe(null);
+});
+
+test('after the window closes, a Tavo strip is back as it was', async ({ page }) => {
+  await setup(page, [
+    tavo('t3', `<div id="bar" style="position:fixed;right:10px;top:200px;display:flex;flex-direction:column;gap:8px">
+      ${tavoButton('t3', 'one', '')}${tavoButton('t3', 'two', '')}</div>`),
+  ]);
+  await expect(dockButton(page)).toBeVisible();
+  const bar = () => inner(page, 't3').locator('#bar').evaluate((el) => [el.hasAttribute('data-glaze-docked-bar'), getComputedStyle(el).visibility]);
+  await expect.poll(bar).toEqual([true, 'hidden']);
+  await inner(page, 't3').locator('#two').evaluate((el) => el.remove());
+  // One button left: nothing to gather.
+  await expect.poll(bar).toEqual([false, 'visible']);
+  await expect(dockButton(page)).toBeHidden();
+  expect((await stateOf(page, 't3', '#one')).docked).toBe(null);
 });
