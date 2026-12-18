@@ -178,7 +178,11 @@ export function createComposer(ctx) {
     }
     ctx.send('sendTap', { v: S.getValue(input), g: S.getValue(guideInput) });
   }
-  onTap(sendBtn, tapSend);
+  // The tap is taken on the wrap, not the button: the press shrinks the
+  // button, and a finger near its edge then lifts outside it, so the click
+  // never reached the button and the send was lost. The wrap keeps the full
+  // size. The reset badge inside it stops its own click.
+  onTap(sendWrap, tapSend);
   ctx.drag.target(sendWrap, {
     group: 'send',
     depth: 3,
@@ -433,14 +437,21 @@ export function createComposer(ctx) {
     }
   }
 
-  function circle(parent, spec, color, enabled, onPress, size = 20) {
-    const surface = glass('gc-circle', parent);
+  /**
+   * A round glass button. The press shrinks the circle, so the tap is taken
+   * on an element that keeps the full size — [hit] (the pin's cell), or a
+   * box made for it here — else a tap near the edge lifts outside the shrunk
+   * circle and is lost.
+   */
+  function circle(parent, spec, color, enabled, onPress, size = 20, hit = null) {
+    const target = hit || h('div', 'gc-circle-hit', parent);
+    const surface = glass('gc-circle', hit ? parent : target);
     css(surface.el, 'border-radius', px(20 * ctx.theme.cornerScale));
     const mark = icon(spec, size, surface.content);
     css(mark, 'color', color);
     applyNoise(surface, ctx.theme, 40, 40);
     attachPress(surface.el, ctx, enabled);
-    if (onPress) onTap(surface.el, () => { if (enabled()) onPress(); });
+    if (onPress) onTap(target, () => { if (enabled()) onPress(); });
     css(surface.el, 'cursor', enabled() ? 'pointer' : 'default');
     return surface;
   }
@@ -482,7 +493,7 @@ export function createComposer(ctx) {
         ctx.send('pinTap', { key: pin.key });
       // In the strip (a phone held sideways) the pins are bare icons, larger,
       // the way the tab rail's are.
-      }, wide ? 28 : 20);
+      }, wide ? 28 : 20, cell);
       if (st.editing && !pin.permanent) {
         const badge = h('button', 'gc-badge', cell);
         css(badge, 'width', '18px');

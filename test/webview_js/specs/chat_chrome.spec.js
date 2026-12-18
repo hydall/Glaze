@@ -176,6 +176,26 @@ test('the send button follows the field on every keystroke, without Flutter', as
   expect(texts.at(-1).d).toEqual({ v: 'hi', rev: 3 });
 });
 
+test('a press near the edge of the send button and a pin still taps them', async ({ page }) => {
+  // The press shrinks the button to 0.82; a finger held near the rim then
+  // lifts outside it. The click must still land, or the send is lost and the
+  // user has to tap again.
+  const { keyOut } = await open(page);
+  const layout = (await intents(page, keyOut)).filter((i) => i.t === 'layout').at(-1).d;
+  const pressAt = async (x, y) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+  };
+  const [sx, sy, sw, sh] = layout.send;
+  await pressAt(sx + sw * 0.97, sy + sh / 2);
+  expect((await intents(page, keyOut)).filter((i) => i.t === 'sendTap')).toHaveLength(1);
+  const [px, py, pw, ph] = layout.pins.find((p) => p.key === 'action:attach').r;
+  await pressAt(px + pw * 0.97, py + ph / 2);
+  expect((await intents(page, keyOut)).filter((i) => i.t === 'pinTap')).toHaveLength(1);
+});
+
 test('plugin chat panels draw over the chrome', async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 700 });
   const { keyOut } = await open(page);
