@@ -227,12 +227,17 @@ class ThemeSlot extends ConsumerWidget {
     required this.child,
     this.extra = const <String, Object>{},
     this.onEvent,
+    this.frame,
   });
 
   final String slot;
   final Widget child;
   final DynamicMap extra;
   final bool Function(String name, DynamicMap args)? onEvent;
+
+  /// Wraps the theme's widget, when there is one: the sheet a page slot is
+  /// drawn in.
+  final Widget Function(Widget themed)? frame;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -243,7 +248,7 @@ class ThemeSlot extends ConsumerWidget {
     if (name == null) return child;
     final runtime = ThemeWidgetRuntime.of(spec);
     if (runtime == null || !runtime.has(name)) return child;
-    return Material(
+    final themed = Material(
       type: MaterialType.transparency,
       child: ThemeWidgetView(
         runtime: runtime,
@@ -253,6 +258,7 @@ class ThemeSlot extends ConsumerWidget {
         onEvent: onEvent,
       ),
     );
+    return frame?.call(themed) ?? themed;
   }
 }
 

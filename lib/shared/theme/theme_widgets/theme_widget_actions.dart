@@ -23,6 +23,7 @@ import '../../widgets/glaze_toast.dart';
 import '../theme_preset.dart';
 import '../theme_provider.dart';
 import 'glaze_widget_catalog.dart';
+import 'theme_character_actions.dart';
 import 'theme_widget_runtime.dart';
 import 'theme_widget_state.dart';
 import 'theme_widget_view.dart';
@@ -65,6 +66,8 @@ import 'theme_widget_view.dart';
 ///   `clearSelection`.
 ///
 /// Setup: `selectPreset {id}`, `selectPersona {id}` (no id clears it).
+///
+/// One character (its art, gallery, chats): ThemeCharacterActions.
 class ThemeWidgetActions {
   ThemeWidgetActions(this.context, this.ref, {required this.dispatch});
 
@@ -233,7 +236,7 @@ class ThemeWidgetActions {
       case 'clearSelection':
         ref.read(characterSelectionProvider.notifier).clear();
       default:
-        return false;
+        return ThemeCharacterActions(context, ref).handle(name, args);
     }
     return true;
   }

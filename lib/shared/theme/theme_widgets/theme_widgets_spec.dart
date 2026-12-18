@@ -273,7 +273,11 @@ class ThemeWidgetsSpec {
 /// - `navBar`: the tab bar along the bottom of a phone held upright. Its
 ///   widget gets `data.tabs` (`index`, `label`, `active`) and fires
 ///   `selectTab` with `{index}`.
-const kThemeSlots = {'navBar'};
+/// - `characterPage`: a character's page, the sheet the library opens. Its
+///   widget gets `data.character` (theme_character_page.dart) and fires the
+///   page's events: `resumeChat`, `newChat`, `openSession {index}`,
+///   `allChats`, `importChat`, `characterMenu`, `editCharacter`.
+const kThemeSlots = {'navBar', 'characterPage'};
 
 /// Glaze's own tabs a theme may list, by the name it lists them with, with
 /// their shell branch.

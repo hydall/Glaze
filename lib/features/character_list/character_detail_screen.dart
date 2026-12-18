@@ -10,10 +10,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
+import 'package:rfw/rfw.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/character.dart';
+import 'widgets/character_bio_markdown.dart';
 import 'widgets/hero_name_marquee.dart';
 import '../../core/services/character_export_helper.dart';
 import '../../core/services/chat_import_export.dart';
@@ -26,7 +27,6 @@ import '../catalog/widgets/datacat/datacat_community_section.dart';
 import '../catalog/widgets/janitor_lorebooks_tab.dart';
 import '../catalog/widgets/janitor_phase_label.dart';
 import '../../core/services/persona_character_converter.dart';
-import '../../core/utils/html_to_markdown.dart';
 import '../../core/utils/platform_paths.dart';
 import '../../core/state/character_provider.dart';
 import '../../core/state/chat_session_ops_provider.dart';
@@ -35,6 +35,7 @@ import '../../features/chat/widgets/session_picker_sheet.dart';
 import '../../shared/theme/app_colors.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
+import '../../shared/theme/theme_widgets/theme_character_page.dart';
 import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_fab.dart';
@@ -46,9 +47,9 @@ import '../../shared/widgets/glaze_toast.dart';
 import '../../shared/widgets/image_viewer.dart';
 import '../../shared/widgets/nsfw_blur.dart';
 import '../../shared/widgets/sheet_view.dart';
-import '../../shared/widgets/colored_markdown.dart';
 import '../../shared/widgets/variation_chip.dart';
 import '../../shared/utils/variant_label.dart';
+import 'character_chat_routes.dart';
 import 'character_editor_screen.dart';
 import 'character_update_from_file_helper.dart';
 import '../../shared/shell/desktop/desktop_layout_provider.dart';
@@ -817,7 +818,7 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
         ? widget.previewCharacter
         : ref.watch(characterByIdProvider(widget.charId));
 
-    return SheetView(
+    final sheet = SheetView(
       floating: _buildFloatingHeader(char),
       bodyPadding: EdgeInsets.zero,
       body: _buildBody(charactersAsync, char),
@@ -831,6 +832,64 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
             )
           : _ChatFab(onTap: () => _openChat(context, char.id)),
     );
+    if (widget.isPreview || char == null) return sheet;
+    // A theme may draw the page itself, in the same sheet.
+    return ThemeCharacterPage(
+      character: char,
+      onEvent: _onThemeEvent,
+      frame: (themed) => SheetView(
+        bodyPadding: EdgeInsets.zero,
+        enableHeaderBlur: false,
+        body: themed,
+      ),
+      child: sheet,
+    );
+  }
+
+  /// A way out has been taken: a second tap must not close another sheet.
+  bool _leaving = false;
+
+  /// The page's own events, from a theme's `characterPage` widget.
+  bool _onThemeEvent(String name, DynamicMap args) {
+    final id = widget.charId;
+    switch (name) {
+      case 'resumeChat':
+        _closeToChat(() => resumeChatRoute(ref, id));
+      case 'newChat':
+        _closeToChat(() => newChatRoute(ref, id));
+      case 'openSession':
+        final index = args['index'];
+        if (index is int) _closeToChat(() async => sessionChatRoute(id, index));
+      case 'allChats':
+        _openChat(context, id);
+      case 'importChat':
+        _closeToChat(() => importChatRoute(context, ref, id));
+      case 'characterMenu':
+        _openActionsMenu();
+      case 'editCharacter':
+        final other = args['id'];
+        if (other is String && other.isNotEmpty && other != id) return false;
+        _openEditor();
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  /// Closes the sheet to the chat [route] resolves to. The page can be
+  /// dismissed, or covered by another one, while the sessions are read.
+  Future<void> _closeToChat(Future<String?> Function() route) async {
+    if (_leaving) return;
+    _leaving = true;
+    try {
+      final location = await route();
+      if (location == null || !mounted) return;
+      if (ModalRoute.of(context)?.isCurrent ?? false) {
+        Navigator.of(context, rootNavigator: true).pop<String>(location);
+      }
+    } finally {
+      _leaving = false;
+    }
   }
 
   Widget _buildBody(
@@ -917,10 +976,7 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _InfoTab(
-              character: char,
-              blurNsfwImages: _blurNsfwActive,
-            ),
+            _InfoTab(character: char, blurNsfwImages: _blurNsfwActive),
             if (_hasDatacatCommunity) ...[
               _TabSectionHeader(
                 icon: Icons.forum_outlined,
@@ -1037,9 +1093,7 @@ class _ImportFab extends StatelessWidget {
     final step = importing ? janitorPhaseLabel(phase) : '';
     return GlazeFab(
       icon: Icons.download_rounded,
-      label: importing
-          ? 'catalog_import_busy'.tr()
-          : 'catalog_import'.tr(),
+      label: importing ? 'catalog_import_busy'.tr() : 'catalog_import'.tr(),
       subtitle: step.isEmpty ? null : step,
       tooltip: 'catalog_import'.tr(),
       busy: importing,
@@ -1089,27 +1143,30 @@ class _DetailHeaderButtonState extends ConsumerState<_DetailHeaderButton>
   @override
   Widget build(BuildContext context) {
     final preset = ref.watch(themeProvider.select((s) => s.activePreset));
-    return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-      onTap: widget.onTap,
-      onTapDown: widget.onTap != null ? (_) => _press.forward() : null,
-      onTapUp: widget.onTap != null ? (_) => _press.reverse() : null,
-      onTapCancel: widget.onTap != null ? () => _press.reverse() : null,
-      child: ScaleTransition(
-        scale: _scale,
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: GlassSurface(
-            borderRadius: BorderRadius.circular(20),
-            tint: context.cs.surface,
-            border: _detailHeaderBorder(context, preset),
-            child: Center(
-              child: Icon(widget.icon, color: context.cs.primary, size: 20),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        onTapDown: widget.onTap != null ? (_) => _press.forward() : null,
+        onTapUp: widget.onTap != null ? (_) => _press.reverse() : null,
+        onTapCancel: widget.onTap != null ? () => _press.reverse() : null,
+        child: ScaleTransition(
+          scale: _scale,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: GlassSurface(
+              borderRadius: BorderRadius.circular(20),
+              tint: context.cs.surface,
+              border: _detailHeaderBorder(context, preset),
+              child: Center(
+                child: Icon(widget.icon, color: context.cs.primary, size: 20),
+              ),
             ),
           ),
         ),
       ),
-    ));
+    );
   }
 }
 
@@ -1150,77 +1207,80 @@ class _HeroSection extends StatelessWidget {
     return SizedBox(
       height: 310,
       width: double.infinity,
-      child: MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-        onTap: () {
-          ImageProvider? provider;
-          if (previewAvatarUrl != null && previewAvatarUrl!.isNotEmpty) {
-            provider = CachedNetworkImageProvider(previewAvatarUrl!);
-          } else if (character.avatarPath != null &&
-              character.avatarPath!.isNotEmpty) {
-            provider = FileImage(
-              File(resolveGlazeFilePath(character.avatarPath!)!),
-            );
-          }
-          if (provider != null) {
-            ImageViewer.show(
-              context,
-              imageProvider: provider,
-              description: _displayName,
-            );
-          }
-        },
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            NsfwBlur(enabled: blurNsfw, child: _buildImage()),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.35, 0.60, 1.0],
-                  colors: [
-                    Colors.transparent,
-                    Color(0x33000000),
-                    Color(0xBF000000),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () {
+            ImageProvider? provider;
+            if (previewAvatarUrl != null && previewAvatarUrl!.isNotEmpty) {
+              provider = CachedNetworkImageProvider(previewAvatarUrl!);
+            } else if (character.avatarPath != null &&
+                character.avatarPath!.isNotEmpty) {
+              provider = FileImage(
+                File(resolveGlazeFilePath(character.avatarPath!)!),
+              );
+            }
+            if (provider != null) {
+              ImageViewer.show(
+                context,
+                imageProvider: provider,
+                description: _displayName,
+              );
+            }
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              NsfwBlur(enabled: blurNsfw, child: _buildImage()),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.35, 0.60, 1.0],
+                    colors: [
+                      Colors.transparent,
+                      Color(0x33000000),
+                      Color(0xBF000000),
+                    ],
+                  ),
+                ),
+              ),
+              // Full width, so a long name can run as a ticker tape out to the
+              // screen edges; everything else keeps the 16 px inset.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 16,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (variationLabel != null) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: VariationChip(
+                          name: variationLabel!,
+                          maxWidth: 180,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    HeroNameMarquee(name: _displayName, style: _kHeroNameStyle),
+                    if (character.creator != null &&
+                        character.creator!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _buildAuthorLabel(context),
+                      ),
                   ],
                 ),
               ),
-            ),
-            // Full width, so a long name can run as a ticker tape out to the
-            // screen edges; everything else keeps the 16 px inset.
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 16,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (variationLabel != null) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: VariationChip(
-                        name: variationLabel!,
-                        maxWidth: 180,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                  ],
-                  HeroNameMarquee(name: _displayName, style: _kHeroNameStyle),
-                  if (character.creator != null &&
-                      character.creator!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: _buildAuthorLabel(context),
-                    ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ));
+    );
   }
 
   Widget _buildAuthorLabel(BuildContext context) {
@@ -1236,11 +1296,14 @@ class _HeroSection extends StatelessWidget {
       ),
     );
     if (!hasLink) return label;
-    return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-      onTap: () => onOpenAuthor!(authorUrl!),
-      behavior: HitTestBehavior.opaque,
-      child: label,
-    ));
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => onOpenAuthor!(authorUrl!),
+        behavior: HitTestBehavior.opaque,
+        child: label,
+      ),
+    );
   }
 
   Widget _buildImage() {
@@ -1366,7 +1429,7 @@ class _InfoTab extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-            child: _BioMarkdown(
+            child: CharacterBioMarkdown(
               notes,
               // Rebuild the markdown when the blur is toggled so the image
               // builder is re-run instead of keeping the blurred subtree.
@@ -1388,157 +1451,6 @@ class _InfoTab extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Renders a character bio (JanitorAI `creatorNotes`, which is HTML) inside the
-/// site's default markdown block. HTML is converted to markdown, then split into
-/// alignment runs ([splitBioAlignment]) so each `<p style="text-align:…">` gets
-/// its own `GptMarkdown` with the matching `textAlign` — unaligned text stays
-/// left, exactly as before. gpt_markdown has no block-alignment of its own, so
-/// this keeps alignment out of its parser (worst case: a run isn't centred).
-class _BioMarkdown extends StatelessWidget {
-  final String notes;
-  final bool blurImages;
-  const _BioMarkdown(this.notes, {super.key, this.blurImages = false});
-
-  TextAlign? _mapAlign(String a) {
-    switch (a) {
-      case 'center':
-        return TextAlign.center;
-      case 'right':
-        return TextAlign.right;
-      case 'justify':
-        return TextAlign.justify;
-      default:
-        return null;
-    }
-  }
-
-  Widget _segment(BuildContext context, BioSegment seg) {
-    return GptMarkdown(
-      seg.text,
-      textAlign: _mapAlign(seg.align),
-      style: const TextStyle(fontSize: 13.5, height: 1.55, color: _kText75),
-      onLinkTap: (url, title) async {
-        final uri = Uri.tryParse(url);
-        if (uri != null) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-        }
-      },
-      imageBuilder: (context, url, width, height) =>
-          _bioImageBuilder(context, url, width, height, blur: blurImages),
-      // A custom inlineComponents list replaces gpt_markdown's built-in inline
-      // set, so emphasis parsers are listed explicitly. LinkedImageMd MUST come
-      // before LinkMd (see its doc). Colours are left null so emphasis inherits
-      // the bio text colour.
-      inlineComponents: [
-        HtmlColorMd(),
-        GlowTextMd(),
-        ColorGlowTextMd(),
-        GradientTextMd(),
-        BackgroundTextMd(),
-        ColoredBoldMd(),
-        ColoredUnderscoreBoldMd(),
-        ColoredItalicMd(),
-        ColoredUnderscoreItalicMd(),
-        LinkedImageMd(),
-        LinkMd(),
-        ImageMd(),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final md = hasHtmlTags(notes) ? htmlToMarkdown(notes) : notes;
-    final segments = splitBioAlignment(md);
-    // The bio is selectable so its text can be copied; gpt_markdown's rich
-    // text only joins a selection when a [SelectionArea] is above it.
-    return SelectionArea(
-      child: Container(
-        // JanitorAI's default bio block (`.characterInfoMarkdownContent`):
-        // translucent black panel, faint purple border, rounded, 1rem pad.
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: const Color(0x7B000000),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0x1A8B5CF6)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < segments.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
-              _segment(context, segments[i]),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Shared image renderer for bio markdown: network (`http`/`https`), `data:`
-/// URIs, and local files. Used by every bio segment's `GptMarkdown`. When
-/// [blur] is set (an adult catalog preview with the blur setting on), the image
-/// is drawn through [NsfwBlur] before it is clipped.
-Widget _bioImageBuilder(
-  BuildContext context,
-  String url,
-  double? width,
-  double? height, {
-  bool blur = false,
-}) {
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: NsfwBlur(
-        enabled: blur,
-        child: CachedNetworkImage(
-          imageUrl: url,
-          width: width,
-          height: height,
-          fit: BoxFit.contain,
-        ),
-      ),
-    );
-  }
-  if (url.startsWith('data:')) {
-    final commaIdx = url.indexOf(',');
-    if (commaIdx > 0) {
-      try {
-        final bytes = Uri.parse(url).data!.contentAsBytes();
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: NsfwBlur(
-            enabled: blur,
-            child: Image.memory(
-              bytes,
-              width: width,
-              height: height,
-              fit: BoxFit.contain,
-            ),
-          ),
-        );
-      } catch (_) {}
-    }
-  }
-  final file = File(url);
-  if (file.existsSync()) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: NsfwBlur(
-        enabled: blur,
-        child: Image.file(
-          file,
-          width: width,
-          height: height,
-          fit: BoxFit.contain,
-        ),
-      ),
-    );
-  }
-  return const SizedBox.shrink();
 }
 
 class _TagChip extends StatelessWidget {
@@ -1874,60 +1786,63 @@ class _AccordionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-      onTap: onToggle,
-      behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.65,
-                  color: context.cs.primary,
-                ),
-              ),
-            ),
-            if (badge != null) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 2,
-                ),
-                decoration: BoxDecoration(
-                  color: _kAccentDim,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: _kAccentBorder),
-                ),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onToggle,
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Expanded(
                 child: Text(
-                  badge!,
+                  label.toUpperCase(),
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.65,
                     color: context.cs.primary,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-            ],
-            AnimatedRotation(
-              turns: expanded ? 0.0 : 0.5,
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOutCubic,
-              child: const Icon(
-                Icons.keyboard_arrow_up_rounded,
-                color: _kText50,
-                size: 24,
+              if (badge != null) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _kAccentDim,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _kAccentBorder),
+                  ),
+                  child: Text(
+                    badge!,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: context.cs.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              AnimatedRotation(
+                turns: expanded ? 0.0 : 0.5,
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                child: const Icon(
+                  Icons.keyboard_arrow_up_rounded,
+                  color: _kText50,
+                  size: 24,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ));
+    );
   }
 }
 
@@ -1973,11 +1888,7 @@ class _CollapsibleText extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: SelectableText(
           text,
-          style: const TextStyle(
-            fontSize: 13.5,
-            height: 1.55,
-            color: _kText75,
-          ),
+          style: const TextStyle(fontSize: 13.5, height: 1.55, color: _kText75),
         ),
       ),
     );

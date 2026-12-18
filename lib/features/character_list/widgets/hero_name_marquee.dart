@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'fitted_card_name.dart';
+
 /// Space between the end of the name and the start of its next copy on the
 /// ticker tape.
 const kHeroMarqueeGap = 48.0;
@@ -9,6 +11,10 @@ const kHeroMarqueeHold = Duration(milliseconds: 1600);
 
 /// Scroll speed, in logical pixels per second. Slow enough to read.
 const kHeroMarqueeSpeed = 40.0;
+
+/// Above this effective text scale, disable forced horizontal marquee motion
+/// and wrap the name cleanly without clipping.
+const kHeroMarqueeMaxTextScale = 1.35;
 
 /// Width and height of [name] laid out on a single line, measured with the
 /// rendered style and text scale (a bare [TextPainter] would ignore the
@@ -30,6 +36,52 @@ Size measureHeroNameLine({
   return size;
 }
 
+/// Whether [name] fits statically inside [maxWidth] within [maxLines] lines
+/// without exceeding [maxLines] or splitting any space-delimited word mid-word.
+bool heroNameFitsStatic({
+  required String name,
+  required TextStyle style,
+  required double maxWidth,
+  required int maxLines,
+  required TextDirection textDirection,
+  required TextScaler textScaler,
+}) {
+  if (maxWidth <= 0 || !maxWidth.isFinite) return true;
+  if (maxLines <= 1) {
+    return measureHeroNameLine(
+          name: name,
+          style: style,
+          textDirection: textDirection,
+          textScaler: textScaler,
+        ).width <=
+        maxWidth;
+  }
+
+  final painter = TextPainter(
+    text: TextSpan(text: name, style: style),
+    textDirection: textDirection,
+    textScaler: textScaler,
+    maxLines: maxLines,
+  )..layout(maxWidth: maxWidth);
+  final exceeded = painter.didExceedMaxLines;
+  painter.dispose();
+  if (exceeded) return false;
+
+  final words = name.split(RegExp(r'\s+')).where(shouldKeepWordWhole);
+  for (final word in words) {
+    final wordPainter = TextPainter(
+      text: TextSpan(text: word, style: style),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    final tooWide = wordPainter.width > maxWidth;
+    wordPainter.dispose();
+    if (tooWide) return false;
+  }
+  return true;
+}
+
 /// How far the tape has moved after [elapsedMs]: held at the start for
 /// [holdMs], then moved by [distance] over [scrollMs], at which point the next
 /// copy of the name sits exactly where the first one started, and the loop
@@ -46,25 +98,33 @@ double heroMarqueeOffset({
   return distance * ((t - holdMs) / scrollMs);
 }
 
-/// The character's name over the hero image, on one line.
+/// A character's hero name that stays static when it fits and runs as a
+/// horizontal ticker tape when it overflows.
 ///
-/// A name that fits between the [inset]s just sits there. A longer one runs
-/// as a ticker tape across the full width of the hero: it rests at the inset,
-/// then slides off the leading edge of the screen while its next copy comes in
-/// from the trailing edge, so no part of the name is ever cut at the inset
-/// padding — only at the screen edges, where it scrolls out of view.
-///
-/// The widget expects the full hero width and applies [inset] itself.
+/// Adapted from upstream `hydall/Glaze` #919 (`65652ab9`) for Glaze-R's K4
+/// single-page profile:
+/// - Names that fit within [staticMaxLines] without awkward mid-word splits
+///   stay calm and static.
+/// - Longer or unbroken names run as a looping horizontal ticker tape (respects
+///   LTR and RTL reading order) while excluding the duplicate loop copy from
+///   semantics so screen readers announce the full name once.
+/// - Reduced motion (`MediaQuery.disableAnimationsOf`) and enlarged text
+///   (`> kHeroMarqueeMaxTextScale`) disable forced animation and wrap cleanly
+///   up to [reducedMotionMaxLines] (unbounded when `null`).
 class HeroNameMarquee extends StatefulWidget {
   final String name;
   final TextStyle style;
   final double inset;
+  final int staticMaxLines;
+  final int? reducedMotionMaxLines;
 
   const HeroNameMarquee({
     super.key,
     required this.name,
     required this.style,
     this.inset = 16,
+    this.staticMaxLines = 1,
+    this.reducedMotionMaxLines = 3,
   });
 
   @override
@@ -101,6 +161,18 @@ class _HeroNameMarqueeState extends State<HeroNameMarquee>
   }
 
   @override
+  void didUpdateWidget(HeroNameMarquee oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.name != widget.name) {
+      _elapsedMs.value = 0;
+      if (_ticker.isActive) {
+        _ticker.stop();
+        _ticker.start();
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _ticker.dispose();
     _elapsedMs.dispose();
@@ -111,36 +183,62 @@ class _HeroNameMarqueeState extends State<HeroNameMarquee>
   Widget build(BuildContext context) {
     final style = DefaultTextStyle.of(context).style.merge(widget.style);
     final direction = Directionality.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
     final inset = widget.inset;
-    // A reader who has asked the platform to reduce motion gets the name
-    // wrapped instead. Battery Saver is deliberately *not* consulted: it
-    // defaults to on, and this ticker only runs while a sheet whose name
-    // actually overflows is on screen.
-    final animate = !MediaQuery.disableAnimationsOf(context);
+    final baseSize = style.fontSize ?? 14.0;
+    final effectiveScale = baseSize > 0
+        ? textScaler.scale(baseSize) / baseSize
+        : 1.0;
+    // Respect reduced motion and large accessibility text scales without
+    // clipping or forcing horizontal animation.
+    final allowMotion =
+        !MediaQuery.disableAnimationsOf(context) &&
+        effectiveScale <= kHeroMarqueeMaxTextScale;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final line = measureHeroNameLine(
+        final available = constraints.maxWidth - inset * 2;
+        if (!available.isFinite || available <= 0) {
+          _setTicking(false);
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: Text(widget.name, style: style),
+          );
+        }
+
+        final fitsStatic = heroNameFitsStatic(
           name: widget.name,
           style: style,
+          maxWidth: available,
+          maxLines: widget.staticMaxLines,
           textDirection: direction,
-          textScaler: MediaQuery.textScalerOf(context),
+          textScaler: textScaler,
         );
-        final available = constraints.maxWidth - inset * 2;
 
-        if (line.width <= available || !animate) {
+        if (fitsStatic || !allowMotion) {
           _setTicking(false);
+          final maxLines = fitsStatic
+              ? widget.staticMaxLines
+              : widget.reducedMotionMaxLines;
           return Padding(
             padding: EdgeInsets.symmetric(horizontal: inset),
             child: Text(
               widget.name,
               style: style,
-              maxLines: animate ? 1 : 3,
-              overflow: TextOverflow.ellipsis,
+              maxLines: maxLines,
+              overflow: maxLines == null
+                  ? TextOverflow.visible
+                  : TextOverflow.ellipsis,
             ),
           );
         }
 
+        final line = measureHeroNameLine(
+          name: widget.name,
+          style: style,
+          textDirection: direction,
+          textScaler: textScaler,
+        );
         _setTicking(true);
         final distance = line.width + kHeroMarqueeGap;
         final scrollMs = distance / kHeroMarqueeSpeed * 1000.0;
@@ -153,7 +251,15 @@ class _HeroNameMarqueeState extends State<HeroNameMarquee>
           children: [
             Text(widget.name, style: style, maxLines: 1, softWrap: false),
             const SizedBox(width: kHeroMarqueeGap),
-            Text(widget.name, style: style, maxLines: 1, softWrap: false),
+            // Keep screen readers from announcing the looped copy twice.
+            ExcludeSemantics(
+              child: Text(
+                widget.name,
+                style: style,
+                maxLines: 1,
+                softWrap: false,
+              ),
+            ),
           ],
         );
 
@@ -161,8 +267,8 @@ class _HeroNameMarqueeState extends State<HeroNameMarquee>
           width: constraints.maxWidth,
           height: line.height,
           child: ClipRect(
-            // Clip only the sides: the text shadow above and below the line
-            // stays whole.
+            // Clip only the sides: ascenders, descenders, diacritics and text
+            // shadows above and below the line stay whole.
             clipper: const _HorizontalClipper(),
             child: OverflowBox(
               alignment: AlignmentDirectional.centerStart,

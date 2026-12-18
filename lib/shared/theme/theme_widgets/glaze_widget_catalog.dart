@@ -17,6 +17,7 @@ import '../../widgets/glaze_text_field.dart';
 import '../../widgets/picker_search_field.dart';
 import '../../widgets/menu_group.dart';
 import '../../widgets/nav_tab_button.dart';
+import 'glaze_character_widgets.dart';
 import 'glaze_library_widgets.dart';
 
 /// The `glaze` library a theme's widgets import: Glaze's own building blocks,
@@ -25,7 +26,7 @@ import 'glaze_library_widgets.dart';
 /// | Widget | Arguments |
 /// |--------|-----------|
 /// | `Original` | — : Glaze's own screen (or chrome part) this widget replaces |
-/// | `Tr` | `key`, `args` (list), `style`, `textAlign`, `maxLines` : a Glaze string |
+/// | `Tr` | `key`, `args` (list), `count` (picks the plural form), `style`, `textAlign`, `maxLines` : a Glaze string |
 /// | `GlazeScaffold` | `title`, `titleWidget`, `body`, `showBack`, `onBack`, `actions` (list), `flush`, `hideHeader` |
 /// | `GlassSurface` | `child`, `radius`, `padding`, `onTap`, `onLongPress` |
 /// | `MenuGroup` | `header`, `description`, `items` (list) |
@@ -40,7 +41,10 @@ import 'glaze_library_widgets.dart';
 ///
 /// Libraries, covers and text that fits: `CharacterQuery`, `CharacterCover`,
 /// `FittedText`, `Marquee`, `Pager`, `Fab`, `SelectionBar`, `Fmt`
-/// (glaze_library_widgets.dart).
+/// (glaze_library_widgets.dart). A character's page and text that opens:
+/// `CharacterBio`, `Collapsible`, `AnimatedSize`, `FadeMask`,
+/// `SelectableText`, `ScrollWithBar`, `GalleryQuery`, `GalleryTile`
+/// (glaze_character_widgets.dart).
 ///
 /// A field keeps its text under its `id`: the widget reads it back as
 /// `data.inputs.<id>`, and `data.matches.<id>` holds the library filtered by
@@ -50,8 +54,11 @@ import 'glaze_library_widgets.dart';
 /// Everything a widget shows comes from data Glaze hands it
 /// (theme_widget_data.dart) or from the theme itself; nothing here reaches
 /// past the user's own library.
-LocalWidgetLibrary createGlazeWidgets() =>
-    LocalWidgetLibrary({..._widgets, ...glazeLibraryWidgets});
+LocalWidgetLibrary createGlazeWidgets() => LocalWidgetLibrary({
+  ..._widgets,
+  ...glazeLibraryWidgets,
+  ...glazeCharacterWidgets,
+});
 
 final Map<String, LocalWidgetBuilder> _widgets = {
   'Original': (context, source) => ThemeOriginal.of(context),
@@ -61,8 +68,14 @@ final Map<String, LocalWidgetBuilder> _widgets = {
       for (var i = 0; i < source.length(['args']); i++)
         themeScalar(source, ['args', i])?.toString() ?? '',
     ];
+    // A count picks the plural form: `count_chats` with 3 says "chats".
+    final count = source.v<int>(['count']);
     return Text(
-      key.isEmpty ? '' : key.tr(args: args),
+      key.isEmpty
+          ? ''
+          : count == null
+          ? key.tr(args: args)
+          : key.plural(count, args: args),
       style: ArgumentDecoders.textStyle(source, ['style']),
       textAlign: ArgumentDecoders.enumValue<TextAlign>(
         TextAlign.values,
@@ -254,6 +267,11 @@ const Map<String, IconData> _icons = {
   'gallery': Icons.photo_library_outlined,
   'tag': Icons.sell_outlined,
   'play': Icons.play_arrow_rounded,
+  'chat_add': Icons.add_comment_outlined,
+  'image_add': Icons.add_photo_alternate_outlined,
+  'caret_down': Icons.keyboard_arrow_down_rounded,
+  'caret_up': Icons.keyboard_arrow_up_rounded,
+  'person_off': Icons.person_off_outlined,
 };
 
 /// Names `GlazeIcon` accepts.
@@ -386,7 +404,8 @@ class _Avatar extends StatelessWidget {
 ValueChanged<String>? _textHandler(DataSource source, String key) =>
     source.handler<ValueChanged<String>>(
       [key],
-      (trigger) => (value) => trigger(<String, Object>{'value': value}),
+      (trigger) =>
+          (value) => trigger(<String, Object>{'value': value}),
     );
 
 /// Where a theme's fields keep their text: the view that draws the widget

@@ -26,9 +26,9 @@ import 'theme_widget_data.dart';
 /// | Widget | Arguments |
 /// |--------|-----------|
 /// | `CharacterQuery` | `folder` (a folder id, or `"__favorites__"`), `favOnly`, `sort` (`name`, `date`, `lastChat`), `dir` (`asc`, `desc`), `search`, `builder` |
-/// | `CharacterCover` | `id`, `width` : the character's art filling its box, or a panel with their initial |
-/// | `FittedText` | `text`, `style`, `maxLines`, `minSize`, `growSize` : shrinks to fit its lines, grows while it fits one |
-/// | `Marquee` | `text`, `style`, `inset` : runs across when it does not fit |
+/// | `CharacterCover` | `id`, `width`, `full` (the art, not its thumbnail), `fallback` (default true) : the character's art filling its box, or a panel with their initial |
+/// | `FittedText` | `text`, `style`, `maxLines`, `minSize`, `growSize` : shrinks to fit its lines without breaking a word; with `growSize`, a short one grows while it fits one line |
+/// | `Marquee` | `text`, `style`, `inset`, `lines` (stays still while it fits in them, default 1), `reducedMotionLines` (wraps to these with reduced motion; unbounded when unset) : runs across when it does not fit |
 /// | `Pager` | `children`, `ids` + `current` (or `index`), `onChanged`, `swipe` : pages side by side; `onChanged` adds the page's id (or index) as `value` |
 /// | `Fab` | `label`, `icon`, `onTap` |
 /// | `ActionButton` | `icon`, `label`, `tone` (`primary`, `neutral`), `expand`, `onTap` |
@@ -99,6 +99,8 @@ final Map<String, LocalWidgetBuilder> glazeLibraryWidgets = {
   'CharacterCover': (context, source) => _CharacterCover(
     id: source.v<String>(['id']) ?? '',
     width: source.v<double>(['width']),
+    full: source.v<bool>(['full']) ?? false,
+    fallback: source.v<bool>(['fallback']) ?? true,
   ),
   'FittedText': (context, source) {
     final style =
@@ -109,13 +111,15 @@ final Map<String, LocalWidgetBuilder> glazeLibraryWidgets = {
       style: style.copyWith(fontSize: base),
       maxLines: (source.v<int>(['maxLines']) ?? 2).clamp(1, 6),
       minFontSize: source.v<double>(['minSize']) ?? math.min(11, base),
-      growFontSize: source.v<double>(['growSize']) ?? base,
+      growFontSize: source.v<double>(['growSize']),
     );
   },
   'Marquee': (context, source) => HeroNameMarquee(
     name: source.v<String>(['text']) ?? '',
     style: ArgumentDecoders.textStyle(source, ['style']) ?? const TextStyle(),
     inset: source.v<double>(['inset']) ?? 16,
+    staticMaxLines: (source.v<int>(['lines']) ?? 1).clamp(1, 4),
+    reducedMotionMaxLines: source.v<int>(['reducedMotionLines']),
   ),
   'Pager': (context, source) {
     final ids = <String>[
@@ -313,9 +317,20 @@ String themeFormat(String text, DataSource source) {
 /// A character's art filling its box, or a panel in their card colour with
 /// their initial.
 class _CharacterCover extends ConsumerWidget {
-  const _CharacterCover({required this.id, this.width});
+  const _CharacterCover({
+    required this.id,
+    this.width,
+    this.full = false,
+    this.fallback = true,
+  });
 
   final String id;
+
+  /// The art itself rather than its thumbnail: for a large header.
+  final bool full;
+
+  /// Without art, a panel with the initial; off, nothing.
+  final bool fallback;
 
   /// The width the art is decoded at; half the screen by default.
   final double? width;
@@ -326,13 +341,17 @@ class _CharacterCover extends ConsumerWidget {
     final path = character?.avatarPath;
     final resolved = path == null || path.isEmpty
         ? null
+        : full
+        ? resolveGlazeFilePath(path)
         : resolveGlazeThumbnailPath(path);
-    final fallback = _CoverPanel(
-      name: (character?.displayName?.trim().isNotEmpty ?? false)
-          ? character!.displayName!.trim()
-          : character?.name ?? '',
-      color: character?.color,
-    );
+    final Widget fallback = !this.fallback
+        ? const SizedBox.expand()
+        : _CoverPanel(
+            name: (character?.displayName?.trim().isNotEmpty ?? false)
+                ? character!.displayName!.trim()
+                : character?.name ?? '',
+            color: character?.color,
+          );
     if (resolved == null) return fallback;
     final media = MediaQuery.of(context);
     final w = width ?? math.min(media.size.width / 2, 300);

@@ -177,13 +177,24 @@ DynamicMap themeWidgetRoute(BuildContext context) {
 }
 
 /// The screen, as `data.screen`: `width`, `height`, `wide` (tablet or
-/// desktop width).
+/// desktop width), `size` (`compact` under 600, `medium` under 840,
+/// `expanded`), `top` and `bottom` (the system bars, or a sheet's handle,
+/// to keep clear of).
 DynamicMap themeWidgetScreen(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
+  final padding = MediaQuery.paddingOf(context);
   return <String, Object>{
     'width': size.width,
     'height': size.height,
     'wide': size.width >= 840,
+    // Material's window size classes.
+    'size': size.width < 600
+        ? 'compact'
+        : size.width < 840
+        ? 'medium'
+        : 'expanded',
+    'top': padding.top,
+    'bottom': padding.bottom,
   };
 }
 

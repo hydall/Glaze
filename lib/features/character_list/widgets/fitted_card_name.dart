@@ -1,17 +1,31 @@
 import 'package:flutter/material.dart';
 
+/// Scripts that wrap naturally between characters without spaces (CJK, Kana,
+/// Thai). Space-delimited word checks should not treat a full phrase in these
+/// scripts as one indivisible word.
+final _nonSpaceDelimitedScript = RegExp(
+  r'[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u0E00-\u0E7F]',
+);
+
+/// Whether [word] should be checked as an indivisible token that must not break
+/// mid-word across lines.
+bool shouldKeepWordWhole(String word) =>
+    word.isNotEmpty && !_nonSpaceDelimitedScript.hasMatch(word);
+
 /// Font size for a card name, working in [step]s from the base
-/// `style.fontSize` both ways:
+/// `style.fontSize`:
 ///
-/// - A short name that sits on one line at the base size grows, up to
-///   [growFontSize], while it still sits on one line.
-/// - A long one shrinks, down to [minFontSize], until it fits in [maxLines]
-///   lines of [maxWidth] without any word being split across lines. Past that
-///   floor it stays at [minFontSize] and the caller ellipsizes.
+/// - When [growFontSize] is set above `style.fontSize`, a short name that sits
+///   on one line at the base size grows up to [growFontSize] while it stays on
+///   one line. When omitted (the Glaze-R K3 cover grid default), short names
+///   keep their base size.
+/// - A long or unbroken name shrinks, down to [minFontSize], until it fits in
+///   [maxLines] lines of [maxWidth] without any space-delimited word being
+///   split mid-word. Past that floor it stays at [minFontSize] and the caller
+///   ellipsizes.
 ///
-/// Like [Text], the measurement runs at the ambient [textScaler], so a reader
-/// with an enlarged system font gets the same "fits or not" answer the screen
-/// shows.
+/// Adapted from upstream `hydall/Glaze` #919 (`65652ab9`) for Glaze-R's K3
+/// cover grid.
 double fitCardNameFontSize({
   required String name,
   required TextStyle style,
@@ -24,8 +38,12 @@ double fitCardNameFontSize({
   double step = 0.5,
 }) {
   final baseFontSize = style.fontSize ?? 14;
-  if (maxWidth <= 0 || !maxWidth.isFinite) return baseFontSize;
-  final words = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+  if (maxWidth <= 0 || !maxWidth.isFinite || step <= 0) return baseFontSize;
+
+  final words = name
+      .split(RegExp(r'\s+'))
+      .where(shouldKeepWordWhole)
+      .toList(growable: false);
 
   bool fitsOneLine(double size) {
     final painter = TextPainter(
@@ -51,6 +69,8 @@ double fitCardNameFontSize({
     return size;
   }
 
+  if (minFontSize >= baseFontSize) return baseFontSize;
+
   bool fits(double size) {
     final sized = style.copyWith(fontSize: size);
     final painter = TextPainter(
@@ -62,9 +82,9 @@ double fitCardNameFontSize({
     final exceeded = painter.didExceedMaxLines;
     painter.dispose();
     if (exceeded) return false;
-    // A single word wider than the line is broken mid-word by the layout,
-    // which still "fits" in the line count but reads badly. Count it as not
-    // fitting so the size keeps shrinking until the word sits whole.
+    // A single space-delimited word wider than the line is broken mid-word by
+    // the layout, which still "fits" in the line count but reads badly. Count
+    // it as not fitting so the size keeps shrinking until the word sits whole.
     for (final word in words) {
       final wordPainter = TextPainter(
         text: TextSpan(text: word, style: sized),
@@ -85,16 +105,18 @@ double fitCardNameFontSize({
   return minFontSize;
 }
 
-/// A character name on a library grid card. A short name grows from the
-/// style's font size up to [growFontSize] while it stays on one line; a long
-/// one shrinks down to [minFontSize] until it fits in [maxLines] lines, and
-/// only past that threshold falls back to an ellipsis.
+/// A character name on a library cover card.
+///
+/// Short names keep `style.fontSize` (unless [growFontSize] is explicitly set);
+/// long or unbroken names shrink down to [minFontSize] until they fit in
+/// [maxLines] lines without awkward mid-word splits, and only past that floor
+/// fall back to an ellipsis.
 class FittedCardName extends StatefulWidget {
   final String name;
   final TextStyle style;
   final int maxLines;
   final double minFontSize;
-  final double growFontSize;
+  final double? growFontSize;
 
   const FittedCardName({
     super.key,
@@ -102,7 +124,7 @@ class FittedCardName extends StatefulWidget {
     required this.style,
     this.maxLines = 2,
     this.minFontSize = 11,
-    this.growFontSize = 20,
+    this.growFontSize,
   });
 
   @override
@@ -111,8 +133,7 @@ class FittedCardName extends StatefulWidget {
 
 class _FittedCardNameState extends State<FittedCardName> {
   // The grid rebuilds cards often (hover, selection, scroll); remember the
-  // last answer so the measuring only reruns when something it depends on
-  // has changed.
+  // last answer so measuring only reruns when an input changes.
   Object? _cacheKey;
   double _cachedSize = 0;
 

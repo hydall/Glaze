@@ -188,52 +188,75 @@ class CharacterGalleryView extends ConsumerWidget {
     );
   }
 
-  Future<void> _addImage(BuildContext context, WidgetRef ref) async {
-    final result = await FilePicker.pickFiles(
-      type: FileType.image,
-      allowMultiple: false,
-      withData: true,
-    );
-    if (result == null || result.files.isEmpty) return;
-
-    final path = result.files.single.path;
-    if (path == null) return;
-
-    try {
-      final service = await ref.read(galleryServiceProvider.future);
-      await service.addImage(charId, path);
-      ref.invalidate(galleryProvider(charId));
-    } catch (e) {
-      if (context.mounted) {
-        GlazeErrorDialog.show(
-          context,
-          e,
-          prefix: '${'settings_err_failed'.tr()} ',
-        );
-      }
-    }
-  }
+  Future<void> _addImage(BuildContext context, WidgetRef ref) =>
+      addCharacterGalleryImage(context, ref, charId);
 
   void _openViewer(
     BuildContext context,
     WidgetRef ref,
     List<GalleryEntry> entries,
     int initialIndex,
-  ) {
-    // Root navigator: pushed on the local one, the viewer would land *below*
-    // the imperatively-pushed character sheet that hosts this grid.
-    Navigator.of(context, rootNavigator: true)
-        .push(
-          MaterialPageRoute<void>(
-            builder: (_) => GalleryViewer(
-              charId: charId,
-              entries: entries,
-              initialIndex: initialIndex,
-            ),
-          ),
-        )
-        .then((_) => ref.invalidate(galleryProvider(charId)));
+  ) => openCharacterGalleryViewer(
+    context,
+    ref,
+    charId: charId,
+    entries: entries,
+    initialIndex: initialIndex,
+  );
+}
+
+/// Picks an image and adds it to [charId]'s gallery.
+Future<void> addCharacterGalleryImage(
+  BuildContext context,
+  WidgetRef ref,
+  String charId,
+) async {
+  final result = await FilePicker.pickFiles(
+    type: FileType.image,
+    allowMultiple: false,
+    withData: true,
+  );
+  if (result == null || result.files.isEmpty) return;
+
+  final path = result.files.single.path;
+  if (path == null) return;
+
+  try {
+    final service = await ref.read(galleryServiceProvider.future);
+    await service.addImage(charId, path);
+    ref.invalidate(galleryProvider(charId));
+  } catch (e) {
+    if (context.mounted) {
+      GlazeErrorDialog.show(
+        context,
+        e,
+        prefix: '${'settings_err_failed'.tr()} ',
+      );
+    }
   }
+}
+
+/// Opens [entries] full screen at [initialIndex].
+void openCharacterGalleryViewer(
+  BuildContext context,
+  WidgetRef ref, {
+  required String charId,
+  required List<GalleryEntry> entries,
+  required int initialIndex,
+}) {
+  // Root navigator: pushed on the local one, the viewer would land *below*
+  // the imperatively-pushed character sheet that hosts this grid.
+  Navigator.of(context, rootNavigator: true)
+      .push(
+        MaterialPageRoute<void>(
+          builder: (_) => GalleryViewer(
+            charId: charId,
+            entries: entries,
+            initialIndex: initialIndex,
+          ),
+        ),
+      )
+      .then((_) => ref.invalidate(galleryProvider(charId)));
 }
 
 /// One gallery thumbnail. Long-press exposes set-as-avatar and delete.

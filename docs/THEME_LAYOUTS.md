@@ -408,7 +408,7 @@ draws them natively. Code: `lib/shared/theme/theme_widgets/`.
 | `widgets` | The rfw library (`widget Name = ...;`). At most 512 KiB; source that names a URL scheme (`https:`, `file:`…) is dropped whole. |
 | `screens[route].widget` | Draws that widget in place of the screen at `route`. |
 | `pages` | The theme's own pages, opened at `/t/<name>` (`kThemePageRoute`). |
-| `slots` | Parts of the chrome the theme draws itself (`kThemeSlots`): `navBar`. |
+| `slots` | Parts of Glaze the theme draws itself (`kThemeSlots`): `navBar`, `characterPage`. |
 | `strings` | The theme's strings by language, handed over as `data.strings`. |
 | `state` | The theme's own values and their starting points, read as `data.vars`. |
 | `tabs` | The tab bar: Glaze tabs (`chats`, `characters`, `tools`, `menu`) and theme pages, in order, each with an optional `label` and `icon`. 2–6 tabs, at most 4 pages. |
@@ -464,6 +464,19 @@ How it is wired:
     `exportCharacters`, `hideCharacters`, `deleteCharacters`,
     `characterActions`, `select`, `selectOnly`; `clearSelection`. Ids are
     checked against the real characters and folders.
+- Character page: `CharacterDetailScreen` (a library character, not a
+  catalog preview) wraps itself in `ThemeCharacterPage`
+  (`theme_character_page.dart`). With a `characterPage` slot the theme's
+  widget is drawn in the same sheet (`ThemeSlot.frame`), with
+  `data.character` (`themeCharacterPageData`: the card fields, `bio`,
+  prompts, greetings, the latest chats with their unread and typing
+  flags). The screen answers the page's own events (`resumeChat`,
+  `newChat`, `openSession {index}`, `allChats`, `importChat`,
+  `characterMenu`, `editCharacter`) and closes the sheet with the chat's
+  route (`character_chat_routes.dart`). Art, gallery and chat actions that
+  work anywhere are `ThemeCharacterActions`: `viewCharacterArt {id}`,
+  `setGroupFavorite {id, value}`, `openGallery {id}`, `viewImage {id,
+  index}`, `addImage {id}`, `sessionActions {characterId, sessionId}`.
 - Theme state: `state` in the widgets spec holds the theme's starting
   values (strings up to 200 characters, numbers, booleans; at most 64).
   `themeWidgetVarsProvider` (`theme_widget_state.dart`) keeps the current
@@ -490,7 +503,13 @@ How it is wired:
   `ActionButton`, `SelectionBar`, `Tap` (a ripple that keeps the text style:
   rfw's `Material` resets it), `IconButton`, `MenuItem`, `MenuSwitch`,
   `Find` (an item of a list by key), `IfEqual`, `Fmt` (`{0}` / `{name}`
-  placeholders). rfw has no arithmetic, string joins or list indexing, so
+  placeholders); and from `glaze_character_widgets.dart`: `CharacterBio`
+  (the creator's notes as markdown), `Collapsible` (held to a height with a
+  fade and a caret to open it), `AnimatedSize`, `FadeMask` (a gradient
+  mask), `SelectableText`, `ScrollWithBar` (a scrolling column with a bar
+  whose builder gets the scroll `progress`), `GalleryQuery`, `GalleryTile`.
+  `Tr` takes `count` for plural strings; `data.screen` has `size`
+  (`compact`, `medium`, `expanded`), `top` and `bottom`. rfw has no arithmetic, string joins or list indexing, so
   these cover what a screen needs of them.
 
 To give themes more: add a widget to `glaze_widget_catalog.dart`, a value to

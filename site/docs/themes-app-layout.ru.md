@@ -158,7 +158,7 @@ Flutter для деревьев виджетов, которые загружа�
 | `widgets` | Исходник виджетов: одна строка или список строк. Не больше 512 КБ. |
 | `screens[маршрут].widget` | Рисует этот виджет вместо экрана по маршруту. |
 | `pages` | Собственные страницы темы по именам: `{"setup": "SetupPage"}` открывается по адресу `/t/setup`. |
-| `slots` | Части оформления Glaze, которые тема рисует сама. Сейчас: `navBar`, панель вкладок на телефоне. |
+| `slots` | Части Glaze, которые тема рисует сама: `navBar` (панель вкладок на телефоне) и `characterPage` (страница персонажа). |
 | `strings` | Строки темы по языкам (`en`, `ru`…). Виджеты получают их как `data.strings` на языке читателя, иначе на английском. |
 | `tabs` | Вкладки панели, по порядку (см. ниже). |
 | `state` | Собственные значения темы и их начальные варианты (см. «Состояние темы» ниже). |
@@ -182,7 +182,7 @@ Flutter для деревьев виджетов, которые загружа�
 | Виджет `glaze` | Аргументы | Что это |
 |----------------|-----------|---------|
 | `Original` | — | Собственный экран Glaze (или панель вкладок), который заменяет виджет: тема может обернуть его, а не перерисовывать. |
-| `Tr` | `key`, `args`, `style`, `textAlign`, `maxLines` | Строка Glaze на языке читателя. |
+| `Tr` | `key`, `args`, `count`, `style`, `textAlign`, `maxLines` | Строка Glaze на языке читателя. С `count` — в нужной форме множественного числа. |
 | `GlazeScaffold` | `title`, `titleWidget`, `body`, `showBack`, `onBack`, `actions`, `hideHeader`, `flush` | Экран Glaze с шапкой и фоном. `flush` убирает отступы тела. |
 | `GlassSurface` | `child`, `radius`, `padding`, `onTap`, `onLongPress` | Стеклянная карточка в стиле темы. |
 | `MenuGroup` | `header`, `description`, `items` | Группа настроек. |
@@ -195,9 +195,9 @@ Flutter для деревьев виджетов, которые загружа�
 | `TabIcon` | `index`, `size`, `color` | Значок вкладки Glaze с номером `index`. |
 | `Spinner` | `size`, `color` | Индикатор загрузки. |
 | `CharacterQuery` | `folder`, `favOnly`, `sort`, `dir`, `search`, `builder` | Библиотека, отфильтрованная и отсортированная, как на экране персонажей (см. ниже). |
-| `CharacterCover` | `id`, `width` | Арт персонажа во всю ячейку или плашка цвета карточки с первой буквой имени. |
+| `CharacterCover` | `id`, `width`, `full`, `fallback` | Арт персонажа во всю ячейку или плашка цвета карточки с первой буквой имени. `full` берёт сам арт, а не миниатюру; `fallback: false` без арта не рисует ничего. |
 | `FittedText` | `text`, `style`, `maxLines`, `minSize`, `growSize` | Текст, который уменьшается, чтобы влезть в строки, как имена на карточках. |
-| `Marquee` | `text`, `style`, `inset` | Бегущая строка, если текст не влезает. |
+| `Marquee` | `text`, `style`, `inset`, `lines`, `reducedMotionLines` | Текст стоит на месте, пока влезает в `lines` строк (по умолчанию 1), иначе бежит. При ограничении анимаций переносится. |
 | `Fmt` | `text`, `args`, `style`, `maxLines`, `textAlign` | Текст с подставленными `{0}`, `{1}`… (из списка) или `{name}` (из словаря). |
 | `Pager` | `children`, `ids` и `current` (или `index`), `swipe`, `onChanged` | Страницы рядом. Свайп сообщает страницу, на которой остановился, как `value`; новый `current` прокручивает туда. |
 | `Tap` | `child`, `onTap`, `onLongPress`, `radius` или `borderRadius` | Нажатие с волной, которое сохраняет стиль текста вокруг. Правый клик считается долгим нажатием. |
@@ -209,6 +209,14 @@ Flutter для деревьев виджетов, которые загружа�
 | `MenuSwitch` | `label`, `description`, `value`, `onChanged` | Строка с переключателем; `onChanged` получает новое `value`. |
 | `Find` | `list`, `key`, `value`, `fields`, `builder` | Первый элемент `list`, у которого `key` (по умолчанию `id`) равен `value`. Builder получает `found`, `index` и `item` с перечисленными `fields`. |
 | `IfEqual` | `a`, `b`, `then`, `otherwise` | `then`, если `a` равно `b`, иначе `otherwise`. |
+| `CharacterBio` | `text`, `panel`, `style` | Заметки автора как markdown; HTML переводится. `panel` рисует под ними тёмную плашку JanitorAI. |
+| `Collapsible` | `child`, `maxHeight`, `color` | Держит содержимое в `maxHeight` с затуханием, стрелка под ним раскрывает. Если всё влезает, раскрывать нечего. |
+| `AnimatedSize` | `child`, `duration` | Плавно меняет размер под содержимое. |
+| `FadeMask` | `child`, `colors`, `stops`, `begin`, `end` | Растворяет содержимое по прозрачности цветов градиента. |
+| `SelectableText` | `text`, `style` | Текст, который можно выделить и скопировать. |
+| `ScrollWithBar` | `child`, `bar`, `from`, `to` | Прокручиваемая колонка с полосой поверх. Builder полосы получает `progress`: 0, пока прокрутка не дошла до `from`, 1 начиная с `to`. |
+| `GalleryQuery` | `id`, `builder` | Картинки персонажа: builder получает `loaded`, `count` и `images` (`index`, `label`). |
+| `GalleryTile` | `id`, `index` | Одна картинка галереи. Нажатие открывает просмотр, долгое — её действия. |
 
 ### Данные
 
@@ -225,7 +233,7 @@ Flutter для деревьев виджетов, которые загружа�
 | `matches` | Для каждого поля: `characters`, `chats`, `presets` и `personas`, отфильтрованные по его тексту. |
 | `theme` | Цвета темы: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, `surfaceContainer`, `surfaceHighest`, `accentDeep`, `outline` и `dark`. |
 | `route` | Где виджет: `path`, `location`, `params`, `query`. |
-| `screen` | `width`, `height`, `wide` (планшет или окно на компьютере), `navHeight` (высота панели вкладок, чтобы оставить под неё место), `fabClearance` (место под панель вкладок и плавающую кнопку). |
+| `screen` | `width`, `height`, `wide` (планшет или окно на компьютере), `navHeight` (высота панели вкладок, чтобы оставить под неё место), `fabClearance` (место под панель вкладок и плавающую кнопку), `size` (`compact` до 600, `medium` до 840, `expanded`), `top` и `bottom` (системные панели или ручка листа, от которых надо отступить). |
 | `strings` | Строки темы. |
 | `tabs`, `currentTab` | В слоте `navBar`: у каждой вкладки `index`, `label` и `active`. |
 
@@ -257,6 +265,11 @@ Flutter для деревьев виджетов, которые загружа�
 | `renameFolder`, `deleteFolder` | `id` | Переименовывает или удаляет папку (с подтверждением). |
 | `toggleFavorite`, `addToFolder`, `exportCharacters`, `hideCharacters`, `deleteCharacters`, `characterActions` | `ids` | Действует на этих персонажей, переспрашивая там же, где Glaze. `characterActions` открывает меню Glaze для них. |
 | `removeFromFolder` | `ids`, `folder` | Убирает их из папки. |
+| `viewCharacterArt` | `id` | Показывает арт на весь экран. |
+| `setGroupFavorite` | `id`, `value` | Добавляет персонажа с вариациями в избранное или убирает. |
+| `openGallery`, `addImage` | `id` | Открывает все картинки персонажа или добавляет новую. |
+| `viewImage` | `id`, `index` | Открывает картинку на весь экран. |
+| `sessionActions` | `characterId`, `sessionId` | Экспорт, переименование или удаление чата. |
 | `select`, `selectOnly`, `clearSelection` | `ids` | Добавляет к выбору (переключая), заменяет выбор или снимает его. |
 
 Маршруты — только пути внутри приложения. Виджет не может открывать
@@ -393,6 +406,45 @@ widget Tabs = Row(children: [
     )),
 ]);
 ```
+
+### Страница персонажа
+
+```json
+"slots": { "characterPage": "CharacterPage" }
+```
+
+Лист, который библиотека открывает для персонажа, рисует `CharacterPage`
+вместо страницы Glaze, в том же листе. Превью из каталога остаются
+собственными. Виджет получает `data.character`: то же, что
+`data.characters` даёт для этого персонажа, и
+
+| Поле | Что внутри |
+|------|------------|
+| `bio` | Заметки автора, для `CharacterBio`. |
+| `nameLong` | Имя длиннее 40 символов. |
+| `variationLabel` | Имя этой вариации, если есть другие, иначе пусто. |
+| `hidden`, `tagCount` | Скрыт ли из библиотеки; сколько тегов. |
+| `historyReady` | Чаты загрузились. До этого «нет чатов» было бы догадкой. |
+| `chatCount`, `sessions`, `moreSessions` | Последние пять чатов: `sessionId`, `index`, `title`, `preview`, `time`, `timeAgo`, `messages`, `generating`, `unread`; и есть ли ещё. |
+| `prompts` | Каждое заполненное поле промпта: `key`, `label` (строка Glaze для `Tr`), `text`. |
+| `firstMessages`, `firstMessageCount` | Приветствия с номерами, как в редакторе (`number`, `text`). |
+| `hasPrompts` | Есть хоть один промпт или приветствие. |
+
+События страницы:
+
+| Событие | Аргументы | Что делает |
+|---------|-----------|------------|
+| `resumeChat` | — | Открывает последний чат или начинает первый. |
+| `newChat` | — | Начинает ещё один чат. |
+| `openSession` | `index` | Открывает этот чат. |
+| `allChats` | — | Показывает все чаты на выбор. |
+| `importChat` | — | Импортирует файл чата. |
+| `characterMenu` | — | Меню Glaze для персонажа: экспорт, обновление, скрытие, удаление… |
+| `editCharacter` | — | Открывает редактор поверх страницы. |
+
+Что раскрывается и сворачивается, виджеты держат в своём маленьком
+состоянии, как позволяет rfw: `widget Section { open: false } = ...` и
+`onTap: set state.open = switch state.open { true: false, default: true }`.
 
 ## Цвета — отдельно
 

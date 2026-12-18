@@ -156,7 +156,7 @@ widgets, feeds them the reader's data and does what their buttons ask.
 | `widgets` | The widget source: one string, or a list of lines. At most 512 KB. |
 | `screens[route].widget` | Draws that widget in place of the screen at `route`. |
 | `pages` | Pages of the theme's own, by name: `{"setup": "SetupPage"}` is opened at `/t/setup`. |
-| `slots` | Parts of Glaze's chrome the theme draws itself. Today: `navBar`, the phone's tab bar. |
+| `slots` | Parts of Glaze the theme draws itself: `navBar` (the phone's tab bar) and `characterPage` (a character's page). |
 | `strings` | The theme's own strings by language (`en`, `ru`…), handed to its widgets as `data.strings` in the reader's language, English otherwise. |
 | `tabs` | The tab bar's tabs, in order (see below). |
 | `state` | The theme's own values and where they start (see "The theme's own state" below). |
@@ -180,7 +180,7 @@ A widget imports these libraries:
 | `glaze` widget | Arguments | What it is |
 |-----------------|-----------|------------|
 | `Original` | — | Glaze's own screen (or tab bar) the widget replaces, so a theme can wrap it instead of redrawing it. |
-| `Tr` | `key`, `args`, `style`, `textAlign`, `maxLines` | A Glaze string in the reader's language. |
+| `Tr` | `key`, `args`, `count`, `style`, `textAlign`, `maxLines` | A Glaze string in the reader's language. With `count`, its plural form. |
 | `GlazeScaffold` | `title`, `titleWidget`, `body`, `showBack`, `onBack`, `actions`, `hideHeader`, `flush` | A Glaze screen with its header and background. `flush` drops the body's padding. |
 | `GlassSurface` | `child`, `radius`, `padding`, `onTap`, `onLongPress` | A glass card in the theme's look. |
 | `MenuGroup` | `header`, `description`, `items` | A settings group. |
@@ -193,9 +193,9 @@ A widget imports these libraries:
 | `TabIcon` | `index`, `size`, `color` | The icon of Glaze's tab `index`. |
 | `Spinner` | `size`, `color` | A loading spinner. |
 | `CharacterQuery` | `folder`, `favOnly`, `sort`, `dir`, `search`, `builder` | The library filtered and sorted as the Characters screen does it (see below). |
-| `CharacterCover` | `id`, `width` | A character's art filling its box, or a panel in their card colour with their initial. |
+| `CharacterCover` | `id`, `width`, `full`, `fallback` | A character's art filling its box, or a panel in their card colour with their initial. `full` loads the art rather than its thumbnail; `fallback: false` draws nothing without art. |
 | `FittedText` | `text`, `style`, `maxLines`, `minSize`, `growSize` | Text that shrinks to fit its lines, as card names do. |
-| `Marquee` | `text`, `style`, `inset` | Text that runs across when it does not fit. |
+| `Marquee` | `text`, `style`, `inset`, `lines`, `reducedMotionLines` | Text that stays still while it fits in `lines` (1 by default) and runs across when it does not. With reduced motion it wraps instead. |
 | `Fmt` | `text`, `args`, `style`, `maxLines`, `textAlign` | Text with `{0}`, `{1}`… (from a list) or `{name}` (from a map) filled in. |
 | `Pager` | `children`, `ids` and `current` (or `index`), `swipe`, `onChanged` | Pages side by side. A swipe reports the page it settles on as `value`; a new `current` slides there. |
 | `Tap` | `child`, `onTap`, `onLongPress`, `radius` or `borderRadius` | A tap with a ripple that keeps the text style around it. A right click counts as a long press. |
@@ -207,6 +207,14 @@ A widget imports these libraries:
 | `MenuSwitch` | `label`, `description`, `value`, `onChanged` | A switch row; `onChanged` gets the new `value`. |
 | `Find` | `list`, `key`, `value`, `fields`, `builder` | The first item of `list` whose `key` (`id` by default) is `value`. The builder gets `found`, `index` and `item` with the listed `fields`. |
 | `IfEqual` | `a`, `b`, `then`, `otherwise` | `then` when `a` equals `b`, else `otherwise`. |
+| `CharacterBio` | `text`, `panel`, `style` | A character's notes as markdown; HTML is converted. `panel` draws JanitorAI's dark panel behind it. |
+| `Collapsible` | `child`, `maxHeight`, `color` | Holds its child to `maxHeight` with a fade, and a caret under it opens it. Nothing to open when it fits. |
+| `AnimatedSize` | `child`, `duration` | Eases into its child's new size. |
+| `FadeMask` | `child`, `colors`, `stops`, `begin`, `end` | Fades its child by the opacity of a gradient's colours. |
+| `SelectableText` | `text`, `style` | Text the reader can select and copy. |
+| `ScrollWithBar` | `child`, `bar`, `from`, `to` | A scrolling column with a bar drawn over it. The bar's builder gets `progress`: 0 until the scroll reaches `from`, 1 from `to`. |
+| `GalleryQuery` | `id`, `builder` | A character's images: the builder gets `loaded`, `count` and `images` (`index`, `label`). |
+| `GalleryTile` | `id`, `index` | One image of the gallery. A tap opens the viewer, a long press its actions. |
 
 ### Data
 
@@ -223,7 +231,7 @@ A widget imports these libraries:
 | `matches` | For each field: `characters`, `chats`, `presets` and `personas` filtered by its text. |
 | `theme` | The theme's colours: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, `surfaceContainer`, `surfaceHighest`, `accentDeep`, `outline`, and `dark`. |
 | `route` | Where the widget is: `path`, `location`, `params`, `query`. |
-| `screen` | `width`, `height`, `wide` (a tablet or a desktop window), `navHeight` (the tab bar's height, to leave room for it), `fabClearance` (room for the tab bar and a floating button). |
+| `screen` | `width`, `height`, `wide` (a tablet or a desktop window), `navHeight` (the tab bar's height, to leave room for it), `fabClearance` (room for the tab bar and a floating button), `size` (`compact` under 600, `medium` under 840, `expanded`), `top` and `bottom` (the system bars, or a sheet's handle, to keep clear of). |
 | `strings` | The theme's own strings. |
 | `tabs`, `currentTab` | In the `navBar` slot: each tab's `index`, `label` and `active`. |
 
@@ -255,6 +263,11 @@ A widget acts with `event "name" { ... }`:
 | `renameFolder`, `deleteFolder` | `id` | Renames or deletes a folder (asking first). |
 | `toggleFavorite`, `addToFolder`, `exportCharacters`, `hideCharacters`, `deleteCharacters`, `characterActions` | `ids` | Acts on those characters, asking first where Glaze does. `characterActions` opens Glaze's menu for them. |
 | `removeFromFolder` | `ids`, `folder` | Takes them out of a folder. |
+| `viewCharacterArt` | `id` | Shows the art full screen. |
+| `setGroupFavorite` | `id`, `value` | Marks the character and its variations a favorite, or not. |
+| `openGallery`, `addImage` | `id` | Opens all of the character's images, or adds one. |
+| `viewImage` | `id`, `index` | Opens one image full screen. |
+| `sessionActions` | `characterId`, `sessionId` | Export, rename or delete a chat. |
 | `select`, `selectOnly`, `clearSelection` | `ids` | Adds to the selection (toggling), replaces it, or clears it. |
 
 Routes must be paths inside the app. A widget cannot open web pages, read
@@ -390,6 +403,44 @@ widget Tabs = Row(children: [
     )),
 ]);
 ```
+
+### A character's page
+
+```json
+"slots": { "characterPage": "CharacterPage" }
+```
+
+The sheet the library opens for a character draws `CharacterPage` instead
+of Glaze's page, in the same sheet. Catalog previews keep Glaze's own.
+The widget gets `data.character`: what `data.characters` gives for it, and
+
+| Field | What it holds |
+|-------|---------------|
+| `bio` | The creator's notes, for `CharacterBio`. |
+| `nameLong` | The name runs past 40 characters. |
+| `variationLabel` | This variation's name when it has others, else empty. |
+| `hidden`, `tagCount` | Hidden from the library; how many tags. |
+| `historyReady` | The chats have loaded. Until then "no chats" would be a guess. |
+| `chatCount`, `sessions`, `moreSessions` | The latest five chats: `sessionId`, `index`, `title`, `preview`, `time`, `timeAgo`, `messages`, `generating`, `unread`; and whether there are more. |
+| `prompts` | Each filled prompt field: `key`, `label` (a Glaze string for `Tr`), `text`. |
+| `firstMessages`, `firstMessageCount` | The greetings, numbered as the editor numbers them (`number`, `text`). |
+| `hasPrompts` | Any prompt or greeting. |
+
+The page's own events:
+
+| Event | Arguments | What it does |
+|-------|-----------|--------------|
+| `resumeChat` | — | Opens the latest chat, or starts the first. |
+| `newChat` | — | Starts another chat. |
+| `openSession` | `index` | Opens that chat. |
+| `allChats` | — | Lists every chat to pick from. |
+| `importChat` | — | Imports a chat file. |
+| `characterMenu` | — | Glaze's menu for the character: export, update, hide, delete… |
+| `editCharacter` | — | Opens the editor over the page. |
+
+Widgets keep their own small state for what opens and closes, as rfw
+allows: `widget Section { open: false } = ...` and
+`onTap: set state.open = switch state.open { true: false, default: true }`.
 
 ## Colours are separate
 
