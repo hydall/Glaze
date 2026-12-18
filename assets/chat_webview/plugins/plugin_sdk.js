@@ -957,6 +957,9 @@
           post({ type: P + 'reply', id: d.id, result: result });
         });
         return;
+      case 'dock':
+        dockListeners.forEach(function (fn) { try { fn(d); } catch (err) { console.error(err); } });
+        return;
       case 'insets':
         insets = Object.freeze(Object.assign({}, insets, d.insets || {}));
         applyInsetVars();
@@ -1019,7 +1022,7 @@
     };
 
     var rescue = function (el) {
-      if (!el.isConnected) return;
+      if (!el.isConnected || el.hasAttribute('data-glaze-docked')) return;
       var cs = getComputedStyle(el);
       if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility !== 'visible' ||
           cs.pointerEvents === 'none') return;
@@ -1108,6 +1111,176 @@
     });
   }
 
+  /* ---------- Plugin button dock ---------- */
+  // With two or more plugins floating a button over the chat, the host
+  // gathers them under one button of its own and shows them in one window
+  // when it is tapped (AssistiveTouch-like). The buttons stay the plugins'
+  // own: this frame hides its floating buttons while the window is closed,
+  // and lays each over the cell the host gives it while the window is open,
+  // so a tap reaches the plugin's own handler. Nothing of the plugin's own
+  // styles is rewritten: an attribute and a stylesheet move the button, and
+  // letting go of the attribute puts it back where the plugin had it.
+  //
+  // A floating button: a fixed box near the top of the document, between
+  // MIN and MAX px on each side and not much wider than tall. A plugin can
+  // keep one out with `data-glaze-dock="off"`, or bring a bigger one in with
+  // `data-glaze-dock="on"`.
+  var dockListeners = new Set();
+  function dockFloaters() {
+    var MIN = 16, MAX = 96, MAX_ON = 200, MAX_RATIO = 3;
+    var ATTR = 'data-glaze-docked';
+    var keys = new WeakMap();
+    var nextKey = 0;
+    var mode = 'off'; // off | closed | open
+    var slots = {};
+    var list = []; // [{el, key, w, h}]
+    var lastKey = '';
+    var timer = 0;
+    var observer = null;
+
+    var style = document.createElement('style');
+    style.textContent =
+      '[' + ATTR + '="closed"]{opacity:0!important;pointer-events:none!important;transition:none!important;animation:none!important}' +
+      '[' + ATTR + '="closed"] *{pointer-events:none!important}' +
+      '[' + ATTR + '="open"]{position:fixed!important;left:var(--glaze-dock-x)!important;top:var(--glaze-dock-y)!important;' +
+      'right:auto!important;bottom:auto!important;margin:0!important;' +
+      'transform:scale(var(--glaze-dock-s,1))!important;transform-origin:50% 50%!important;' +
+      'transition:none!important;animation:glaze-dock-in .2s ease-out .06s both!important}' +
+      '@keyframes glaze-dock-in{from{opacity:0}to{opacity:1}}';
+    var mountStyle = function () {
+      if (!style.isConnected) (document.head || document.documentElement).appendChild(style);
+    };
+
+    var keyOf = function (el) {
+      var k = keys.get(el);
+      if (!k) { k = 'f' + (++nextKey); keys.set(el, k); }
+      return k;
+    };
+
+    var isFloater = function (el) {
+      if (!el.isConnected || el === document.body) return false;
+      var opt = el.getAttribute('data-glaze-dock');
+      if (opt === 'off') return false;
+      var cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility !== 'visible') return false;
+      // Docked, the box is see-through and takes no taps; the plugin's own
+      // pointer-events are only to be read while it is not.
+      if (!el.hasAttribute(ATTR) && cs.pointerEvents === 'none') return false;
+      // Layout size: a scale the window gives it is not the plugin's.
+      var w = el.offsetWidth, h = el.offsetHeight;
+      var max = opt === 'on' ? MAX_ON : MAX;
+      if (w < MIN || h < MIN || w > max || h > max) return false;
+      return Math.max(w, h) / Math.min(w, h) <= MAX_RATIO;
+    };
+
+    var apply = function () {
+      list.forEach(function (f) {
+        var el = f.el;
+        var slot = mode === 'open' ? slots[f.key] : null;
+        var want = mode === 'off' ? null : slot ? 'open' : 'closed';
+        if (slot) {
+          el.style.setProperty('--glaze-dock-x', (slot.x - f.w / 2) + 'px');
+          el.style.setProperty('--glaze-dock-y', (slot.y - f.h / 2) + 'px');
+          el.style.setProperty('--glaze-dock-s', String(slot.s));
+        }
+        if (want === null) {
+          if (el.hasAttribute(ATTR)) el.removeAttribute(ATTR);
+        } else if (el.getAttribute(ATTR) !== want) {
+          el.setAttribute(ATTR, want);
+        }
+      });
+      // Its own marks are not the plugin's changes, and would only bring
+      // the scan back.
+      if (observer) observer.takeRecords();
+    };
+
+    var release = function (el) {
+      el.removeAttribute(ATTR);
+      ['--glaze-dock-x', '--glaze-dock-y', '--glaze-dock-s'].forEach(function (p) { el.style.removeProperty(p); });
+      if (observer) observer.takeRecords();
+    };
+
+    var scan = function () {
+      timer = 0;
+      var found = [];
+      var walk = function (el, depth) {
+        for (var c = el.firstElementChild; c; c = c.nextElementSibling) {
+          if (c === style || c === document.head) continue;
+          if (c !== document.body && isFloater(c)) { found.push(c); continue; }
+          if (depth < 2) walk(c, depth + 1);
+        }
+      };
+      walk(document.documentElement, -1);
+      var next = found.map(function (el) {
+        return { el: el, key: keyOf(el), w: el.offsetWidth, h: el.offsetHeight };
+      });
+      list.forEach(function (f) {
+        if (next.every(function (n) { return n.el !== f.el; })) release(f.el);
+      });
+      list = next;
+      apply();
+      var report = list.map(function (f) { return { key: f.key, w: f.w, h: f.h }; });
+      var key = JSON.stringify(report);
+      if (key === lastKey) return;
+      lastKey = key;
+      post({ type: P + 'floaters', list: report });
+    };
+    var schedule = function (ms) {
+      clearTimeout(timer);
+      timer = setTimeout(scan, ms);
+    };
+
+    dockListeners.add(function (d) {
+      mode = d.state === 'open' || d.state === 'closed' ? d.state : 'off';
+      slots = {};
+      if (mode === 'open' && d.slots && typeof d.slots === 'object') {
+        Object.keys(d.slots).forEach(function (k) {
+          var v = d.slots[k];
+          if (!v) return;
+          var x = +v.x, y = +v.y, s = +v.s;
+          if (isFinite(x) && isFinite(y)) slots[k] = { x: x, y: y, s: isFinite(s) && s > 0 ? Math.min(1, s) : 1 };
+        });
+      }
+      mountStyle();
+      apply();
+    });
+
+    // In the window a button is tapped, not dragged: its own drag handlers
+    // never see the finger move, and see a tap. The tap closes the window,
+    // after the plugin's own handlers had it.
+    var docked = function (target) {
+      if (mode !== 'open') return null;
+      for (var n = target; n && n.nodeType === 1; n = n.parentElement) {
+        if (n.getAttribute(ATTR) === 'open') return n;
+      }
+      return null;
+    };
+    ['pointermove', 'touchmove', 'mousemove'].forEach(function (type) {
+      window.addEventListener(type, function (e) {
+        if (docked(e.target)) e.stopImmediatePropagation();
+      }, true);
+    });
+    window.addEventListener('pointerup', function (e) {
+      if (!docked(e.target)) return;
+      setTimeout(function () { post({ type: P + 'dockPick' }); }, 60);
+    }, true);
+
+    var watch = function () {
+      mountStyle();
+      observer = new MutationObserver(function (records) {
+        if (records.length) schedule(120);
+      });
+      observer.observe(document.documentElement, {
+        subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'data-glaze-dock'],
+      });
+      schedule(30);
+    };
+    if (document.body) watch();
+    else document.addEventListener('DOMContentLoaded', watch);
+    window.addEventListener('resize', function () { schedule(200); });
+    window.addEventListener('load', function () { schedule(30); });
+  }
+
   /* ---------- Layout reports ---------- */
   if (kind === 'panel') {
     // A chat panel covers the whole page, but only the boxes the plugin
@@ -1178,6 +1351,7 @@
     if (document.documentElement) observe();
     else document.addEventListener('DOMContentLoaded', observe);
     keepFloatersReachable();
+    dockFloaters();
   } else if (kind === 'message') {
     // Message panels sit in the message flow; the host sizes the frame to
     // the content height reported here.

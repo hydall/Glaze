@@ -1950,6 +1950,25 @@ when the insets settle — so one dropped on the status bar or the gesture
 strip stays reachable. The app's header and composer may be overlapped. A box
 taller or wider than that band keeps the off edge on screen; only a panel
 covering the whole viewport is left alone.
+**The plugin button dock.** With the payload's `dock: true` (always, from the
+app) and two or more floating buttons across the chat panels, the host
+gathers them under one button of its own, AssistiveTouch-like: it rests on a
+side edge between the status bar and the composer, is dragged to either edge
+(its place kept in `localStorage`, `glaze.pluginDock`) and fades when left
+alone. A tap opens a window next to it with each button in a cell, named
+after its plugin (the payload entry's `name`). The buttons stay in their
+frames: the SDK (`dockFloaters`) finds them — a fixed box near the top of the
+document, 16–96 px a side and no more than 3:1; `data-glaze-dock="off"` keeps
+one out, `"on"` takes one up to 200 px — and reports `floaters`; the host
+answers each frame with `dock` `off` / `closed` / `open` and, open, the centre
+and scale of each of its buttons' cells. Closed, a button is see-through and
+takes no taps; open, a stylesheet keyed on `data-glaze-docked` lays it over
+its cell without touching the plugin's own styles, and its moves are held
+back so its own drag handlers see a tap. That tap (`dockPick`), a tap outside
+the window or Escape closes it. The window and its backdrop sit under the
+panel frames, the button over them (in the top layer where panels are); in
+the plugin layer the button, or the whole page while the window is open, is
+a hole, and the open dock clips every frame to its boxes.
 
 **The ExtBlocks page** (`extensions/services/page/ext_blocks_page.dart`).
 With the active ExtBlocks preset's `chat_page` permission, `PluginChatHost`

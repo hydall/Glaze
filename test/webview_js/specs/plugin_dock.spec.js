@@ -1,0 +1,257 @@
+// The plugin button dock: with two or more plugins floating a button over
+// the chat, the host gathers them under one button of its own and shows them
+// in one window when it is tapped (AssistiveTouch-like). The buttons stay the
+// plugins' own, in their frames.
+import { test, expect } from '@playwright/test';
+
+const URL = '/test/webview_js/harness/plugins.html';
+const LAYER_URL = '/assets/chat_webview/plugin_layer.html';
+
+async function setup(page, plugins, extra = {}) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.setViewportSize({ width: 400, height: 700 });
+  await page.goto(URL);
+  await page.evaluate(async ({ list, extra }) => {
+    const sdk = await (await fetch('/assets/chat_webview/plugins/plugin_sdk.js')).text();
+    window.glazePlugins.setup({ sdk, compat: {}, plugins: list, dock: true, ...extra });
+  }, { list: plugins, extra });
+  return errors;
+}
+
+async function setupLayer(page, plugins) {
+  await page.setViewportSize({ width: 400, height: 700 });
+  await page.addInitScript(() => {
+    window.__calls = [];
+    window.flutter_inappwebview = {
+      callHandler: async (name, request) => {
+        window.__calls.push({ name, request });
+        return { ok: true, result: null };
+      },
+    };
+  });
+  await page.goto(LAYER_URL);
+  await page.evaluate(async (list) => {
+    const sdk = await (await fetch('/assets/chat_webview/plugins/plugin_sdk.js')).text();
+    return window.glazePlugins.setup({ sdk, compat: {}, plugins: list, layer: 'panels', dock: true });
+  }, plugins);
+}
+
+function plugin(id, html, extra) {
+  return {
+    pluginId: id,
+    name: 'Plugin ' + id.toUpperCase(),
+    compat: null,
+    main: null,
+    panels: [{ id: 'fab', placement: 'chat', html }],
+    config: {},
+    i18n: null,
+    vars: { chat: {}, global: {} },
+    storage: {},
+    methods: ['ui.toast'],
+    events: [],
+    messageActions: [],
+    ...extra,
+  };
+}
+
+// A floating button the way plugins write one: fixed, inline left/top, a
+// toast on click.
+function fab(id, left, top, attrs = '') {
+  return plugin(id, `<button id="fab" ${attrs} style="position:fixed;left:${left}px;top:${top}px;width:48px;height:48px;border:0;background:#7b5cd6" onclick="glaze.ui.toast('${id}')">${id}</button>`);
+}
+
+// One moved by its own pointer handlers, the way draggable buttons are.
+function draggableFab(id, left, top) {
+  return plugin(id, `
+    <div id="fab" style="position:fixed;left:${left}px;top:${top}px;width:56px;height:56px;background:#7b5cd6"></div>
+    <script>
+      const b = document.getElementById('fab');
+      let start = null, moved = false;
+      b.addEventListener('pointerdown', (e) => {
+        start = { x: e.clientX, y: e.clientY, left: b.offsetLeft, top: b.offsetTop };
+        moved = false;
+        b.setPointerCapture(e.pointerId);
+      });
+      b.addEventListener('pointermove', (e) => {
+        if (!start) return;
+        moved = true;
+        b.style.left = start.left + e.clientX - start.x + 'px';
+        b.style.top = start.top + e.clientY - start.y + 'px';
+      });
+      b.addEventListener('pointerup', () => {
+        if (start && !moved) glaze.ui.toast('${id} tapped');
+        start = null;
+      });
+    <\/script>`);
+}
+
+const toasts = (page) => page.evaluate(() =>
+  window.__calls.filter((c) => c.request && c.request.method === 'ui.toast').map((c) => c.request.params[0]));
+
+const handlerCalls = (page, name) =>
+  page.evaluate((n) => window.__calls.filter((c) => c.name === n).map((c) => c.request), name);
+
+const inner = (page, id) => page.frameLocator(`iframe[data-glaze-plugin="${id}"]`).frameLocator('iframe');
+
+const fabState = (page, id) => inner(page, id).locator('#fab').evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  const cs = getComputedStyle(el);
+  return {
+    docked: el.getAttribute('data-glaze-docked'),
+    opacity: cs.opacity,
+    x: Math.round(r.left + r.width / 2),
+    y: Math.round(r.top + r.height / 2),
+    left: el.style.left,
+    top: el.style.top,
+  };
+});
+
+// The dock's button: the host's only <button aria-label="Plugins">.
+const dockButton = (page) => page.locator('button[aria-label="Plugins"]');
+const dockWindow = (page) => page.locator('[role="menu"]');
+
+test('one plugin button is left alone', async ({ page }) => {
+  const errors = await setup(page, [fab('a', 100, 200)]);
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="a"]').evaluate((el) => el.style.clipPath)).toContain('path(');
+  await page.waitForTimeout(300);
+  expect(await dockButton(page).count()).toBe(0);
+  expect((await fabState(page, 'a')).docked).toBe(null);
+  await page.mouse.click(124, 224);
+  await expect.poll(() => toasts(page)).toEqual(['a']);
+  expect(errors).toEqual([]);
+});
+
+test('two plugin buttons go under one, and open in its window', async ({ page }) => {
+  const errors = await setup(page, [fab('a', 100, 200), fab('b', 300, 400)]);
+  await expect(dockButton(page)).toBeVisible();
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('closed');
+  await expect.poll(async () => (await fabState(page, 'b')).docked).toBe('closed');
+  expect((await fabState(page, 'a')).opacity).toBe('0');
+  // Hidden, they take no taps: the chat under them gets it.
+  await page.mouse.click(124, 224);
+  await page.waitForTimeout(200);
+  expect(await toasts(page)).toEqual([]);
+  expect(await page.evaluate(() => window.__underClicks)).toBe(1);
+
+  // At rest on the right edge.
+  const btn = await dockButton(page).boundingBox();
+  expect(btn.x + btn.width).toBe(392);
+
+  await dockButton(page).click();
+  await expect(dockWindow(page)).toBeVisible();
+  // The window stands in for the button while it is open.
+  await expect(dockButton(page)).toHaveCSS('opacity', '0');
+  await expect(dockWindow(page)).toContainText('Plugin A');
+  await expect(dockWindow(page)).toContainText('Plugin B');
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('open');
+  await expect.poll(async () => (await fabState(page, 'b')).docked).toBe('open');
+  const a = await fabState(page, 'a');
+  const b = await fabState(page, 'b');
+  // Side by side in one row, inside the window, the plugin's own place kept.
+  expect(a.y).toBe(b.y);
+  expect(b.x - a.x).toBe(84);
+  expect(a.left).toBe('100px');
+  const win = await dockWindow(page).boundingBox();
+  expect(a.x).toBeGreaterThan(win.x);
+  expect(b.x).toBeLessThan(win.x + win.width);
+
+  // A tap is the plugin's own, and closes the window.
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="b"]').evaluate((el) => el.style.clipPath)).toContain('path(');
+  await page.mouse.click(b.x, b.y);
+  await expect.poll(() => toasts(page)).toEqual(['b']);
+  await expect.poll(async () => (await fabState(page, 'b')).docked).toBe('closed');
+  await expect(dockWindow(page)).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('a tap outside the window closes it', async ({ page }) => {
+  await setup(page, [fab('a', 100, 200), fab('b', 300, 400)]);
+  await dockButton(page).click();
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('open');
+  await page.mouse.click(20, 650);
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('closed');
+  await expect(dockWindow(page)).toBeHidden();
+  expect(await toasts(page)).toEqual([]);
+});
+
+test('a draggable button is tapped in the window, not dragged', async ({ page }) => {
+  await setup(page, [draggableFab('a', 100, 200), fab('b', 300, 400)]);
+  await dockButton(page).click();
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('open');
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="a"]').evaluate((el) => el.style.clipPath)).toContain('path(');
+  const a = await fabState(page, 'a');
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 3, a.y + 2, { steps: 3 });
+  await page.mouse.up();
+  await expect.poll(() => toasts(page)).toEqual(['a tapped']);
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('closed');
+  const after = await fabState(page, 'a');
+  expect([after.left, after.top]).toEqual(['100px', '200px']);
+});
+
+test('the dock button is dragged to the other edge and stays there', async ({ page }) => {
+  await setup(page, [fab('a', 100, 200), fab('b', 300, 400)]);
+  const box = await dockButton(page).boundingBox();
+  await page.mouse.move(box.x + 28, box.y + 28);
+  await page.mouse.down();
+  await page.mouse.move(120, 300, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await dockButton(page).boundingBox()).x).toBe(8);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('glaze.pluginDock')).side)).toBe('left');
+  // A drag is not a tap.
+  await expect(dockWindow(page)).toBeHidden();
+});
+
+test('buttons the plugin keeps out, and windows, are not docked', async ({ page }) => {
+  await setup(page, [
+    fab('a', 100, 200, 'data-glaze-dock="off"'),
+    fab('b', 300, 400),
+    plugin('c', '<div id="fab" style="position:fixed;left:20px;top:300px;width:300px;height:200px;background:#333"></div>'),
+  ]);
+  await page.waitForTimeout(400);
+  expect(await dockButton(page).count()).toBe(0);
+  expect((await fabState(page, 'a')).docked).toBe(null);
+  expect((await fabState(page, 'b')).docked).toBe(null);
+  expect((await fabState(page, 'c')).docked).toBe(null);
+});
+
+test('a button that goes away undocks the last one', async ({ page }) => {
+  await setup(page, [fab('a', 100, 200), fab('b', 300, 400)]);
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('closed');
+  await inner(page, 'b').locator('#fab').evaluate((el) => { el.style.display = 'none'; });
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe(null);
+  await expect(dockButton(page)).toBeHidden();
+  // Back, it takes taps again.
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="a"]').evaluate((el) => el.style.clipPath)).toContain('path(');
+  await page.mouse.click(124, 224);
+  await expect.poll(() => toasts(page)).toEqual(['a']);
+});
+
+test('without the dock flag every button stays its own', async ({ page }) => {
+  await setup(page, [fab('a', 100, 200), fab('b', 300, 400)], { dock: false });
+  await page.waitForTimeout(400);
+  expect(await dockButton(page).count()).toBe(0);
+  expect((await fabState(page, 'a')).docked).toBe(null);
+});
+
+test('in the plugin layer the dock takes taps where it is', async ({ page }) => {
+  await setupLayer(page, [fab('a', 100, 200), fab('b', 300, 400)]);
+  await expect(dockButton(page)).toBeVisible();
+  const box = await dockButton(page).boundingBox();
+  await expect.poll(async () => (await handlerCalls(page, 'pluginHoles')).at(-1))
+    .toEqual([[box.x, box.y, 56, 56]]);
+  await dockButton(page).click();
+  // Open, the whole page: a tap anywhere outside the window closes it.
+  await expect.poll(async () => (await handlerCalls(page, 'pluginHoles')).at(-1))
+    .toContainEqual([0, 0, 400, 700]);
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('open');
+  // Both frames are clipped to their buttons, so the gaps are the dock's.
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="a"]').evaluate((el) => el.style.clipPath)).toContain('path(');
+  const a = await fabState(page, 'a');
+  await page.mouse.click(a.x, a.y);
+  await expect.poll(() => toasts(page)).toEqual(['a']);
+  await expect.poll(async () => (await handlerCalls(page, 'pluginHoles')).at(-1))
+    .toEqual([[box.x, box.y, 56, 56]]);
+});
