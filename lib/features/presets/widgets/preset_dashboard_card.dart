@@ -384,7 +384,7 @@ class PresetDotsButton extends StatelessWidget {
 // ─── PresetUtilButton ─────────────────────────────────────────────────────────
 
 /// Round utility button in the dashboard's utils row, with an optional red
-/// count bubble (regex scripts on a plain preset, enabled agents on an agentic
+/// count bubble (enabled regex scripts on a plain preset, enabled agents on an agentic
 /// one).
 class PresetUtilButton extends StatelessWidget {
   final IconData icon;
