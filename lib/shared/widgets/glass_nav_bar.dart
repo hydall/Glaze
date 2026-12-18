@@ -1,4 +1,3 @@
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +9,7 @@ import '../theme/app_layout.dart';
 import '../theme/theme_widgets/theme_widget_view.dart';
 import 'glass_surface.dart';
 import 'nav_tab_button.dart';
+import '../shell/shell_tabs.dart';
 
 /// The shell's tab bar along the bottom of a phone held upright.
 class GlassNavBar extends ConsumerStatefulWidget {
@@ -48,17 +48,18 @@ class _GlassNavBarState extends ConsumerState<GlassNavBar> {
     // own stays underneath as its `Original`. Measured either way: screens
     // pad their bodies by the bar's height.
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    final tabs = watchShellTabs(context, ref);
     return KeyedSubtree(
       key: _key,
       child: ThemeSlot(
         slot: 'navBar',
         extra: <String, Object>{
           'tabs': <Object>[
-            for (var i = 0; i < kNavTabItems.length; i++)
+            for (final tab in tabs)
               <String, Object>{
-                'index': i,
-                'label': kNavTabItems[i].labelKey.tr(),
-                'active': i == widget.currentIndex,
+                'index': tab.branch,
+                'label': tab.item.text,
+                'active': tab.branch == widget.currentIndex,
               },
           ],
           'currentTab': widget.currentIndex,
@@ -66,7 +67,10 @@ class _GlassNavBarState extends ConsumerState<GlassNavBar> {
         onEvent: (name, args) {
           if (name != 'selectTab') return false;
           final index = args['index'];
-          if (index is int && index >= 0 && index < kNavTabItems.length) {
+          final branches = {
+            for (final tab in tabs) tab.branch,
+          };
+          if (index is int && branches.contains(index)) {
             handleNavTabTap(
               context,
               ref,
@@ -273,22 +277,29 @@ List<Widget> _buttons(
   required EdgeInsets padding,
   bool expand = false,
   bool capsule = false,
-}) => List.generate(kNavTabItems.length, (i) {
-  final button = NavTabButton(
-    item: kNavTabItems[i],
-    isActive: i == currentIndex,
-    padding: padding,
-    capsule: capsule,
-    onTap: () => handleNavTabTap(
-      context,
-      ref,
-      index: i,
-      currentIndex: currentIndex,
-      onTap: onTap,
+}) => [
+  // The active theme's tabs, or Glaze's four (shell_tabs.dart).
+  for (final tab in watchShellTabs(context, ref))
+    GuideAnchor(
+      id: tab.branch < kNavTabItems.length ? GuideIds.navTab(tab.branch) : null,
+      child: _maybeExpand(
+        expand,
+        NavTabButton(
+          item: tab.item,
+          isActive: tab.branch == currentIndex,
+          padding: padding,
+          capsule: capsule,
+          onTap: () => handleNavTabTap(
+            context,
+            ref,
+            index: tab.branch,
+            currentIndex: currentIndex,
+            onTap: onTap,
+          ),
+        ),
+      ),
     ),
-  );
-  return GuideAnchor(
-    id: GuideIds.navTab(i),
-    child: expand ? SizedBox(width: double.infinity, child: button) : button,
-  );
-});
+];
+
+Widget _maybeExpand(bool expand, Widget button) =>
+    expand ? SizedBox(width: double.infinity, child: button) : button;

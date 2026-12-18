@@ -19,6 +19,8 @@ import 'package:flutter/foundation.dart';
 /// "screens": { "/characters": { "widget": "Home" } },
 /// "pages": { "setup": "SetupPage" },
 /// "slots": { "navBar": "TabBar" },
+/// "tabs": [ { "glaze": "chats" }, { "page": "setup", "label": "setup",
+///            "icon": "tools" }, { "glaze": "menu" } ],
 /// "strings": { "en": { "hello": "Hello" }, "ru": { "hello": "Привет" } }
 /// ```
 ///
@@ -41,15 +43,22 @@ class ThemeWidgetsSpec {
   /// `data.strings` in the user's language (English when it has none).
   final Map<String, Map<String, String>> strings;
 
+  /// The tab bar's tabs in order, or empty for Glaze's four. A tab is one of
+  /// Glaze's ([kGlazeTabs]) or one of the theme's [pages].
+  final List<ThemeTab> tabs;
+
   const ThemeWidgetsSpec({
     this.source = '',
     this.pages = const {},
     this.slots = const {},
     this.strings = const {},
+    this.tabs = const [],
   });
 
   static const empty = ThemeWidgetsSpec();
 
+  /// No widget source: the theme draws nothing of its own (its [tabs] may
+  /// still rearrange Glaze's).
   bool get isEmpty => source.trim().isEmpty;
 
   /// Reads the theme-widget keys of a sanitized `layout.app` object.
@@ -57,6 +66,10 @@ class ThemeWidgetsSpec {
     final clean = sanitize(json);
     if (clean.isEmpty) return empty;
     return ThemeWidgetsSpec(
+      tabs: [
+        for (final t in (clean['tabs'] as List?) ?? const [])
+          ThemeTab._fromClean(t as Map<String, dynamic>),
+      ],
       source: clean['widgets'] as String? ?? '',
       pages: _stringMap(clean['pages']),
       slots: _stringMap(clean['slots']),
@@ -72,6 +85,7 @@ class ThemeWidgetsSpec {
     if (pages.isNotEmpty) 'pages': pages,
     if (slots.isNotEmpty) 'slots': slots,
     if (strings.isNotEmpty) 'strings': strings,
+    if (tabs.isNotEmpty) 'tabs': [for (final t in tabs) t.toJson()],
   };
 
   /// The strings for [languageCode], English, or none.
@@ -115,7 +129,43 @@ class ThemeWidgetsSpec {
     if (slots.isNotEmpty) out['slots'] = slots;
     final strings = _cleanStrings(raw['strings']);
     if (strings.isNotEmpty) out['strings'] = strings;
+    final tabs = _cleanTabs(raw['tabs']);
+    if (tabs.isNotEmpty) out['tabs'] = tabs;
     return out;
+  }
+
+  /// Tabs: each Glaze tab at most once, at most [kMaxThemePageTabs] page
+  /// tabs, [kMaxThemeTabs] in all. Fewer than two leaves Glaze's own.
+  static List<Map<String, dynamic>> _cleanTabs(Object? raw) {
+    if (raw is! List) return const [];
+    final out = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    var pageTabs = 0;
+    for (final entry in raw) {
+      if (out.length >= kMaxThemeTabs) break;
+      if (entry is! Map) continue;
+      final glaze = entry['glaze'];
+      final page = entry['page'];
+      final tab = <String, dynamic>{};
+      if (glaze is String && kGlazeTabs.containsKey(glaze)) {
+        if (!seen.add(glaze)) continue;
+        tab['glaze'] = glaze;
+      } else if (page is String && _name.hasMatch(page)) {
+        if (pageTabs >= kMaxThemePageTabs) continue;
+        pageTabs++;
+        tab['page'] = page;
+      } else {
+        continue;
+      }
+      for (final key in const ['label', 'icon']) {
+        final v = entry[key];
+        if (v is String && v.trim().isNotEmpty && v.length <= 40) {
+          tab[key] = v.trim();
+        }
+      }
+      out.add(tab);
+    }
+    return out.length >= 2 ? out : const [];
   }
 
   static final _urlScheme = RegExp(
@@ -175,12 +225,19 @@ class ThemeWidgetsSpec {
       other.source == source &&
       mapEquals(other.pages, pages) &&
       mapEquals(other.slots, slots) &&
+      listEquals(other.tabs, tabs) &&
       other.strings.length == strings.length &&
       strings.entries.every((e) => mapEquals(other.strings[e.key], e.value));
 
   @override
   int get hashCode =>
-      Object.hash(source, jsonEncode(pages), jsonEncode(slots), strings.length);
+      Object.hash(
+        source,
+        jsonEncode(pages),
+        jsonEncode(slots),
+        strings.length,
+        Object.hashAll(tabs),
+      );
 }
 
 /// Parts of Glaze's own chrome a theme may draw itself.
@@ -189,3 +246,54 @@ class ThemeWidgetsSpec {
 ///   widget gets `data.tabs` (`index`, `label`, `active`) and fires
 ///   `selectTab` with `{index}`.
 const kThemeSlots = {'navBar'};
+
+/// Glaze's own tabs a theme may list, by the name it lists them with, with
+/// their shell branch.
+const kGlazeTabs = {'chats': 0, 'characters': 1, 'tools': 2, 'menu': 3};
+
+/// Most tabs a theme's tab bar may have, and most of them its own pages.
+const kMaxThemeTabs = 6;
+const kMaxThemePageTabs = 4;
+
+/// One tab of a theme's tab bar.
+@immutable
+class ThemeTab {
+  /// One of [kGlazeTabs], or null for a page tab.
+  final String? glaze;
+
+  /// The theme page ([ThemeWidgetsSpec.pages]) this tab shows, or null.
+  final String? page;
+
+  /// A key of the theme's strings, or the label itself; null keeps Glaze's.
+  final String? label;
+
+  /// A `GlazeIcon` name; null keeps Glaze's icon (a page tab gets a dot).
+  final String? icon;
+
+  const ThemeTab({this.glaze, this.page, this.label, this.icon});
+
+  factory ThemeTab._fromClean(Map<String, dynamic> json) => ThemeTab(
+    glaze: json['glaze'] as String?,
+    page: json['page'] as String?,
+    label: json['label'] as String?,
+    icon: json['icon'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'glaze': ?glaze,
+    'page': ?page,
+    'label': ?label,
+    'icon': ?icon,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ThemeTab &&
+      other.glaze == glaze &&
+      other.page == page &&
+      other.label == label &&
+      other.icon == icon;
+
+  @override
+  int get hashCode => Object.hash(glaze, page, label, icon);
+}

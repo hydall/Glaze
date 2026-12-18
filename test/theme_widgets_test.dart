@@ -156,13 +156,32 @@ void main() {
       '      ]),',
       '    )),',
       ']);',
+      '',
+      'widget Library = Column(children: [',
+      '  SearchField(id: "q", hint: "Search"),',
+      '  Expanded(child: ListView(children: [',
+      '    ...for c in data.matches.q.characters:',
+      '      ListItem(',
+      '        title: c.name,',
+      '        leading: CharacterAvatar(id: c.id, size: 40.0),',
+      '        onTap: event "openChat" { characterId: c.id },',
+      '      ),',
+      '    ...for p in data.personas:',
+      '      ListItem(',
+      '        title: p.name,',
+      '        leading: PersonaAvatar(id: p.id, size: 32.0),',
+      '        selected: p.active,',
+      '        onTap: event "selectPersona" { id: p.id },',
+      '      ),',
+      '  ])),',
+      ']);',
     ];
     final spec = GlazeAppLayout.fromJson(
       GlazeAppLayout.sanitize({'widgets': docs}),
     ).widgets;
     final runtime = ThemeWidgetRuntime.of(spec)!;
     expect(runtime.error, isNull);
-    expect(runtime.widgetNames, {'Chats', 'Tabs'});
+    expect(runtime.widgetNames, {'Chats', 'Tabs', 'Library'});
   });
 
   test('theme images load only what the theme bundles', () {

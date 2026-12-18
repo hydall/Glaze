@@ -7,11 +7,14 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:rfw/rfw.dart';
 
 import '../../../core/state/character_provider.dart';
+import '../../../features/personas/persona_list_provider.dart';
 import '../../../core/utils/platform_paths.dart';
 import '../../widgets/glass_surface.dart';
 import '../../widgets/glaze_list_item.dart';
 import '../../widgets/glaze_scaffold.dart';
 import '../../widgets/glaze_spinner.dart';
+import '../../widgets/glaze_text_field.dart';
+import '../../widgets/picker_search_field.dart';
 import '../../widgets/menu_group.dart';
 import '../../widgets/nav_tab_button.dart';
 
@@ -30,6 +33,14 @@ import '../../widgets/nav_tab_button.dart';
 /// | `GlazeIcon` | `name` ([kGlazeIconNames]), `size`, `color` |
 /// | `TabIcon` | `index`, `size`, `color` : the icon of Glaze's tab `index` |
 /// | `Spinner` | `size`, `color` |
+/// | `TextField` | `id`, `hint`, `label`, `value`, `lines`, `onChanged`, `onSubmitted` |
+/// | `SearchField` | `id`, `hint`, `onSubmitted` |
+/// | `PersonaAvatar` | `id`, `size`, `radius` |
+///
+/// A field keeps its text under its `id`: the widget reads it back as
+/// `data.inputs.<id>`, and `data.matches.<id>` holds the library filtered by
+/// it (theme_widget_view.dart). `onChanged` and `onSubmitted` fire their
+/// event with the text added as `value`.
 ///
 /// Everything a widget shows comes from data Glaze hands it
 /// (theme_widget_data.dart) or from the theme itself; nothing here reaches
@@ -118,6 +129,26 @@ final Map<String, LocalWidgetBuilder> _widgets = {
       colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
     );
   },
+  'TextField': (context, source) => _ThemeField(
+    id: source.v<String>(['id']) ?? '',
+    hint: source.v<String>(['hint']),
+    label: source.v<String>(['label']),
+    initial: source.v<String>(['value']),
+    lines: (source.v<int>(['lines']) ?? 1).clamp(1, 20),
+    onChanged: _textHandler(source, 'onChanged'),
+    onSubmitted: _textHandler(source, 'onSubmitted'),
+  ),
+  'SearchField': (context, source) => _ThemeField(
+    id: source.v<String>(['id']) ?? '',
+    hint: source.v<String>(['hint']),
+    search: true,
+    onSubmitted: _textHandler(source, 'onSubmitted'),
+  ),
+  'PersonaAvatar': (context, source) => _PersonaAvatar(
+    id: source.v<String>(['id']) ?? '',
+    size: source.v<double>(['size']) ?? 40,
+    radius: source.v<double>(['radius']),
+  ),
   'Spinner': (context, source) => GlazeSpinner(
     size: source.v<double>(['size']),
     color: ArgumentDecoders.color(source, ['color']),
@@ -183,6 +214,9 @@ const Map<String, IconData> _icons = {
 /// Names `GlazeIcon` accepts.
 Iterable<String> get kGlazeIconNames => _icons.keys;
 
+/// The `GlazeIcon` named [name], or null.
+IconData? glazeIconNamed(String? name) => _icons[name];
+
 /// What a theme's image `source` may load: an image the theme bundles as a
 /// `data:` URI, or one of the app's own assets. Anything else (a URL, a
 /// path on disk) loads nothing.
@@ -241,17 +275,42 @@ class _CharacterAvatar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final character = ref.watch(characterByIdProvider(id));
     final path = character?.avatarPath;
-    final resolved = path == null || path.isEmpty
-        ? null
-        : resolveGlazeThumbnailPath(path);
+    return _Avatar(
+      name: character?.name,
+      path: path == null || path.isEmpty
+          ? null
+          : resolveGlazeThumbnailPath(path),
+      size: size,
+      radius: radius,
+    );
+  }
+}
+
+/// A round picture from disk, or the name's first letter.
+class _Avatar extends StatelessWidget {
+  const _Avatar({
+    required this.name,
+    required this.path,
+    required this.size,
+    this.radius,
+  });
+
+  final String? name;
+  final String? path;
+  final double size;
+  final double? radius;
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final Widget image = resolved == null
+    final resolved = path;
+    final Widget image = resolved == null || resolved.isEmpty
         ? ColoredBox(
             color: scheme.surfaceContainerHighest,
             child: Center(
               child: Text(
-                (character?.name.characters.firstOrNull ?? '?').toUpperCase(),
+                (name?.characters.firstOrNull ?? '?').toUpperCase(),
                 style: TextStyle(
                   fontSize: size * 0.4,
                   color: scheme.onSurfaceVariant,
@@ -275,6 +334,136 @@ class _CharacterAvatar extends ConsumerWidget {
         borderRadius: BorderRadius.circular(radius ?? size / 2),
         child: image,
       ),
+    );
+  }
+}
+
+ValueChanged<String>? _textHandler(DataSource source, String key) =>
+    source.handler<ValueChanged<String>>(
+      [key],
+      (trigger) => (value) => trigger(<String, Object>{'value': value}),
+    );
+
+/// Where a theme's fields keep their text: the view that draws the widget
+/// (theme_widget_view.dart) provides one.
+class ThemeInputs extends InheritedWidget {
+  const ThemeInputs({
+    super.key,
+    required this.values,
+    required this.onInput,
+    required super.child,
+  });
+
+  final Map<String, String> values;
+  final void Function(String id, String text) onInput;
+
+  static ThemeInputs? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<ThemeInputs>();
+
+  @override
+  bool updateShouldNotify(ThemeInputs oldWidget) => false;
+}
+
+/// Most characters a theme field holds.
+const _maxFieldLength = 2000;
+
+class _ThemeField extends StatefulWidget {
+  const _ThemeField({
+    required this.id,
+    this.hint,
+    this.label,
+    this.initial,
+    this.lines = 1,
+    this.search = false,
+    this.onChanged,
+    this.onSubmitted,
+  });
+
+  final String id;
+  final String? hint;
+  final String? label;
+  final String? initial;
+  final int lines;
+  final bool search;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  State<_ThemeField> createState() => _ThemeFieldState();
+}
+
+class _ThemeFieldState extends State<_ThemeField> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    final inputs = ThemeInputs.maybeOf(context);
+    final kept = inputs?.values[widget.id];
+    _controller = TextEditingController(text: kept ?? widget.initial ?? '');
+    if (kept == null && widget.id.isNotEmpty && inputs != null) {
+      // Registers the field, so `data.matches.<id>` exists before any typing.
+      final text = _controller.text;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => inputs.onInput(widget.id, text),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _changed(String text) {
+    if (widget.id.isNotEmpty) {
+      ThemeInputs.maybeOf(context)?.onInput(widget.id, text);
+    }
+    widget.onChanged?.call(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.search) {
+      return PickerSearchField(
+        controller: _controller,
+        hint: widget.hint ?? '',
+        onChanged: _changed,
+      );
+    }
+    return GlazeTextField(
+      controller: _controller,
+      hint: widget.hint,
+      label: widget.label,
+      maxLines: widget.lines,
+      minLines: widget.lines > 1 ? 1 : null,
+      onChanged: (text) => _changed(
+        text.length > _maxFieldLength
+            ? text.substring(0, _maxFieldLength)
+            : text,
+      ),
+      onSubmitted: widget.onSubmitted,
+    );
+  }
+}
+
+class _PersonaAvatar extends ConsumerWidget {
+  const _PersonaAvatar({required this.id, required this.size, this.radius});
+
+  final String id;
+  final double size;
+  final double? radius;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final personas = ref.watch(personaListProvider).value ?? const [];
+    final persona = personas.where((p) => p.id == id).firstOrNull;
+    return _Avatar(
+      name: persona?.name,
+      path: resolveGlazeFilePath(persona?.avatarPath?.trim()),
+      size: size,
+      radius: radius,
     );
   }
 }

@@ -158,6 +158,7 @@ widgets, feeds them the reader's data and does what their buttons ask.
 | `pages` | Pages of the theme's own, by name: `{"setup": "SetupPage"}` is opened at `/t/setup`. |
 | `slots` | Parts of Glaze's chrome the theme draws itself. Today: `navBar`, the phone's tab bar. |
 | `strings` | The theme's own strings by language (`en`, `ru`…), handed to its widgets as `data.strings` in the reader's language, English otherwise. |
+| `tabs` | The tab bar's tabs, in order (see below). |
 
 A source with a mistake in it is ignored as a whole: Glaze draws its own
 screens and notes the error in **More → Logs & crashes**. Numbers that are sizes are
@@ -184,6 +185,9 @@ A widget imports these libraries:
 | `MenuGroup` | `header`, `description`, `items` | A settings group. |
 | `ListItem` | `title`, `subtitle`, `leading`, `trailing`, `selected`, `onTap` | A list row. |
 | `CharacterAvatar` | `id`, `size`, `radius` | A character's picture. |
+| `PersonaAvatar` | `id`, `size`, `radius` | A persona's picture. |
+| `TextField` | `id`, `hint`, `label`, `value`, `lines`, `onChanged`, `onSubmitted` | A text field. Its text is kept under `id` (see below). |
+| `SearchField` | `id`, `hint`, `onSubmitted` | A search field, kept under `id` like `TextField`. |
 | `GlazeIcon` | `name`, `size`, `color` | An icon by name: `add`, `back`, `search`, `settings`, `chat`, `chats`, `person`, `people`, `book`, `star`, `heart`, `edit`, `delete`, `image`, `palette`, `api`, `cloud`, `info`, `help`, `home`, `grid`, `list`, `tools`, `magic`, `memory`, `send`, `more`, `menu`, `close`, `check`, `chevron_right` and more. |
 | `TabIcon` | `index`, `size`, `color` | The icon of Glaze's tab `index`. |
 | `Spinner` | `size`, `color` | A loading spinner. |
@@ -194,9 +198,13 @@ A widget imports these libraries:
 |---------|---------------|
 | `characters` | The library: `id`, `name`, `creator`, `tags`, `fav`, `updatedAt`. |
 | `chats` | Chats, newest first: `sessionId`, `characterId`, `characterName`, `name`, `preview`, `time`, `messages`, `index`. |
+| `presets` | Presets: `id`, `name`, `author`, `active`. |
+| `personas` | Personas: `id`, `name`, `active` (the global persona). |
+| `inputs` | The text of each field, by its `id`. |
+| `matches` | For each field: `characters`, `chats`, `presets` and `personas` filtered by its text. |
 | `theme` | The theme's colours: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, and `dark`. |
 | `route` | Where the widget is: `path`, `location`, `params`, `query`. |
-| `screen` | `width`, `height`, `wide` (a tablet or a desktop window). |
+| `screen` | `width`, `height`, `wide` (a tablet or a desktop window), `navHeight` (the tab bar's height, to leave room for it). |
 | `strings` | The theme's own strings. |
 | `tabs`, `currentTab` | In the `navBar` slot: each tab's `index`, `label` and `active`. |
 
@@ -210,11 +218,66 @@ A widget acts with `event "name" { ... }`:
 | `push` | `to` | Opens an app route on top, with a way back. |
 | `back` | — | Closes the current page. |
 | `openChat` | `characterId`, `session` (optional) | Opens a character's chat. |
+| `selectPreset` | `id` | Makes a preset active (and turns Studio off). |
+| `selectPersona` | `id` | Makes a persona the global one; without `id`, clears it. |
+| `clearInput` | `id` | Empties a field. |
 | `selectTab` | `index` | In the `navBar` slot: switches the tab. |
 
 Routes must be paths inside the app. A widget cannot open web pages, read
 files or change settings: it shows what Glaze hands it and asks Glaze to
 navigate.
+
+### Fields and search
+
+A field keeps its text under its `id`. Glaze hands it back as
+`data.inputs.<id>`, and the lists filtered by it as `data.matches.<id>`:
+names, tags, creators and last messages are searched, case aside. An empty
+field matches everything.
+
+```
+widget Library = Column(children: [
+  SearchField(id: "q", hint: "Search"),
+  Expanded(child: ListView(children: [
+    ...for c in data.matches.q.characters:
+      ListItem(
+        title: c.name,
+        leading: CharacterAvatar(id: c.id, size: 40.0),
+        onTap: event "openChat" { characterId: c.id },
+      ),
+  ])),
+]);
+```
+
+Presets and personas are picked the same way:
+
+```
+...for p in data.personas:
+  ListItem(
+    title: p.name,
+    leading: PersonaAvatar(id: p.id, size: 32.0),
+    selected: p.active,
+    onTap: event "selectPersona" { id: p.id },
+  ),
+```
+
+### Your own tabs
+
+`tabs` replaces the tab bar's tabs. Each is a Glaze tab (`chats`,
+`characters`, `tools`, `menu`) or one of the theme's `pages`, with an
+optional `label` (a theme string or plain text) and `icon` (a `GlazeIcon`
+name). A theme lists 2 to 6 tabs, at most 4 of them pages; Glaze tabs it
+leaves out are hidden from the bar.
+
+```json
+"pages": { "setup": "SetupPage" },
+"tabs": [
+  { "glaze": "chats" },
+  { "page": "setup", "label": "setup", "icon": "tools" },
+  { "glaze": "menu", "label": "More" }
+]
+```
+
+On a desktop the sidebar keeps Glaze's own navigation.
 
 ### The tab bar
 

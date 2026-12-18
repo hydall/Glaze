@@ -398,6 +398,7 @@ draws them natively. Code: `lib/shared/theme/theme_widgets/`.
   "screens": { "/": { "widget": "Home" } },
   "pages":   { "setup": "SetupPage" },
   "slots":   { "navBar": "TabBar" },
+  "tabs":    [ { "glaze": "chats" }, { "page": "setup", "label": "setup", "icon": "tools" } ],
   "strings": { "en": { "hello": "Hello" }, "ru": { "hello": "Привет" } }
 } }
 ```
@@ -409,6 +410,7 @@ draws them natively. Code: `lib/shared/theme/theme_widgets/`.
 | `pages` | The theme's own pages, opened at `/t/<name>` (`kThemePageRoute`). |
 | `slots` | Parts of the chrome the theme draws itself (`kThemeSlots`): `navBar`. |
 | `strings` | The theme's strings by language, handed over as `data.strings`. |
+| `tabs` | The tab bar: Glaze tabs (`chats`, `characters`, `tools`, `menu`) and theme pages, in order, each with an optional `label` and `icon`. 2–6 tabs, at most 4 pages. |
 
 How it is wired:
 
@@ -420,21 +422,36 @@ How it is wired:
   `core.widgets` (rfw's, with `Image` limited to `data:` URIs and app
   assets), `core.material`, and `glaze` (`glaze_widget_catalog.dart`). A
   source that does not parse is logged and draws nothing of its own.
+- Tabs: `resolveShellTabs` (`lib/shared/shell/shell_tabs.dart`) turns
+  `tabs` into the bar's tabs; `GlassNavBar` and `GlassNavRail` draw them.
+  The shell has four extra branches (4–7) at `/tab/0` … `/tab/3` for theme
+  page tabs; `shellBranchForLocation` maps them, `themeTabPage` finds the
+  page. Glaze tabs a theme leaves out are hidden, their routes still open.
+  The desktop sidebar keeps Glaze's own navigation.
 - `ThemeScreen` (`theme_widget_view.dart`) wraps every page the router builds
-  (the page helpers in `router.dart` and the two tab builders). It draws the
+  (the page helpers in `router.dart` and the tab builders). It draws the
   theme's widget for the page's route, or Glaze's screen when there is none.
   `ThemeSlot` does the same for a chrome part (`GlassNavBar` uses it for
   `navBar`).
 - `ThemeWidgetView` hands the widget its data (`theme_widget_data.dart`:
-  `characters`, `chats`, `theme` colours, `route`, `screen`, `strings`, plus
-  a slot's own, e.g. `tabs`) and answers its events: `go {to}`,
-  `push {to}`, `back`, `openChat {characterId, session?}`, plus a slot's own
+  `characters`, `chats`, `presets`, `personas`, `theme` colours, `route`,
+  `screen` (with `navHeight`), `strings`, `inputs`, `matches`, plus a
+  slot's own, e.g. `tabs`) and answers its events: `go {to}`, `push {to}`,
+  `back`, `openChat {characterId, session?}`, `selectPreset {id}` (turns
+  Studio off, as the preset list does), `selectPersona {id}` (the global
+  persona; no id clears it), `clearInput {id}`, plus a slot's own
   (`selectTab {index}`). Routes must be paths inside the app
   (`appRouteOrNull`).
+- Fields: `TextField` and `SearchField` keep their text in the view under
+  their `id` (`ThemeInputs`). The view hands it back as `data.inputs.<id>`
+  and the lists filtered by it as `data.matches.<id>` (`themeWidgetMatches`:
+  case-insensitive, on names, tags, creator, last message). rfw cannot pass
+  an event's value into its own state, so filtering lives in Glaze.
 - The `glaze` library: `Original` (the screen being replaced, so a theme can
   wrap rather than redraw it), `Tr` (a Glaze string), `GlazeScaffold`,
-  `GlassSurface`, `MenuGroup`, `ListItem`, `CharacterAvatar`, `GlazeIcon`
-  (by name), `TabIcon`, `Spinner`.
+  `GlassSurface`, `MenuGroup`, `ListItem`, `CharacterAvatar`,
+  `PersonaAvatar`, `GlazeIcon` (by name), `TabIcon`, `Spinner`,
+  `TextField`, `SearchField`.
 
 To give themes more: add a widget to `glaze_widget_catalog.dart`, a value to
 `theme_widget_data.dart`, an event to `ThemeWidgetView`, or a slot to

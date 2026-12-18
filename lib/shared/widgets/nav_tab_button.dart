@@ -17,7 +17,29 @@ class NavTabItem {
   final String labelKey;
   final String svgPath;
 
-  const NavTabItem({required this.labelKey, required this.svgPath});
+  /// The label as written, in place of [labelKey] (a theme's own tab).
+  final String? label;
+
+  /// An icon in place of [svgPath] (a theme's own tab).
+  final IconData? icon;
+
+  const NavTabItem({
+    this.labelKey = '',
+    this.svgPath = '',
+    this.label,
+    this.icon,
+  });
+
+  String get text => label ?? labelKey.tr();
+
+  Widget iconWidget(double size, Color color) => icon != null
+      ? Icon(icon, size: size, color: color)
+      : SvgPicture.string(
+          _iconSvg(svgPath),
+          width: size,
+          height: size,
+          colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+        );
 }
 
 const kNavTabItems = [
@@ -91,7 +113,7 @@ class NavTabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     if (capsule) return _buildCapsule(context);
     final target = isActive ? 1.0 : 0.0;
-    final label = item.labelKey.tr();
+    final label = item.text;
     return Semantics(
       button: true,
       selected: isActive,
@@ -115,12 +137,7 @@ class NavTabButton extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SvgPicture.string(
-                    _iconSvg(item.svgPath),
-                    width: 28,
-                    height: 28,
-                    colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-                  ),
+                  item.iconWidget(28, color),
                   const SizedBox(height: 2),
                   // Large system font sizes are clamped like Material's
                   // NavigationBar, and a label still too wide for its tab
@@ -177,7 +194,7 @@ class NavTabButton extends StatelessWidget {
   /// active, label underneath in the plain text colour.
   Widget _buildCapsule(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final label = item.labelKey.tr();
+    final label = item.text;
     final capsuleColor = Color.alphaBlend(
       scheme.primary.withValues(alpha: 0.18),
       scheme.surfaceContainer,
@@ -222,12 +239,7 @@ class NavTabButton extends StatelessWidget {
                         ),
                       ),
                     ),
-                    SvgPicture.string(
-                      _iconSvg(item.svgPath),
-                      width: 24,
-                      height: 24,
-                      colorFilter: ColorFilter.mode(iconColor, BlendMode.srcIn),
-                    ),
+                    item.iconWidget(24, iconColor),
                   ],
                 ),
               ),

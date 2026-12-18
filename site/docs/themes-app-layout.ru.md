@@ -160,6 +160,7 @@ Flutter для деревьев виджетов, которые загружа�
 | `pages` | Собственные страницы темы по именам: `{"setup": "SetupPage"}` открывается по адресу `/t/setup`. |
 | `slots` | Части оформления Glaze, которые тема рисует сама. Сейчас: `navBar`, панель вкладок на телефоне. |
 | `strings` | Строки темы по языкам (`en`, `ru`…). Виджеты получают их как `data.strings` на языке читателя, иначе на английском. |
+| `tabs` | Вкладки панели, по порядку (см. ниже). |
 
 Исходник с ошибкой игнорируется целиком: Glaze рисует свои экраны и пишет
 ошибку в **Ещё → Журналы и сбои**. Числа-размеры пишутся с точкой (`40.0`), как того
@@ -186,6 +187,9 @@ Flutter для деревьев виджетов, которые загружа�
 | `MenuGroup` | `header`, `description`, `items` | Группа настроек. |
 | `ListItem` | `title`, `subtitle`, `leading`, `trailing`, `selected`, `onTap` | Строка списка. |
 | `CharacterAvatar` | `id`, `size`, `radius` | Картинка персонажа. |
+| `PersonaAvatar` | `id`, `size`, `radius` | Картинка персоны. |
+| `TextField` | `id`, `hint`, `label`, `value`, `lines`, `onChanged`, `onSubmitted` | Поле ввода. Текст хранится под `id` (см. ниже). |
+| `SearchField` | `id`, `hint`, `onSubmitted` | Поле поиска, хранится под `id`, как `TextField`. |
 | `GlazeIcon` | `name`, `size`, `color` | Значок по имени: `add`, `back`, `search`, `settings`, `chat`, `chats`, `person`, `people`, `book`, `star`, `heart`, `edit`, `delete`, `image`, `palette`, `api`, `cloud`, `info`, `help`, `home`, `grid`, `list`, `tools`, `magic`, `memory`, `send`, `more`, `menu`, `close`, `check`, `chevron_right` и другие. |
 | `TabIcon` | `index`, `size`, `color` | Значок вкладки Glaze с номером `index`. |
 | `Spinner` | `size`, `color` | Индикатор загрузки. |
@@ -196,9 +200,13 @@ Flutter для деревьев виджетов, которые загружа�
 |---------|------------|
 | `characters` | Библиотека: `id`, `name`, `creator`, `tags`, `fav`, `updatedAt`. |
 | `chats` | Чаты, новые сверху: `sessionId`, `characterId`, `characterName`, `name`, `preview`, `time`, `messages`, `index`. |
+| `presets` | Пресеты: `id`, `name`, `author`, `active`. |
+| `personas` | Персоны: `id`, `name`, `active` (глобальная персона). |
+| `inputs` | Текст каждого поля по его `id`. |
+| `matches` | Для каждого поля: `characters`, `chats`, `presets` и `personas`, отфильтрованные по его тексту. |
 | `theme` | Цвета темы: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error` и `dark`. |
 | `route` | Где виджет: `path`, `location`, `params`, `query`. |
-| `screen` | `width`, `height`, `wide` (планшет или окно на компьютере). |
+| `screen` | `width`, `height`, `wide` (планшет или окно на компьютере), `navHeight` (высота панели вкладок, чтобы оставить под неё место). |
 | `strings` | Строки темы. |
 | `tabs`, `currentTab` | В слоте `navBar`: у каждой вкладки `index`, `label` и `active`. |
 
@@ -212,11 +220,66 @@ Flutter для деревьев виджетов, которые загружа�
 | `push` | `to` | Открывает маршрут поверх, с возвратом назад. |
 | `back` | — | Закрывает текущую страницу. |
 | `openChat` | `characterId`, `session` (необязательно) | Открывает чат с персонажем. |
+| `selectPreset` | `id` | Делает пресет активным (и выключает Студию). |
+| `selectPersona` | `id` | Делает персону глобальной; без `id` снимает её. |
+| `clearInput` | `id` | Очищает поле. |
 | `selectTab` | `index` | В слоте `navBar`: переключает вкладку. |
 
 Маршруты — только пути внутри приложения. Виджет не может открывать
 веб-страницы, читать файлы или менять настройки: он показывает то, что дал
 Glaze, и просит Glaze перейти куда-то.
+
+### Поля и поиск
+
+Поле хранит текст под своим `id`. Glaze отдаёт его обратно как
+`data.inputs.<id>`, а списки, отфильтрованные по нему, — как
+`data.matches.<id>`: поиск идёт по именам, тегам, авторам и последним
+сообщениям без учёта регистра. Пустое поле подходит под всё.
+
+```
+widget Library = Column(children: [
+  SearchField(id: "q", hint: "Поиск"),
+  Expanded(child: ListView(children: [
+    ...for c in data.matches.q.characters:
+      ListItem(
+        title: c.name,
+        leading: CharacterAvatar(id: c.id, size: 40.0),
+        onTap: event "openChat" { characterId: c.id },
+      ),
+  ])),
+]);
+```
+
+Пресеты и персоны выбираются так же:
+
+```
+...for p in data.personas:
+  ListItem(
+    title: p.name,
+    leading: PersonaAvatar(id: p.id, size: 32.0),
+    selected: p.active,
+    onTap: event "selectPersona" { id: p.id },
+  ),
+```
+
+### Свои вкладки
+
+`tabs` заменяет вкладки панели. Каждая — вкладка Glaze (`chats`,
+`characters`, `tools`, `menu`) или одна из `pages` темы, с необязательными
+`label` (строка темы или просто текст) и `icon` (имя для `GlazeIcon`).
+Тема перечисляет от 2 до 6 вкладок, страниц среди них не больше 4;
+вкладки Glaze, которых нет в списке, с панели скрываются.
+
+```json
+"pages": { "setup": "SetupPage" },
+"tabs": [
+  { "glaze": "chats" },
+  { "page": "setup", "label": "setup", "icon": "tools" },
+  { "glaze": "menu", "label": "Ещё" }
+]
+```
+
+На компьютере боковая панель остаётся навигацией Glaze.
 
 ### Панель вкладок
 

@@ -32,7 +32,9 @@ import '../../features/glossary/glossary_sheet.dart';
 import '../../shared/shell/shell_screen.dart';
 import '../../shared/shell/desktop/desktop_shell.dart';
 import '../../shared/theme/screen_style.dart';
+import '../../shared/shell/shell_tabs.dart';
 import '../../shared/theme/theme_widgets/theme_widget_view.dart';
+import '../../shared/theme/theme_widgets/theme_widgets_spec.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -308,6 +310,18 @@ GoRouter buildRouter(
                 ),
               ],
             ),
+            // A theme's own tabs (layout.app.tabs pages), drawn by
+            // ThemeScreen; empty while the theme has no such tab.
+            for (var n = 0; n < kMaxThemePageTabs; n++)
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: themeTabRoute(n),
+                    builder: (_, _) =>
+                        const ThemeScreen(child: SizedBox.shrink()),
+                  ),
+                ],
+              ),
           ],
         ),
         GoRoute(
