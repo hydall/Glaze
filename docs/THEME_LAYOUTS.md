@@ -145,6 +145,7 @@ Pieces: `attachments`, `pill` (the whole input surface), `guidance`,
 | `guidance`, `attachments` | presence, and the attachment count |
 | `pins` | `[{ key, icon }]` — the pinned buttons |
 | `send.icon`, `send.enabled` | the send button |
+| `send.kind` | what it does now: `idle` (the empty field's action, impersonation by default), `send`, `confirm` (a guided impersonation), `stop`; also the button's class, `.gc-send-<kind>` |
 
 The text stays in the field the template placed: it is still the app's
 textarea, so the keyboard, draft and send behave as before. Actions: `send`,
@@ -176,7 +177,10 @@ drags and the edit badges work as before.
   selectors apply per message body and nowhere else.
 - `chrome.css` is added inside the chrome: use it to style what the header,
   composer and drawer templates drew, together with the chrome's own
-  `--gc-*` variables (accent, text, corner radius, …).
+  `--gc-*` variables (accent, text, corner radius, …), among them
+  `--gc-accent-container`, `--gc-on-accent-container`,
+  `--gc-error-container` and `--gc-on-error-container` for a send button
+  that changes with `.gc-send-<kind>`.
 
 Both go through the same sanitizer: `url()` may load `data:` images only, and
 `@import`, `@font-face`, `expression()` and any escape that could hide a
@@ -546,7 +550,9 @@ How it is wired:
   cannot be set from inside a builder-made widget such as a `ChatList`
   row), `BackGuard` (the system back fires an event instead of leaving,
   while `active` is true or text that is not blank); `AppScreen`; and
-  `MoreGroup`, `MoreSearch`.
+  `MoreGroup`, `MoreSearch`; and from `glaze_catalog_widgets.dart`:
+  `Catalog` (the character catalog of the Characters screen's Discover tab,
+  with its source, filter and sort controls; `query` is debounced 400 ms).
   `Tr` takes `count` for plural strings; `data.screen` has `size`
   (`compact`, `medium`, `expanded`), `top` and `bottom`. rfw has no arithmetic, string joins or list indexing, so
   these cover what a screen needs of them.

@@ -176,6 +176,31 @@ test('the send button follows the field on every keystroke, without Flutter', as
   expect(texts.at(-1).d).toEqual({ v: 'hi', rev: 3 });
 });
 
+test('the send button wears what it does as a class a theme can style', async ({ page }) => {
+  const { keyIn, keyOut } = await open(page);
+  // A stylesheet that only the idle face matches: it widens the button.
+  await page.evaluate((key) => window.__glazeChrome.apply(key, JSON.stringify({
+    skin: { css: '.gc-send.gc-send-idle { width: 72px !important; }' },
+    composer: { send: { icon: { cp: 57415 }, tap: true, slot: false, kind: 'idle', faces: {
+      empty: { icon: { cp: 57415 }, tap: true, kind: 'idle' },
+      guide: { icon: { cp: 57686 }, tap: true, kind: 'confirm' },
+      content: { icon: { cp: 62754 }, tap: true, kind: 'send' },
+    } } },
+  })), keyIn);
+  await page.waitForTimeout(100);
+  const sendWidth = async () => {
+    const all = await intents(page, keyOut);
+    return all.filter((i) => i.t === 'layout').at(-1).d.send[2];
+  };
+  expect(await sendWidth()).toBeGreaterThanOrEqual(72);
+  const all = await intents(page, keyOut);
+  const [x, y, w, h] = all.filter((i) => i.t === 'layout').at(-1).d.composer;
+  await page.mouse.click(x + w / 4, y + h / 2);
+  await page.keyboard.type('hi');
+  await page.waitForTimeout(200);
+  expect(await sendWidth()).toBeLessThan(72);
+});
+
 test('plugin chat panels draw over the chrome', async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 700 });
   const { keyOut } = await open(page);

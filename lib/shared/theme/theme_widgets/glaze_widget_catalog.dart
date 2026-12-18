@@ -17,6 +17,7 @@ import '../../widgets/glaze_text_field.dart';
 import '../../widgets/picker_search_field.dart';
 import '../../widgets/menu_group.dart';
 import '../../widgets/nav_tab_button.dart';
+import 'glaze_catalog_widgets.dart';
 import 'glaze_character_widgets.dart';
 import 'glaze_history_widgets.dart';
 import 'glaze_library_widgets.dart';
@@ -47,7 +48,8 @@ import 'glaze_screen_widgets.dart';
 /// (glaze_library_widgets.dart). A character's page and text that opens:
 /// `CharacterBio`, `Collapsible`, `AnimatedSize`, `FadeMask`,
 /// `SelectableText`, `ScrollWithBar`, `GalleryQuery`, `GalleryTile`
-/// (glaze_character_widgets.dart).
+/// (glaze_character_widgets.dart). The character catalog: `Catalog`
+/// (glaze_catalog_widgets.dart).
 ///
 /// A field keeps its text under its `id`: the widget reads it back as
 /// `data.inputs.<id>`, and `data.matches.<id>` holds the library filtered by
@@ -64,6 +66,7 @@ LocalWidgetLibrary createGlazeWidgets() => LocalWidgetLibrary({
   ...glazeHistoryWidgets,
   ...glazeScreenWidgets,
   ...glazeMoreWidgets,
+  ...glazeCatalogWidgets,
 });
 
 final Map<String, LocalWidgetBuilder> _widgets = {
@@ -214,6 +217,7 @@ const Map<String, IconData> _icons = {
   'people': Icons.people_outline_rounded,
   'book': Icons.menu_book_outlined,
   'bookmark': Icons.bookmark_outline_rounded,
+  'collections_bookmark': Icons.collections_bookmark_outlined,
   'star': Icons.star_outline_rounded,
   'star_filled': Icons.star_rounded,
   'heart': Icons.favorite_outline_rounded,

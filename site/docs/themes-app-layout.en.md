@@ -229,6 +229,7 @@ A widget imports these libraries:
 | `AppScreen` | `name`, `title`, `below` | One of Glaze's screens drawn in yours (see below). |
 | `MoreGroup` | `header`, `ids`, `details` | A settings group of Glaze's More entries, in your order (see below). |
 | `MoreSearch` | `query`, `padding`, `child` | Search over the More entries and every setting; `child` while `query` is blank. |
+| `Catalog` | `query`, `top`, `bottom` | Glaze's character catalog with its source, filter and sort controls, for a Browse tab of your own. `query` is searched 400 ms after it stops changing. |
 
 ### Data
 

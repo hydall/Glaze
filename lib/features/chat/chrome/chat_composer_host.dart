@@ -360,8 +360,7 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
     }
   }
 
-  bool get _translationEnabled =>
-      ref.read(translationActiveProvider);
+  bool get _translationEnabled => ref.read(translationActiveProvider);
 
   void _onDraftTranslatorChanged() {
     if (mounted) setState(() {});
@@ -943,6 +942,14 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
         : (emptyAction?.icon ?? Icons.account_circle_rounded);
     return {
       'icon': chromeIcon(icon, glyph: idle ? emptyAction?.glyph : null),
+      // What the button is doing, for a theme's stylesheet: `.gc-send-<kind>`.
+      'kind': isGenerating
+          ? 'stop'
+          : guidanceOnly
+          ? 'confirm'
+          : hasContent
+          ? 'send'
+          : 'idle',
       // Mirrors the null branch of [_sendButtonTap].
       'tap': !(editing && !isGenerating && !hasContent),
       'insert': idle ? emptyAction?.insert : null,

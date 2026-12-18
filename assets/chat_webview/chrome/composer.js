@@ -565,6 +565,9 @@ export function createComposer(ctx) {
       }
     }
     css(sendBtn, 'cursor', face.tap ? 'pointer' : 'default');
+    // What the button does now, for a theme's stylesheet.
+    setClass(sendBtn, 'gc-send tavo-composer-send-icon' +
+      (typeof face.kind === 'string' ? ' gc-send-' + face.kind : ''));
     const wantBadge = st.editing && s.slot && s.badge;
     if (wantBadge && !sendBadge) {
       sendBadge = h('button', 'gc-badge', sendWrap);
