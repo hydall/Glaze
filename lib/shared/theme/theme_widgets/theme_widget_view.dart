@@ -98,6 +98,7 @@ class _ThemeWidgetViewState extends ConsumerState<ThemeWidgetView> {
     _put('personas', library['personas']!);
     _put('folders', library['folders']!);
     _put('selection', library['selection']!);
+    _put('chatSelection', library['chatSelection']!);
     _put('vars', ref.watch(themeWidgetVarsProvider));
     _put('inputs', <String, Object>{..._inputs});
     _put('matches', <String, Object>{

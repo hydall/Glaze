@@ -215,6 +215,15 @@ A widget imports these libraries:
 | `ScrollWithBar` | `child`, `bar`, `from`, `to` | A scrolling column with a bar drawn over it. The bar's builder gets `progress`: 0 until the scroll reaches `from`, 1 from `to`. |
 | `GalleryQuery` | `id`, `builder` | A character's images: the builder gets `loaded`, `count` and `images` (`index`, `label`). |
 | `GalleryTile` | `id`, `index` | One image of the gallery. A tap opens the viewer, a long press its actions. |
+| `ChatList` | `search`, `padding`, `row`, `notice` | The chats, newest first, built as they scroll in (see below). |
+| `ChatCover` | `sessionId`, `group` | The art of a chat's character filling its box, or a panel with their initial. `group` shows the group's original rather than the chat's variation. |
+| `TypingDots` | `color`, `size` | Three dots that pulse in turn, for a reply being written. |
+| `MessagePreview` | `text`, `style`, `maxLines` | A message with its bold, italic and colour marks applied. |
+| `DateText` | `time`, `style` | The time for today, the month and day for this year, else the date. The full date shows as a tooltip. |
+| `VariationChip` | `name`, `maxWidth` | A variation's name as a small pill. |
+| `Disclosure` | `header`, `child`, `open`, `onLongPress` | A tap on the header shows `child` under it, or hides it. The header's builder gets `open`. |
+| `BackGuard` | `active`, `onBack`, `child` | While `active`, the system back runs `onBack` instead of leaving the screen. |
+| `AppScreen` | `name`, `title`, `below` | One of Glaze's screens drawn in yours (see below). |
 
 ### Data
 
@@ -226,10 +235,11 @@ A widget imports these libraries:
 | `personas` | Personas: `id`, `name`, `active` (the global persona). |
 | `folders` | The reader's folders: `id`, `name`, `count`. |
 | `selection` | Selected characters: `active`, `ids`, `count`. |
+| `chatSelection` | Selected chats: `active`, `ids`, `count`. |
 | `vars` | The theme's own state (see below). |
 | `inputs` | The text of each field, by its `id`. |
 | `matches` | For each field: `characters`, `chats`, `presets` and `personas` filtered by its text. |
-| `theme` | The theme's colours: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, `surfaceContainer`, `surfaceHighest`, `accentDeep`, `outline`, and `dark`. |
+| `theme` | The theme's colours: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, `surfaceContainer`, `surfaceHighest`, `accentDeep`, `accentSoft` (the accent at 16%, for a highlighted row), `outline`, and `dark`. |
 | `route` | Where the widget is: `path`, `location`, `params`, `query`. |
 | `screen` | `width`, `height`, `wide` (a tablet or a desktop window), `navHeight` (the tab bar's height, to leave room for it), `fabClearance` (room for the tab bar and a floating button), `size` (`compact` under 600, `medium` under 840, `expanded`), `top` and `bottom` (the system bars, or a sheet's handle, to keep clear of). |
 | `strings` | The theme's own strings. |
@@ -268,6 +278,11 @@ A widget acts with `event "name" { ... }`:
 | `openGallery`, `addImage` | `id` | Opens all of the character's images, or adds one. |
 | `viewImage` | `id`, `index` | Opens one image full screen. |
 | `sessionActions` | `characterId`, `sessionId` | Export, rename or delete a chat. |
+| `selectChat` | `id` | Adds a chat to the selection or takes it out. The first one starts selecting, the last one stops. |
+| `clearChatSelection` | — | Stops selecting chats. |
+| `chatActions` | `ids` | Export, rename or delete those chats. |
+| `groupActions` | `sessionId` | The chat's character menu: a new chat, or editing them. |
+| `refreshChats` | — | Loads the chat list again (after an error). |
 | `select`, `selectOnly`, `clearSelection` | `ids` | Adds to the selection (toggling), replaces it, or clears it. |
 
 Routes must be paths inside the app. A widget cannot open web pages, read
@@ -441,6 +456,50 @@ The page's own events:
 Widgets keep their own small state for what opens and closes, as rfw
 allows: `widget Section { open: false } = ...` and
 `onTap: set state.open = switch state.open { true: false, default: true }`.
+
+### A chat list
+
+`ChatList` hands its `row` builder one `entry` at a time: a character's
+chats folded together when the reader groups chats by character (a
+setting), else a single chat. An entry has `id`, `single`, `count`,
+`variations`, `generating`, `unread`, `first` (its newest chat) and
+`sessions`. A chat has `sessionId`, `characterId`, `characterName`,
+`fullName`, `variant`, `title` (its name, or "Chat N"), `preview`, `time`,
+`messages`, `index`, `generating`, `unread` and `selected`. While there is
+nothing to list, `notice` is drawn instead with `loading`, `error` and
+`searching`.
+
+```
+ChatList(
+  search: data.inputs.chats,
+  row: (r) => switch r.entry.single {
+    true: ChatRow(chat: r.entry.first),
+    default: Disclosure(
+      header: (d) => GroupHeader(group: r.entry, open: d.open),
+      child: Column(children: [...for s in r.entry.sessions: ChatRow(chat: s)]),
+    ),
+  },
+  notice: (n) => Empty(searching: n.searching),
+)
+```
+
+A builder's value can only be read by its fields (`r.entry`, not `r`), and
+rfw's own `state` cannot be set from a row a builder made: `Disclosure`
+keeps a group open instead.
+
+### Glaze's screens inside yours
+
+`AppScreen` draws one of Glaze's screens as part of yours: `api`,
+`presets`, `personas`, `lorebooks`, `regex` or `embeddings`. Until the
+reader steps into it (a folder, an editor) it shows your `title` and no back
+button, and `below` goes under its header, for tabs of your own:
+
+```
+switch data.vars.setupTab {
+  "api": AppScreen(name: "api", title: data.strings.setup, below: SetupTabs()),
+  default: AppScreen(name: "presets", title: data.strings.setup, below: SetupTabs()),
+}
+```
 
 ## Colours are separate
 

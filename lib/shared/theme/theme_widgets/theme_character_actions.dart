@@ -14,6 +14,7 @@ import '../../../features/chat_history/chat_history_provider.dart';
 import '../../widgets/glaze_sheet.dart';
 import '../../widgets/image_viewer.dart';
 import '../../widgets/sheet_view.dart';
+import 'theme_history_actions.dart';
 
 /// What a theme's widget can ask of one character, by event name
 /// (ThemeWidgetActions hands over what it does not know):
@@ -26,6 +27,8 @@ import '../../widgets/sheet_view.dart';
 ///   `addImage {id}`: picks an image and adds it.
 /// - `sessionActions {characterId, sessionId}`: export, rename or delete a
 ///   chat.
+///
+/// What it does not know goes on to ThemeHistoryActions.
 class ThemeCharacterActions {
   ThemeCharacterActions(this.context, this.ref);
 
@@ -73,7 +76,7 @@ class ThemeCharacterActions {
         if (session == null) return true;
         showChatSessionActions(context, ref, charId: id, session: session);
       default:
-        return false;
+        return ThemeHistoryActions(context, ref).handle(name, args);
     }
     return true;
   }

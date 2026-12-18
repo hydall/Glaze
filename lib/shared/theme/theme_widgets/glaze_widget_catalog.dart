@@ -18,7 +18,9 @@ import '../../widgets/picker_search_field.dart';
 import '../../widgets/menu_group.dart';
 import '../../widgets/nav_tab_button.dart';
 import 'glaze_character_widgets.dart';
+import 'glaze_history_widgets.dart';
 import 'glaze_library_widgets.dart';
+import 'glaze_screen_widgets.dart';
 
 /// The `glaze` library a theme's widgets import: Glaze's own building blocks,
 /// bound to the app's data by id, plus the screen the theme draws over.
@@ -58,6 +60,8 @@ LocalWidgetLibrary createGlazeWidgets() => LocalWidgetLibrary({
   ..._widgets,
   ...glazeLibraryWidgets,
   ...glazeCharacterWidgets,
+  ...glazeHistoryWidgets,
+  ...glazeScreenWidgets,
 });
 
 final Map<String, LocalWidgetBuilder> _widgets = {
@@ -272,6 +276,9 @@ const Map<String, IconData> _icons = {
   'caret_down': Icons.keyboard_arrow_down_rounded,
   'caret_up': Icons.keyboard_arrow_up_rounded,
   'person_off': Icons.person_off_outlined,
+  'check_circle': Icons.check_circle_rounded,
+  'reply': Icons.subdirectory_arrow_right_rounded,
+  'person_search': Icons.person_search_outlined,
 };
 
 /// Names `GlazeIcon` accepts.

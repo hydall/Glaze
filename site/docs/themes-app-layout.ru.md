@@ -217,6 +217,15 @@ Flutter для деревьев виджетов, которые загружа�
 | `ScrollWithBar` | `child`, `bar`, `from`, `to` | Прокручиваемая колонка с полосой поверх. Builder полосы получает `progress`: 0, пока прокрутка не дошла до `from`, 1 начиная с `to`. |
 | `GalleryQuery` | `id`, `builder` | Картинки персонажа: builder получает `loaded`, `count` и `images` (`index`, `label`). |
 | `GalleryTile` | `id`, `index` | Одна картинка галереи. Нажатие открывает просмотр, долгое — её действия. |
+| `ChatList` | `search`, `padding`, `row`, `notice` | Чаты, новые сверху; строятся по мере прокрутки (см. ниже). |
+| `ChatCover` | `sessionId`, `group` | Арт персонажа чата на всю рамку или плашка с первой буквой имени. `group` показывает оригинал группы, а не вариацию чата. |
+| `TypingDots` | `color`, `size` | Три точки, мигающие по очереди: ответ пишется. |
+| `MessagePreview` | `text`, `style`, `maxLines` | Сообщение с применёнными жирным, курсивом и цветными метками. |
+| `DateText` | `time`, `style` | Время для сегодняшнего дня, месяц и число для этого года, иначе дата. Полная дата — во всплывающей подсказке. |
+| `VariationChip` | `name`, `maxWidth` | Имя вариации маленькой плашкой. |
+| `Disclosure` | `header`, `child`, `open`, `onLongPress` | Нажатие на заголовок показывает `child` под ним или прячет. Билдер заголовка получает `open`. |
+| `BackGuard` | `active`, `onBack`, `child` | Пока `active`, системное «назад» вызывает `onBack`, а не уходит с экрана. |
+| `AppScreen` | `name`, `title`, `below` | Один из экранов Glaze внутри вашего (см. ниже). |
 
 ### Данные
 
@@ -228,10 +237,11 @@ Flutter для деревьев виджетов, которые загружа�
 | `personas` | Персоны: `id`, `name`, `active` (глобальная персона). |
 | `folders` | Папки читателя: `id`, `name`, `count`. |
 | `selection` | Выбранные персонажи: `active`, `ids`, `count`. |
+| `chatSelection` | Выбранные чаты: `active`, `ids`, `count`. |
 | `vars` | Собственное состояние темы (см. ниже). |
 | `inputs` | Текст каждого поля по его `id`. |
 | `matches` | Для каждого поля: `characters`, `chats`, `presets` и `personas`, отфильтрованные по его тексту. |
-| `theme` | Цвета темы: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, `surfaceContainer`, `surfaceHighest`, `accentDeep`, `outline` и `dark`. |
+| `theme` | Цвета темы: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, `surfaceContainer`, `surfaceHighest`, `accentDeep`, `accentSoft` (акцент на 16%, для выделенной строки), `outline` и `dark`. |
 | `route` | Где виджет: `path`, `location`, `params`, `query`. |
 | `screen` | `width`, `height`, `wide` (планшет или окно на компьютере), `navHeight` (высота панели вкладок, чтобы оставить под неё место), `fabClearance` (место под панель вкладок и плавающую кнопку), `size` (`compact` до 600, `medium` до 840, `expanded`), `top` и `bottom` (системные панели или ручка листа, от которых надо отступить). |
 | `strings` | Строки темы. |
@@ -270,6 +280,11 @@ Flutter для деревьев виджетов, которые загружа�
 | `openGallery`, `addImage` | `id` | Открывает все картинки персонажа или добавляет новую. |
 | `viewImage` | `id`, `index` | Открывает картинку на весь экран. |
 | `sessionActions` | `characterId`, `sessionId` | Экспорт, переименование или удаление чата. |
+| `selectChat` | `id` | Добавляет чат в выбор или убирает из него. Первый начинает выбор, последний его заканчивает. |
+| `clearChatSelection` | — | Заканчивает выбор чатов. |
+| `chatActions` | `ids` | Экспорт, переименование или удаление этих чатов. |
+| `groupActions` | `sessionId` | Меню персонажа чата: новый чат или редактирование. |
+| `refreshChats` | — | Заново загружает список чатов (после ошибки). |
 | `select`, `selectOnly`, `clearSelection` | `ids` | Добавляет к выбору (переключая), заменяет выбор или снимает его. |
 
 Маршруты — только пути внутри приложения. Виджет не может открывать
@@ -445,6 +460,49 @@ widget Tabs = Row(children: [
 Что раскрывается и сворачивается, виджеты держат в своём маленьком
 состоянии, как позволяет rfw: `widget Section { open: false } = ...` и
 `onTap: set state.open = switch state.open { true: false, default: true }`.
+
+### Список чатов
+
+`ChatList` отдаёт билдеру `row` по одной записи `entry`: чаты персонажа,
+собранные вместе, если читатель группирует чаты по персонажам (это
+настройка), иначе один чат. У записи есть `id`, `single`, `count`,
+`variations`, `generating`, `unread`, `first` (самый новый её чат) и
+`sessions`. У чата — `sessionId`, `characterId`, `characterName`,
+`fullName`, `variant`, `title` (его имя или «Чат N»), `preview`, `time`,
+`messages`, `index`, `generating`, `unread` и `selected`. Пока показывать
+нечего, вместо списка рисуется `notice` с `loading`, `error` и `searching`.
+
+```
+ChatList(
+  search: data.inputs.chats,
+  row: (r) => switch r.entry.single {
+    true: ChatRow(chat: r.entry.first),
+    default: Disclosure(
+      header: (d) => GroupHeader(group: r.entry, open: d.open),
+      child: Column(children: [...for s in r.entry.sessions: ChatRow(chat: s)]),
+    ),
+  },
+  notice: (n) => Empty(searching: n.searching),
+)
+```
+
+Значение билдера читается только по полям (`r.entry`, не `r`), а
+собственный `state` rfw нельзя менять из строки, которую сделал билдер:
+открытую группу держит `Disclosure`.
+
+### Экраны Glaze внутри ваших
+
+`AppScreen` рисует один из экранов Glaze как часть вашего: `api`,
+`presets`, `personas`, `lorebooks`, `regex` или `embeddings`. Пока читатель
+не зашёл вглубь (в папку, в редактор), он показывает ваш `title` без кнопки
+«назад», а `below` встаёт под его заголовок — для ваших вкладок:
+
+```
+switch data.vars.setupTab {
+  "api": AppScreen(name: "api", title: data.strings.setup, below: SetupTabs()),
+  default: AppScreen(name: "presets", title: data.strings.setup, below: SetupTabs()),
+}
+```
 
 ## Цвета — отдельно
 

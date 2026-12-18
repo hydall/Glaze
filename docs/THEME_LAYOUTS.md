@@ -436,7 +436,8 @@ How it is wired:
   `navBar`).
 - `ThemeWidgetView` hands the widget its data (`theme_widget_data.dart`:
   `characters` (`themeCharacterItem`), `chats`, `presets`, `personas`,
-  `folders`, `selection`, `vars`, `theme` colours, `route`, `screen` (with
+  `folders`, `selection`, `chatSelection`, `vars`, `theme` colours (with
+  `accentSoft`, the accent at 16%), `route`, `screen` (with
   `navHeight` and `fabClearance`), `strings`, `inputs`, `matches`, plus a
   slot's own, e.g. `tabs`). It answers `clearInput {id}` and a slot's own
   events (`selectTab {index}`) itself and hands every other event to
@@ -477,6 +478,22 @@ How it is wired:
   work anywhere are `ThemeCharacterActions`: `viewCharacterArt {id}`,
   `setGroupFavorite {id, value}`, `openGallery {id}`, `viewImage {id,
   index}`, `addImage {id}`, `sessionActions {characterId, sessionId}`.
+- Chat list: `ChatList` (`glaze_history_widgets.dart`) lists the chats
+  lazily, one `entry` per character's variation group when the user groups
+  chats (`themeChatGroups`), with unread, typing and selected flags; its
+  `notice` builder covers loading, errors and empty results. The list's
+  multi-select is `chatHistorySelectionProvider`, read as
+  `data.chatSelection`. `ThemeHistoryActions` (`theme_history_actions.dart`)
+  answers `selectChat {id}`, `clearChatSelection`, `chatActions {ids}`
+  (export, rename, delete), `groupActions {sessionId}` (a new chat with the
+  character or editing them, `history_group_actions.dart`, shared with
+  Glaze's own list) and `refreshChats`.
+- Glaze's screens inside a theme's: `AppScreen {name, title, below}`
+  (`glaze_screen_widgets.dart`) draws one of `kThemeAppScreens` (`api`,
+  `presets`, `personas`, `lorebooks`, `regex`, `embeddings`) in place,
+  under a `SheetViewEmbed`: while the screen's `SheetView` has nothing of its
+  own to step back from (`canPop`), it shows `title` and no back button,
+  and `below` goes under its header. A sheet inside it is not embedded.
 - Theme state: `state` in the widgets spec holds the theme's starting
   values (strings up to 200 characters, numbers, booleans; at most 64).
   `themeWidgetVarsProvider` (`theme_widget_state.dart`) keeps the current
@@ -507,7 +524,14 @@ How it is wired:
   (the creator's notes as markdown), `Collapsible` (held to a height with a
   fade and a caret to open it), `AnimatedSize`, `FadeMask` (a gradient
   mask), `SelectableText`, `ScrollWithBar` (a scrolling column with a bar
-  whose builder gets the scroll `progress`), `GalleryQuery`, `GalleryTile`.
+  whose builder gets the scroll `progress`), `GalleryQuery`, `GalleryTile`;
+  from `glaze_history_widgets.dart`: `ChatList`, `ChatCover`, `TypingDots`,
+  `MessagePreview` (a message with its inline markdown), `DateText` (the
+  time today, the month and day this year, else the date), `VariationChip`,
+  `Disclosure` (a header that opens a child under it; rfw's own `state`
+  cannot be set from inside a builder-made widget such as a `ChatList`
+  row), `BackGuard` (the system back fires an event instead of leaving);
+  and `AppScreen`.
   `Tr` takes `count` for plural strings; `data.screen` has `size`
   (`compact`, `medium`, `expanded`), `top` and `bottom`. rfw has no arithmetic, string joins or list indexing, so
   these cover what a screen needs of them.

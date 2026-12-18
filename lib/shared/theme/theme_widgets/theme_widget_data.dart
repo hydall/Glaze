@@ -11,6 +11,7 @@ import '../../../core/state/character_provider.dart';
 import '../../../core/state/studio_feature_provider.dart';
 import '../../../features/character_list/character_selection_provider.dart';
 import '../../../features/chat_history/chat_history_provider.dart';
+import '../../../features/chat_history/chat_history_selection_provider.dart';
 import '../../../features/personas/persona_list_provider.dart';
 import '../../../features/presets/preset_list_provider.dart';
 
@@ -30,6 +31,8 @@ import '../../../features/presets/preset_list_provider.dart';
 ///   `count` (characters in it).
 /// - `selection`: the library's multi-select; `active`, `ids` (list),
 ///   `count`.
+/// - `chatSelection`: the chat list's multi-select; `active`, `ids`,
+///   `count`.
 final themeWidgetLibraryDataProvider = Provider<DynamicMap>((ref) {
   final characters = ref.watch(charactersProvider).value ?? const [];
   final chats = ref.watch(chatHistoryProvider).value ?? const [];
@@ -43,7 +46,13 @@ final themeWidgetLibraryDataProvider = Provider<DynamicMap>((ref) {
   final members =
       ref.watch(folderMembershipsProvider).value ?? FolderMemberships.empty;
   final selection = ref.watch(characterSelectionProvider);
+  final chatSelection = ref.watch(chatHistorySelectionProvider);
   return <String, Object>{
+    'chatSelection': <String, Object>{
+      'active': chatSelection.active,
+      'ids': <Object>[...chatSelection.sessionIds],
+      'count': chatSelection.count,
+    },
     'folders': <Object>[
       for (final f in folders)
         <String, Object>{
@@ -151,6 +160,8 @@ DynamicMap themeWidgetColors(ThemeData theme) {
     // The accent a quarter of the way to black: the far end of an accent
     // gradient.
     'accentDeep': c(Color.lerp(cs.primary, Colors.black, 0.25)!),
+    // The accent at 16%: a highlighted row's fill.
+    'accentSoft': c(cs.primary.withValues(alpha: .16)),
     'outline': c(cs.outline),
     'text': c(cs.onSurface),
     'textMuted': c(cs.onSurfaceVariant),
