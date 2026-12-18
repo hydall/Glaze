@@ -358,6 +358,7 @@ keep the classic look.
 | Key | Values (first is the default) | Read by |
 |-----|--------|---------|
 | `navBar` | `floating`, `bar` | `GlassNavBar`, `GlassNavRail`, `NavTabButton` |
+| `appBar` | `glass`, `flat` | `GlazeAppBar` (every screen's header, the shell's, `SheetView`'s); `GlazeFlatBarFrame` gives a flat bar floating over content its background |
 | `headers` | `upper`, `sentence` | `MenuGroup` accent captions, sheet section labels |
 | `sheetEdge` | `hairline`, `accent` | `glazeSheetBorder` |
 | `errors` | `strip`, `calm` | `GlazeErrorBlock`, `GlazeErrorDialog` |

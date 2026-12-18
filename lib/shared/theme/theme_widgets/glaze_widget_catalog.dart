@@ -99,6 +99,7 @@ final Map<String, LocalWidgetBuilder> _widgets = {
     onBack: source.voidHandler(['onBack']),
     flushHeader: source.v<bool>(['flush']) ?? false,
     hideHeader: source.v<bool>(['hideHeader']) ?? false,
+    drawHeader: source.v<bool>(['header']) ?? true,
     actions: source.isList(['actions']) ? source.childList(['actions']) : null,
     body: source.child(['body']),
   ),

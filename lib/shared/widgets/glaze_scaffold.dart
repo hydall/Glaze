@@ -8,6 +8,7 @@ import '../shell/desktop/desktop_floating_provider.dart';
 import '../shell/shell_header_provider.dart';
 import '../shell/title_bar_header.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_layout.dart';
 import '../theme/screen_style.dart';
 import '../theme/ui_scale.dart';
 import 'glass_surface.dart';
@@ -79,7 +80,8 @@ class GlazeScaffold extends StatefulWidget {
   /// False when the screen draws its floating header itself — the chat, whose
   /// header is part of its WebView page. Nothing is drawn in the header's
   /// place then; the title-bar and window cases still publish [title],
-  /// [titleWidget] and [actions] as usual.
+  /// [titleWidget] and [actions] as usual. The body starts at the top edge
+  /// and keeps the status bar inset, for a header of its own to clear.
   final bool drawHeader;
 
   /// When true, this scaffold does not draw its own floating header. Instead it
@@ -179,9 +181,7 @@ class _GlazeScaffoldState extends State<GlazeScaffold> {
     final header = SafeArea(
       bottom: false,
       child: Padding(
-        padding: widget.flushHeader
-            ? EdgeInsets.zero
-            : const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        padding: GlazeAppBar.padding(context, flush: widget.flushHeader),
         child: inTitleBar
             ? const SizedBox(height: kTitleBarHiddenHeaderHeight)
             : GlazeAppBar(
@@ -216,14 +216,19 @@ class _GlazeScaffoldState extends State<GlazeScaffold> {
     // When delegating to the shell's persistent header, reserve the same space
     // the local header would occupy but draw nothing — the shell paints the
     // header on top.
+    final headerless =
+        !inWindow &&
+        !widget.useShellHeader &&
+        !widget.drawHeader &&
+        !inTitleBar;
     final headerSlot = inWindow
         ? const SizedBox.shrink()
         : widget.useShellHeader
-        ? const SafeArea(
+        ? SafeArea(
             bottom: false,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
-              child: SizedBox(height: 56),
+              padding: GlazeAppBar.padding(context),
+              child: const SizedBox(height: 56),
             ),
           )
         : (!widget.drawHeader && !inTitleBar)
@@ -256,9 +261,11 @@ class _GlazeScaffoldState extends State<GlazeScaffold> {
                 children: [
                   headerSlot,
                   Expanded(
+                    // With no header the body meets the screen's top edge
+                    // and keeps the status bar inset for itself.
                     child: MediaQuery.removePadding(
                       context: context,
-                      removeTop: true,
+                      removeTop: !headerless,
                       child: widget.body,
                     ),
                   ),
@@ -412,8 +419,66 @@ class GlazeAppBar extends ConsumerWidget {
     this.showLeading = true,
   });
 
+  /// Whether [context]'s theme draws app bars flat
+  /// ([GlazeAppLayout.appBar]). A flat bar brings its own side gutters, so
+  /// whoever places it drops theirs; one floating over content puts it in
+  /// [GlazeFlatBarFrame] for a background.
+  static bool isFlat(BuildContext context) =>
+      GlazeAppLayout.of(context).appBar == AppBarStyle.flat;
+
+  /// The padding around a header row: the floating bar's inset, none for a
+  /// flat one or a [flush] one.
+  static EdgeInsets padding(BuildContext context, {bool flush = false}) =>
+      flush || isFlat(context)
+      ? EdgeInsets.zero
+      : const EdgeInsets.fromLTRB(16, 10, 16, 0);
+
+  Widget _flat(BuildContext context) {
+    final back = showLeading && showBack;
+    return SizedBox(
+      height: 56,
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(start: back ? 4 : 16, end: 4),
+        child: Row(
+          children: [
+            if (back)
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                color: context.cs.onSurface,
+                onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+                icon: const Icon(Icons.arrow_back_rounded),
+              )
+            else if (showLeading && leading != null)
+              leading!,
+            Expanded(
+              child:
+                  titleWidget ??
+                  (title == null
+                      ? const SizedBox.shrink()
+                      : tappableHeaderTitle(
+                          onTap: onTitleTap,
+                          child: Text(
+                            title!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: context.cs.onSurface,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        )),
+            ),
+            ...?actions,
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isFlat(context)) return _flat(context);
     return GlassSurface(
       enableRipple: true,
       blurViaWebView: blurViaWebView,
@@ -475,6 +540,27 @@ class GlazeAppBar extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The background of a flat app bar ([GlazeAppBar.isFlat]) that floats over
+/// content: the page colour with a hairline under it, from the screen's top
+/// edge down. Passes [child] through untouched under a floating bar.
+class GlazeFlatBarFrame extends StatelessWidget {
+  const GlazeFlatBarFrame({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!GlazeAppBar.isFlat(context)) return child;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.cs.surface,
+        border: Border(bottom: BorderSide(color: context.cs.outlineVariant)),
+      ),
+      child: child,
     );
   }
 }

@@ -10,6 +10,8 @@ import 'package:glaze_flutter/shared/theme/screen_style.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset_storage.dart';
 import 'package:glaze_flutter/shared/theme/theme_provider.dart';
+import 'package:glaze_flutter/shared/widgets/glass_surface.dart';
+import 'package:glaze_flutter/shared/widgets/glaze_scaffold.dart';
 
 void main() {
   group('GlazeAppLayout.fromJson', () {
@@ -44,10 +46,11 @@ void main() {
     expect(
       GlazeAppLayout.sanitize({
         'navBar': 'bar',
+        'appBar': 'flat',
         'headers': 'shouting',
         'script': 'alert(1)',
       }),
-      {'navBar': 'bar'},
+      {'navBar': 'bar', 'appBar': 'flat'},
     );
     expect(GlazeAppLayout.sanitize('bar'), isEmpty);
   });
@@ -77,6 +80,35 @@ void main() {
     );
     final classic = AppTheme.dark(const ThemePreset(id: 'd', name: 'd'));
     expect(classic.extension<GlazeAppLayout>(), GlazeAppLayout.glaze);
+  });
+
+  testWidgets('appBar: flat draws every header as a plain bar', (tester) async {
+    Future<void> pump(Map<String, dynamic> layout) => tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(
+            ThemePreset(id: 'f', name: 'f', appLayout: layout),
+          ),
+          home: GlazeScaffold(
+            title: 'Settings',
+            showBackground: false,
+            body: const SizedBox(),
+          ),
+        ),
+      ),
+    );
+
+    await pump(const {'appBar': 'flat'});
+    expect(find.byIcon(Icons.arrow_back_rounded), findsOneWidget);
+    expect(find.byType(GlassSurface), findsNothing);
+    expect(tester.widget<Text>(find.text('Settings')).style?.fontSize, 22);
+    // Flat, the bar keeps its own gutter and sits at the top edge.
+    expect(tester.getTopLeft(find.byType(GlazeAppBar)).dy, 0);
+
+    await pump(const {});
+    await tester.pumpAndSettle(); // the theme change animates
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
+    expect(find.byType(GlassSurface), findsWidgets);
   });
 
   group('per-screen styling', () {

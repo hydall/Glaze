@@ -13,7 +13,7 @@ import '../../features/studio/studio_availability.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/glaze_background.dart';
-import '../widgets/glaze_scaffold.dart' show GlazeAppBar;
+import '../widgets/glaze_scaffold.dart' show GlazeAppBar, GlazeFlatBarFrame;
 import '../widgets/glaze_toast.dart';
 import 'animated_header_below.dart';
 import 'nav_bar_suppression_provider.dart';
@@ -307,11 +307,13 @@ class _PersistentHeader extends ConsumerWidget {
     // glass element nested *inside* either of them (the active pill in a tab
     // strip) keeps its own blur: [GlassSurface] closes the group around its
     // own children.
-    final content = GlassBackdropGroup(
+    final flat = GlazeAppBar.isFlat(context);
+    final shown = entry != null && !entry.config.hidden;
+    Widget content = GlassBackdropGroup(
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          padding: GlazeAppBar.padding(context),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -319,16 +321,20 @@ class _PersistentHeader extends ConsumerWidget {
               // Decoupled from the app bar's cross-fade so that switching to a
               // screen without a segmented control slides the control up and out
               // on its own, instead of plain-fading with the rest of the header.
-              AnimatedHeaderBelow(
-                below: entry == null || entry.config.hidden
-                    ? null
-                    : entry.config.below,
+              Padding(
+                padding: flat
+                    ? const EdgeInsets.symmetric(horizontal: 16)
+                    : EdgeInsets.zero,
+                child: AnimatedHeaderBelow(
+                  below: shown ? entry.config.below : null,
+                ),
               ),
             ],
           ),
         ),
       ),
     );
+    if (shown) content = GlazeFlatBarFrame(child: content);
 
     return IgnorePointer(
       ignoring: hidden,

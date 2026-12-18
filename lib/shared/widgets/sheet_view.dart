@@ -783,6 +783,10 @@ class _SheetViewState extends ConsumerState<SheetView>
   Color _headerScrimColor(BuildContext context) =>
       _inWindow ? context.cs.surfaceContainerHighest : context.cs.surface;
 
+  /// The header rows under the app bar carry their own side gutter: the
+  /// outer one is dropped when the header is flush or the bar is flat.
+  bool get _gutter => _flushHeader || GlazeAppBar.isFlat(context);
+
   bool get _hasHeader =>
       _hasAppBarRow ||
       widget.tabs.isNotEmpty ||
@@ -945,96 +949,103 @@ class _SheetViewState extends ConsumerState<SheetView>
                 top: 0,
                 left: 0,
                 right: 0,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: _flushHeader
-                        ? EdgeInsets.zero
-                        : const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                    child: KeyedSubtree(
-                      key: _headerKey,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_hasAppBarRow)
-                            GlazeAppBar(
-                              title: _title,
-                              titleWidget: _titleWidget,
-                              // A panel's back button is the strip's.
-                              showBack: _showBack && panel == null,
-                              showLeading: panel == null,
-                              onBack: widget.onBack,
-                              borderRadius: _flushHeader
-                                  ? BorderRadius.zero
-                                  : const BorderRadius.all(Radius.circular(20)),
-                              // Flush in a sidebar under the app's title bar,
-                              // the bar's edge, the sidebar's divider and the
-                              // window's edge already frame three sides.
-                              border: _flushHeader && usesCustomAppTitleBar
-                                  ? Border(
-                                      bottom: BorderSide(
-                                        color: context.cs.outlineVariant,
+                child: GlazeFlatBarFrame(
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: GlazeAppBar.padding(
+                        context,
+                        flush: _flushHeader,
+                      ),
+                      child: KeyedSubtree(
+                        key: _headerKey,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_hasAppBarRow)
+                              GlazeAppBar(
+                                title: _title,
+                                titleWidget: _titleWidget,
+                                // A panel's back button is the strip's.
+                                showBack: _showBack && panel == null,
+                                showLeading: panel == null,
+                                onBack: widget.onBack,
+                                borderRadius: _flushHeader
+                                    ? BorderRadius.zero
+                                    : const BorderRadius.all(
+                                        Radius.circular(20),
                                       ),
-                                    )
-                                  : null,
-                              actions: widget.actions.map((action) {
-                                return _HeaderIconButton(
-                                  onPressed: action.onPressed,
-                                  tooltip: action.tooltip,
-                                  foregroundColor:
-                                      action.color ?? context.cs.primary,
-                                  child: action.icon,
-                                );
-                              }).toList(),
-                            ),
-                          if (widget.tabs.isNotEmpty)
-                            Padding(
-                              // The outer gutter is dropped when flush, so the
-                              // rows below the app bar carry their own.
-                              padding: EdgeInsets.only(
-                                top: 12,
-                                left: _flushHeader ? 16 : 0,
-                                right: _flushHeader ? 16 : 0,
+                                // Flush in a sidebar under the app's title bar,
+                                // the bar's edge, the sidebar's divider and the
+                                // window's edge already frame three sides.
+                                border: _flushHeader && usesCustomAppTitleBar
+                                    ? Border(
+                                        bottom: BorderSide(
+                                          color: context.cs.outlineVariant,
+                                        ),
+                                      )
+                                    : null,
+                                actions: widget.actions.map((action) {
+                                  return _HeaderIconButton(
+                                    onPressed: action.onPressed,
+                                    tooltip: action.tooltip,
+                                    foregroundColor:
+                                        action.color ?? context.cs.primary,
+                                    child: action.icon,
+                                  );
+                                }).toList(),
                               ),
-                              child: Row(
-                                children: widget.tabs
-                                    .map(
-                                      (tab) => Expanded(
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 4,
-                                          ),
-                                          child: _SheetTabButton(
-                                            tab: tab,
-                                            active:
-                                                widget.activeTabId == tab.id,
-                                            onTap: widget.onTabSelected == null
-                                                ? null
-                                                : () => widget.onTabSelected!(
-                                                    tab.id,
-                                                  ),
+                            if (widget.tabs.isNotEmpty)
+                              Padding(
+                                // The outer gutter is dropped when flush, so the
+                                // rows below the app bar carry their own.
+                                padding: EdgeInsets.only(
+                                  top: 12,
+                                  left: _gutter ? 16 : 0,
+                                  right: _gutter ? 16 : 0,
+                                ),
+                                child: Row(
+                                  children: widget.tabs
+                                      .map(
+                                        (tab) => Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                            ),
+                                            child: _SheetTabButton(
+                                              tab: tab,
+                                              active:
+                                                  widget.activeTabId == tab.id,
+                                              onTap:
+                                                  widget.onTabSelected == null
+                                                  ? null
+                                                  : () => widget.onTabSelected!(
+                                                      tab.id,
+                                                    ),
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    )
-                                    .toList(),
+                                      )
+                                      .toList(),
+                                ),
                               ),
-                            ),
-                          if (_headerBottom != null)
-                            Padding(
-                              padding: EdgeInsets.only(
-                                top: 12,
-                                left: _flushHeader ? 16 : 0,
-                                right: _flushHeader ? 16 : 0,
+                            if (_headerBottom != null)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: 12,
+                                  left: _gutter ? 16 : 0,
+                                  right: _gutter ? 16 : 0,
+                                ),
+                                child: _headerBottom!,
                               ),
-                              child: _headerBottom!,
-                            ),
-                          // Flush, the body starts right under the header, so
-                          // the rows below the app bar keep their gap from it.
-                          if (_flushHeader &&
-                              (widget.tabs.isNotEmpty || _headerBottom != null))
-                            const SizedBox(height: 12),
-                        ],
+                            // Flush, the body starts right under the header, so
+                            // the rows below the app bar keep their gap from it.
+                            if (_gutter &&
+                                (widget.tabs.isNotEmpty ||
+                                    _headerBottom != null))
+                              const SizedBox(height: 12),
+                          ],
+                        ),
                       ),
                     ),
                   ),

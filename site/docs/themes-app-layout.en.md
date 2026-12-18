@@ -38,6 +38,7 @@ In a theme file the app layout lives under `layout.app`:
 | Key | Values (first is the default) | What it changes |
 |-----|--------|-----------------|
 | `navBar` | `floating`, `bar` | The phone's tab bar: a floating glass pill, or a solid bar along the bottom edge with the active tab in a capsule. The side rail of a phone held sideways follows it. |
+| `appBar` | `glass`, `flat` | The header of Glaze's screens: a floating glass bar with rounded corners, or a plain bar on the background with a back arrow, a large title and the actions on the right. |
 | `headers` | `upper`, `sentence` | Section captions in settings groups and sheets: in capitals, or as written in the accent colour. |
 | `sheetEdge` | `hairline`, `accent` | The line along the top of a bottom sheet. |
 | `errors` | `strip`, `calm` | Error cards and the error dialog: red with an `ERROR` strip, or the theme's error colour with an icon and a plain title. |
@@ -181,7 +182,7 @@ A widget imports these libraries:
 |-----------------|-----------|------------|
 | `Original` | — | Glaze's own screen (or tab bar) the widget replaces, so a theme can wrap it instead of redrawing it. |
 | `Tr` | `key`, `args`, `count`, `style`, `textAlign`, `maxLines` | A Glaze string in the reader's language. With `count`, its plural form. |
-| `GlazeScaffold` | `title`, `titleWidget`, `body`, `showBack`, `onBack`, `actions`, `hideHeader`, `flush` | A Glaze screen with its header and background. `flush` drops the body's padding. |
+| `GlazeScaffold` | `title`, `titleWidget`, `body`, `showBack`, `onBack`, `actions`, `hideHeader`, `header`, `flush` | A Glaze screen with its header and background. `flush` drops the body's padding. `header: false` draws no header and leaves no room for one: the body starts at the top edge, so a header of your own wraps itself in `SafeArea`. |
 | `GlassSurface` | `child`, `radius`, `padding`, `onTap`, `onLongPress` | A glass card in the theme's look. |
 | `MenuGroup` | `header`, `description`, `items` | A settings group. |
 | `ListItem` | `title`, `subtitle`, `leading`, `trailing`, `selected`, `onTap` | A list row. |
