@@ -8,7 +8,7 @@ import 'theme_widgets/theme_widgets_spec.dart';
 /// as a theme preset chooses it (`ThemePreset.appLayout`).
 ///
 /// Two levels. The light one is a set of named switches Glaze's own widgets
-/// read (tab bar, app bar, captions, sheet edge, errors, transitions); a theme sets
+/// read (tab bar, app bar, settings groups, captions, sheet edge, errors, transitions); a theme sets
 /// any of them, the rest keep the classic look. The heavy one is screens of
 /// the theme's own ([widgets]): a theme cannot ship Dart code, so it ships
 /// Remote Flutter Widgets source that Glaze draws in place of a screen, on a
@@ -55,6 +55,15 @@ enum AppBarStyle {
 
   /// A plain bar on the background: back arrow, a large title, actions.
   flat,
+}
+
+enum AppGroupStyle {
+  /// Each settings group is a card.
+  cards,
+
+  /// Groups drop their cards: rows on the background with a faint hairline
+  /// between them, labels in the text colour and icons in the accent.
+  quiet,
 }
 
 enum AppHeaderCase {
@@ -147,6 +156,7 @@ class GlazeScreenStyle {
 class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   final AppNavBarStyle navBar;
   final AppBarStyle appBar;
+  final AppGroupStyle groups;
   final AppHeaderCase headers;
   final AppSheetEdge sheetEdge;
   final AppErrorStyle errors;
@@ -161,6 +171,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   const GlazeAppLayout({
     this.navBar = AppNavBarStyle.floating,
     this.appBar = AppBarStyle.glass,
+    this.groups = AppGroupStyle.cards,
     this.headers = AppHeaderCase.upper,
     this.sheetEdge = AppSheetEdge.hairline,
     this.errors = AppErrorStyle.strip,
@@ -189,6 +200,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     return GlazeAppLayout(
       navBar: pick(AppNavBarStyle.values, 'navBar', base.navBar),
       appBar: pick(AppBarStyle.values, 'appBar', base.appBar),
+      groups: pick(AppGroupStyle.values, 'groups', base.groups),
       headers: pick(AppHeaderCase.values, 'headers', base.headers),
       sheetEdge: pick(AppSheetEdge.values, 'sheetEdge', base.sheetEdge),
       errors: pick(AppErrorStyle.values, 'errors', base.errors),
@@ -221,6 +233,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   Map<String, dynamic> _switchesJson() => {
     'navBar': navBar.name,
     'appBar': appBar.name,
+    'groups': groups.name,
     'headers': headers.name,
     'sheetEdge': sheetEdge.name,
     'errors': errors.name,
@@ -232,6 +245,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   static const keys = <String, List<String>>{
     'navBar': ['floating', 'bar'],
     'appBar': ['glass', 'flat'],
+    'groups': ['cards', 'quiet'],
     'headers': ['upper', 'sentence'],
     'sheetEdge': ['hairline', 'accent'],
     'errors': ['strip', 'calm'],
@@ -330,6 +344,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   GlazeAppLayout copyWith({
     AppNavBarStyle? navBar,
     AppBarStyle? appBar,
+    AppGroupStyle? groups,
     AppHeaderCase? headers,
     AppSheetEdge? sheetEdge,
     AppErrorStyle? errors,
@@ -339,6 +354,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   }) => GlazeAppLayout(
     navBar: navBar ?? this.navBar,
     appBar: appBar ?? this.appBar,
+    groups: groups ?? this.groups,
     headers: headers ?? this.headers,
     sheetEdge: sheetEdge ?? this.sheetEdge,
     errors: errors ?? this.errors,
@@ -357,6 +373,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
       other is GlazeAppLayout &&
       other.navBar == navBar &&
       other.appBar == appBar &&
+      other.groups == groups &&
       other.headers == headers &&
       other.sheetEdge == sheetEdge &&
       other.errors == errors &&
@@ -368,6 +385,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   int get hashCode => Object.hash(
     navBar,
     appBar,
+    groups,
     headers,
     sheetEdge,
     errors,

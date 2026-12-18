@@ -26,7 +26,7 @@ import '../../widgets/variation_chip.dart';
 /// | `DateText` | `time` (ms), `style` : the time for today, the month and day for this year, else the date; the full date as a tooltip |
 /// | `VariationChip` | `name`, `maxWidth` : a variation's name as a small pill |
 /// | `Disclosure` | `header` (builder), `child`, `open` (at first), `onLongPress` : a tap on the header shows `child` under it, or hides it; the header's builder gets `open` |
-/// | `BackGuard` | `active`, `onBack`, `child` : while `active`, the system back fires `onBack` instead of leaving |
+/// | `BackGuard` | `active`, `onBack`, `child` : while `active` (true, or text that is not blank: a search field's), the system back fires `onBack` instead of leaving |
 ///
 /// `ChatList` hands `row` one `entry` at a time: a character's chats when
 /// the user groups them by character (settings), else one chat. An entry has
@@ -136,7 +136,9 @@ final Map<String, LocalWidgetBuilder> glazeHistoryWidgets = {
     );
   },
   'BackGuard': (context, source) {
-    final active = source.v<bool>(['active']) ?? false;
+    final active =
+        source.v<bool>(['active']) ??
+        (source.v<String>(['active'])?.trim().isNotEmpty ?? false);
     final onBack = source.voidHandler(['onBack']);
     return PopScope(
       canPop: !active,

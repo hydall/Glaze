@@ -42,6 +42,8 @@
   "sort_name": "Name",
   "sort_date": "Date added",
   "persona_hint": "Tap to change",
+  "more_personas_hint": "Who you are in a chat",
+  "more_presets_hint": "How replies are written",
   "persona_required_title": "No persona selected",
   "persona_required_desc": "Select a persona before sending a message. The persona defines who you are in the conversation.",
   "persona_required_select": "Select persona",

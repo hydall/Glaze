@@ -359,6 +359,7 @@ keep the classic look.
 |-----|--------|---------|
 | `navBar` | `floating`, `bar` | `GlassNavBar`, `GlassNavRail`, `NavTabButton` |
 | `appBar` | `glass`, `flat` | `GlazeAppBar` (every screen's header, the shell's, `SheetView`'s); `GlazeFlatBarFrame` gives a flat bar floating over content its background |
+| `groups` | `cards`, `quiet` | `MenuGroup` and its rows (`menuGroupsQuiet`): quiet drops the card, puts a faint hairline between rows, labels in the text colour, icons in the accent and lighter headings |
 | `headers` | `upper`, `sentence` | `MenuGroup` accent captions, sheet section labels |
 | `sheetEdge` | `hairline`, `accent` | `glazeSheetBorder` |
 | `errors` | `strip`, `calm` | `GlazeErrorBlock`, `GlazeErrorDialog` |
@@ -499,6 +500,14 @@ How it is wired:
   under a `SheetViewEmbed`: while the screen's `SheetView` has nothing of its
   own to step back from (`canPop`), it shows `title` and no back button,
   and `below` goes under its header. A sheet inside it is not embedded.
+- The More tab by entry: `moreEntries` (`features/menu/more_entries.dart`)
+  lists every place the More tab reaches as a `MoreEntry` with a stable id
+  (`kMoreEntryIds`), its label, hint, live summary (persona, preset, theme)
+  and `open`; a switched-off feature's entry is left out. Tools open through
+  `launchToolsTile` (`tools_screen.dart`), shared with the Tools grid.
+  `MoreGroup {header, ids, details}` and `MoreSearch {query, padding, child}`
+  (`glaze_more_widgets.dart`) lay them out, so a theme's More screen is any
+  grouping of Glaze's entries and its search covers them and every setting.
 - Theme state: `state` in the widgets spec holds the theme's starting
   values (strings up to 200 characters, numbers, booleans; at most 64).
   `themeWidgetVarsProvider` (`theme_widget_state.dart`) keeps the current
@@ -524,7 +533,7 @@ How it is wired:
   slides past to follow `current` are not reported), `Fab`,
   `ActionButton`, `SelectionBar`, `Tap` (a ripple that keeps the text style:
   rfw's `Material` resets it), `IconButton`, `MenuItem`, `MenuSwitch`,
-  `Find` (an item of a list by key), `IfEqual`, `Fmt` (`{0}` / `{name}`
+  `Find` (an item of a list by key), `IfEqual`, `IfEmpty`, `Fmt` (`{0}` / `{name}`
   placeholders); and from `glaze_character_widgets.dart`: `CharacterBio`
   (the creator's notes as markdown), `Collapsible` (held to a height with a
   fade and a caret to open it), `AnimatedSize`, `FadeMask` (a gradient
@@ -535,8 +544,9 @@ How it is wired:
   time today, the month and day this year, else the date), `VariationChip`,
   `Disclosure` (a header that opens a child under it; rfw's own `state`
   cannot be set from inside a builder-made widget such as a `ChatList`
-  row), `BackGuard` (the system back fires an event instead of leaving);
-  and `AppScreen`.
+  row), `BackGuard` (the system back fires an event instead of leaving,
+  while `active` is true or text that is not blank); `AppScreen`; and
+  `MoreGroup`, `MoreSearch`.
   `Tr` takes `count` for plural strings; `data.screen` has `size`
   (`compact`, `medium`, `expanded`), `top` and `bottom`. rfw has no arithmetic, string joins or list indexing, so
   these cover what a screen needs of them.

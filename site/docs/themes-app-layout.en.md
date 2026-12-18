@@ -39,6 +39,7 @@ In a theme file the app layout lives under `layout.app`:
 |-----|--------|-----------------|
 | `navBar` | `floating`, `bar` | The phone's tab bar: a floating glass pill, or a solid bar along the bottom edge with the active tab in a capsule. The side rail of a phone held sideways follows it. |
 | `appBar` | `glass`, `flat` | The header of Glaze's screens: a floating glass bar with rounded corners, or a plain bar on the background with a back arrow, a large title and the actions on the right. |
+| `groups` | `cards`, `quiet` | Settings groups everywhere: each a card, or quiet rows on the background with a faint line between them, icons in the accent and lighter headings. |
 | `headers` | `upper`, `sentence` | Section captions in settings groups and sheets: in capitals, or as written in the accent colour. |
 | `sheetEdge` | `hairline`, `accent` | The line along the top of a bottom sheet. |
 | `errors` | `strip`, `calm` | Error cards and the error dialog: red with an `ERROR` strip, or the theme's error colour with an icon and a plain title. |
@@ -208,6 +209,7 @@ A widget imports these libraries:
 | `MenuSwitch` | `label`, `description`, `value`, `onChanged` | A switch row; `onChanged` gets the new `value`. |
 | `Find` | `list`, `key`, `value`, `fields`, `builder` | The first item of `list` whose `key` (`id` by default) is `value`. The builder gets `found`, `index` and `item` with the listed `fields`. |
 | `IfEqual` | `a`, `b`, `then`, `otherwise` | `then` when `a` equals `b`, else `otherwise`. |
+| `IfEmpty` | `value`, `then`, `otherwise` | `then` when `value` is missing, blank text or an empty list, else `otherwise`. |
 | `CharacterBio` | `text`, `panel`, `style` | A character's notes as markdown; HTML is converted. `panel` draws JanitorAI's dark panel behind it. |
 | `Collapsible` | `child`, `maxHeight`, `color` | Holds its child to `maxHeight` with a fade, and a caret under it opens it. Nothing to open when it fits. |
 | `AnimatedSize` | `child`, `duration` | Eases into its child's new size. |
@@ -223,8 +225,10 @@ A widget imports these libraries:
 | `DateText` | `time`, `style` | The time for today, the month and day for this year, else the date. The full date shows as a tooltip. |
 | `VariationChip` | `name`, `maxWidth` | A variation's name as a small pill. |
 | `Disclosure` | `header`, `child`, `open`, `onLongPress` | A tap on the header shows `child` under it, or hides it. The header's builder gets `open`. |
-| `BackGuard` | `active`, `onBack`, `child` | While `active`, the system back runs `onBack` instead of leaving the screen. |
+| `BackGuard` | `active`, `onBack`, `child` | While `active` (true, or text that is not blank, such as `data.inputs.<id>` of a search field), the system back runs `onBack` instead of leaving the screen. |
 | `AppScreen` | `name`, `title`, `below` | One of Glaze's screens drawn in yours (see below). |
+| `MoreGroup` | `header`, `ids`, `details` | A settings group of Glaze's More entries, in your order (see below). |
+| `MoreSearch` | `query`, `padding`, `child` | Search over the More entries and every setting; `child` while `query` is blank. |
 
 ### Data
 
@@ -501,6 +505,31 @@ switch data.vars.setupTab {
   default: AppScreen(name: "presets", title: data.strings.setup, below: SetupTabs()),
 }
 ```
+
+### Your own More tab
+
+`MoreGroup` draws a settings group of the places Glaze's More tab reaches,
+picked by id and in the order you list them: `personas`, `presets`, `api`, `embeddings`, `lorebooks`, `regex`, `stats`, `image-gen`, `ext-blocks`, `plugins`, `appearance`, `settings`, `features`, `providers`, `backups`, `sync`, `guides`, `glossary`, `onboarding`, `logs`, `about`, `community`. A row opens what Glaze's
+own row opens. An entry whose feature is switched off is left out, and a
+group left with nothing draws nothing. `details` picks the line under each
+label: `summary` (the default) shows the active persona, preset or theme
+where a row has one, `hint` says what each row is for, `none` shows nothing.
+
+`MoreSearch` searches those entries and every setting for `query`, best
+match first, as a list of its own; while `query` is blank it shows `child`.
+Put your groups there and the hits take their place as the reader types:
+
+```
+MoreSearch(
+  query: data.inputs.more,
+  child: ListView(children: [
+    MoreGroup(header: "Roleplay", ids: ["personas", "presets", "lorebooks"]),
+    MoreGroup(header: "Help", ids: ["glossary", "about"]),
+  ]),
+)
+```
+
+Register the screen for `/menu` and it replaces the More tab.
 
 ## Colours are separate
 

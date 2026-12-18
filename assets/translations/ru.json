@@ -42,6 +42,8 @@
   "sort_name": "Имя",
   "sort_date": "Дата добавления",
   "persona_hint": "Нажмите, чтобы сменить",
+  "more_personas_hint": "Кто вы в чате",
+  "more_presets_hint": "Как пишутся ответы",
   "persona_required_title": "Персона не выбрана",
   "persona_required_desc": "Выберите персону перед отправкой сообщения. Персона определяет, кем вы являетесь в диалоге.",
   "persona_required_select": "Выбрать персону",

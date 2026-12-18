@@ -20,6 +20,7 @@ import '../../widgets/nav_tab_button.dart';
 import 'glaze_character_widgets.dart';
 import 'glaze_history_widgets.dart';
 import 'glaze_library_widgets.dart';
+import 'glaze_more_widgets.dart';
 import 'glaze_screen_widgets.dart';
 
 /// The `glaze` library a theme's widgets import: Glaze's own building blocks,
@@ -62,6 +63,7 @@ LocalWidgetLibrary createGlazeWidgets() => LocalWidgetLibrary({
   ...glazeCharacterWidgets,
   ...glazeHistoryWidgets,
   ...glazeScreenWidgets,
+  ...glazeMoreWidgets,
 });
 
 final Map<String, LocalWidgetBuilder> _widgets = {

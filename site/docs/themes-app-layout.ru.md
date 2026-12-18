@@ -41,6 +41,7 @@ Glaze.
 |------|----------|------------|
 | `navBar` | `floating`, `bar` | Панель вкладок на телефоне: парящая стеклянная капсула или сплошная полоса по нижнему краю с активной вкладкой в капсуле. Боковая панель телефона, повёрнутого набок, следует за ней. |
 | `appBar` | `glass`, `flat` | Шапка экранов Glaze: парящая стеклянная полоса со скруглёнными углами или простая полоса на фоне со стрелкой назад, крупным заголовком и действиями справа. |
+| `groups` | `cards`, `quiet` | Группы настроек везде: каждая карточкой или тихими строками на фоне с бледной линией между ними, значками в акцентном цвете и более лёгкими заголовками. |
 | `headers` | `upper`, `sentence` | Подписи разделов в группах настроек и панелях: заглавными или как написаны, в акцентном цвете. |
 | `sheetEdge` | `hairline`, `accent` | Линия вдоль верхнего края нижней панели. |
 | `errors` | `strip`, `calm` | Карточки ошибок и окно ошибки: красные с полосой `ERROR` или в цвете ошибки темы, со значком и обычным заголовком. |
@@ -210,6 +211,7 @@ Flutter для деревьев виджетов, которые загружа�
 | `MenuSwitch` | `label`, `description`, `value`, `onChanged` | Строка с переключателем; `onChanged` получает новое `value`. |
 | `Find` | `list`, `key`, `value`, `fields`, `builder` | Первый элемент `list`, у которого `key` (по умолчанию `id`) равен `value`. Builder получает `found`, `index` и `item` с перечисленными `fields`. |
 | `IfEqual` | `a`, `b`, `then`, `otherwise` | `then`, если `a` равно `b`, иначе `otherwise`. |
+| `IfEmpty` | `value`, `then`, `otherwise` | `then`, если `value` нет, это пустой текст или пустой список, иначе `otherwise`. |
 | `CharacterBio` | `text`, `panel`, `style` | Заметки автора как markdown; HTML переводится. `panel` рисует под ними тёмную плашку JanitorAI. |
 | `Collapsible` | `child`, `maxHeight`, `color` | Держит содержимое в `maxHeight` с затуханием, стрелка под ним раскрывает. Если всё влезает, раскрывать нечего. |
 | `AnimatedSize` | `child`, `duration` | Плавно меняет размер под содержимое. |
@@ -225,8 +227,10 @@ Flutter для деревьев виджетов, которые загружа�
 | `DateText` | `time`, `style` | Время для сегодняшнего дня, месяц и число для этого года, иначе дата. Полная дата — во всплывающей подсказке. |
 | `VariationChip` | `name`, `maxWidth` | Имя вариации маленькой плашкой. |
 | `Disclosure` | `header`, `child`, `open`, `onLongPress` | Нажатие на заголовок показывает `child` под ним или прячет. Билдер заголовка получает `open`. |
-| `BackGuard` | `active`, `onBack`, `child` | Пока `active`, системное «назад» вызывает `onBack`, а не уходит с экрана. |
+| `BackGuard` | `active`, `onBack`, `child` | Пока `active` (true или непустой текст, например `data.inputs.<id>` поля поиска), системное «назад» вызывает `onBack`, а не уходит с экрана. |
 | `AppScreen` | `name`, `title`, `below` | Один из экранов Glaze внутри вашего (см. ниже). |
+| `MoreGroup` | `header`, `ids`, `details` | Группа настроек из пунктов «Ещё» Glaze в вашем порядке (см. ниже). |
+| `MoreSearch` | `query`, `padding`, `child` | Поиск по пунктам «Ещё» и всем настройкам; пока `query` пуст — `child`. |
 
 ### Данные
 
@@ -504,6 +508,32 @@ switch data.vars.setupTab {
   default: AppScreen(name: "presets", title: data.strings.setup, below: SetupTabs()),
 }
 ```
+
+### Своя вкладка «Ещё»
+
+`MoreGroup` рисует группу настроек из мест, куда ведёт вкладка «Ещё» Glaze:
+по id и в том порядке, в каком вы их перечислили: `personas`, `presets`, `api`, `embeddings`, `lorebooks`, `regex`, `stats`, `image-gen`, `ext-blocks`, `plugins`, `appearance`, `settings`, `features`, `providers`, `backups`, `sync`, `guides`, `glossary`, `onboarding`, `logs`, `about`, `community`. Строка открывает
+то же, что строка самой Glaze. Пункт выключенной функции пропускается, а
+опустевшая группа ничего не рисует. `details` выбирает строку под
+названием: `summary` (по умолчанию) — активная персона, пресет или тема, где
+она есть, `hint` — для чего пункт, `none` — ничего.
+
+`MoreSearch` ищет `query` по этим пунктам и всем настройкам, лучшие
+совпадения сверху, отдельным списком; пока `query` пуст, показывает `child`.
+Положите туда свои группы — и результаты встанут на их место, когда читатель
+начнёт печатать:
+
+```
+MoreSearch(
+  query: data.inputs.more,
+  child: ListView(children: [
+    MoreGroup(header: "Ролевая игра", ids: ["personas", "presets", "lorebooks"]),
+    MoreGroup(header: "Справка", ids: ["glossary", "about"]),
+  ]),
+)
+```
+
+Зарегистрируйте экран для `/menu`, и он заменит вкладку «Ещё».
 
 ## Цвета — отдельно
 

@@ -39,6 +39,7 @@ import 'theme_widget_data.dart';
 /// | `MenuSwitch` | `label`, `description`, `value`, `onChanged` (`value` added) |
 /// | `Find` | `list`, `key` (`id`), `value`, `fields` (list), `builder` : the first item whose `key` is `value`; the builder gets `found`, `index` and `item` (its `fields`) |
 /// | `IfEqual` | `a`, `b`, `then`, `otherwise` : `then` when `a` equals `b` |
+/// | `IfEmpty` | `value`, `then`, `otherwise` : `then` when `value` is missing, blank text or an empty list |
 /// | `Fmt` | `text`, `args` (list or map), `style`, `maxLines`, `textAlign` : `{0}` / `{name}` filled in |
 ///
 /// `CharacterQuery` hands its `builder` the library as the Characters screen
@@ -247,6 +248,18 @@ final Map<String, LocalWidgetBuilder> glazeLibraryWidgets = {
         'item': const <String, Object>{},
       },
     );
+  },
+  'IfEmpty': (context, source) {
+    final value = themeScalar(source, ['value']);
+    final empty = switch (value) {
+      null => !source.isMap(['value']) && source.length(['value']) == 0,
+      final String text => text.trim().isEmpty,
+      _ => false,
+    };
+    return (empty
+            ? source.optionalChild(['then'])
+            : source.optionalChild(['otherwise'])) ??
+        const SizedBox.shrink();
   },
   'IfEqual': (context, source) {
     final a = themeScalar(source, ['a']);
