@@ -1215,7 +1215,23 @@
     var isFloater = function (el) {
       if (!el.isConnected || el === document.body || el.getAttribute('data-glaze-dock') === 'off') return false;
       var cs = getComputedStyle(el);
-      return floats(el, cs) && shown(el, cs) && buttonSized(el);
+      if (!floats(el, cs) || !shown(el, cs) || !buttonSized(el)) return false;
+      return !opensInside(el);
+    };
+
+    // A box that shows a window of its own inside it, now: docked, the
+    // window would be hidden with it, or moved and scaled. It stays the
+    // plugin's while the window is open, and comes back after.
+    var opensInside = function (el) {
+      var all = el.querySelectorAll('*');
+      for (var i = 0; i < all.length && i < 300; i++) {
+        var n = all[i];
+        if (n.offsetWidth <= el.offsetWidth && n.offsetHeight <= el.offsetHeight) continue;
+        var cs = getComputedStyle(n);
+        if ((cs.position === 'fixed' || cs.position === 'absolute') && cs.display !== 'none' &&
+            cs.visibility === 'visible' && cs.pointerEvents !== 'none') return true;
+      }
+      return false;
     };
 
     // A floating strip of a few buttons (a column of them at the screen's
@@ -1237,6 +1253,37 @@
         items.push(c);
       }
       return items.length >= 2 && items.length <= MAX_BAR_ITEMS ? items : null;
+    };
+
+    // A floating box that only holds things: it lets taps through, or has
+    // no size of its own (Tavo plugins keep their button, and the window it
+    // opens, in one). What takes taps in it is looked at, not the box.
+    var isShell = function (el, cs) {
+      if (el === document.body || !floats(el, cs) || cs.display === 'none') return false;
+      return cs.pointerEvents === 'none' || el.offsetWidth < 4 || el.offsetHeight < 4;
+    };
+
+    // The buttons in a shell: the outermost button-sized boxes taking taps,
+    // floating or right in it. A window it holds is the plugin's own, and
+    // what is in the window is not looked at.
+    var shellItems = function (shell) {
+      var items = [];
+      var visits = 0;
+      var walk = function (el, depth) {
+        for (var c = el.firstElementChild; c; c = c.nextElementSibling) {
+          if (++visits > 400 || items.length > MAX_BAR_ITEMS) return;
+          if (c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'TEMPLATE') continue;
+          if (c.getAttribute('data-glaze-dock') === 'off') continue;
+          var cs = getComputedStyle(c);
+          if (cs.display === 'none') continue;
+          if (isWindow(c)) continue;
+          var taps = c.hasAttribute(ATTR) || (cs.visibility === 'visible' && cs.pointerEvents !== 'none');
+          if (taps && buttonSized(c) && (depth === 0 || cs.position !== 'static')) { items.push(c); continue; }
+          if (depth < 4) walk(c, depth + 1);
+        }
+      };
+      walk(shell, 0);
+      return items.length >= 1 && items.length <= MAX_BAR_ITEMS ? items : [];
     };
 
     // Puts a docked box over its cell, wherever its containing block is: a
@@ -1303,6 +1350,11 @@
           if (++visits > MAX_VISITS) return;
           if (c === style || c === document.head || c.tagName === 'SCRIPT' || c.tagName === 'STYLE') continue;
           if (c !== document.body) {
+            var ccs = getComputedStyle(c);
+            if (isShell(c, ccs)) {
+              shellItems(c).forEach(function (i) { found.push({ el: i, bar: null }); });
+              continue;
+            }
             // A strip first: a column of two buttons is button-sized too.
             var items = barItems(c);
             if (items) {

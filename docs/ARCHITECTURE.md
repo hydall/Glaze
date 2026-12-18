@@ -1961,7 +1961,12 @@ frames: the SDK (`dockFloaters`) finds them — a box 16–96 px a side and no
 more than 3:1 that floats: fixed, or absolute in the page or in a see-through
 full-page layer (`pointer-events: none`), the way Tavo plugins hang theirs;
 looked for up to 8 levels deep but never inside a window of the plugin's own
-(a fixed box taking taps, bigger than a button). A floating strip of 2–6
+(a fixed box taking taps, bigger than a button). A floating holder that
+lets taps through or has no size (Tavo plugins keep the button and the window
+it opens in one, Manyteller and the Pusya plugins among them) is not docked
+itself: the outermost button-sized boxes taking taps in it are, floating or
+right in it, so the window beside them stays shown. A button that shows a
+window inside itself is left alone until the window closes. A floating strip of 2–6
 button-sized children (a column at the edge) gives each child a cell and is
 hidden itself (`data-glaze-docked-bar`); a button moved out of a transformed
 box is measured once placed and corrected. `data-glaze-dock="off"` keeps

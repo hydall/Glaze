@@ -347,3 +347,60 @@ test('after the window closes, a Tavo strip is back as it was', async ({ page })
   await expect(dockButton(page)).toBeHidden();
   expect((await stateOf(page, 't3', '#one')).docked).toBe(null);
 });
+
+// Shapes taken from published Tavo plugins: a toggle sitting right in a
+// pass-through box that also holds the window it opens (Manyteller), and a
+// fixed button in a box of no size (Pusya Diary, Pusya Social).
+function manytellerLike(id) {
+  return tavo(id, `
+    <style>
+      #root { position: fixed; right: 18px; bottom: 110px; pointer-events: none; }
+      #toggle { pointer-events: auto; width: 48px; height: 48px; border-radius: 50%; }
+      #panel { pointer-events: auto; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 300px; height: 300px; background: #172131; }
+    </style>
+    <div id="root"><div id="panel" hidden><button id="close" style="position:absolute;right:6px;top:6px;width:30px;height:30px">x</button></div>
+    <button id="toggle">M</button></div>
+    <script>
+      document.getElementById('toggle').addEventListener('click', () => {
+        const p = document.getElementById('panel'); p.hidden = !p.hidden; tavo.utils.toast('${id} ' + (p.hidden ? 'shut' : 'open'));
+      });
+      document.getElementById('close').addEventListener('click', () => { document.getElementById('panel').hidden = true; });
+    <\/script>`);
+}
+
+function pusyaLike(id) {
+  return tavo(id, `
+    <style>
+      #root { position: fixed; width: 0; height: 0; left: 0; top: 0; z-index: 99990; }
+      .fab { position: fixed; right: 12px; bottom: 200px; width: 50px; height: 50px; display: flex; border-radius: 50%; }
+      .fab b { position: absolute; height: 17px; right: 2px; top: 2px; }
+    </style>
+    <div id="root"><button class="fab" id="fab" onclick="tavo.utils.toast('${id}')">P<b>3</b></button></div>`);
+}
+
+test('Tavo buttons in a holder go in, and the window they open stays the plugin\'s', async ({ page }) => {
+  const errors = await setup(page, [manytellerLike('mt'), pusyaLike('pd')]);
+  await expect(dockButton(page)).toBeVisible();
+  await expect.poll(async () => (await stateOf(page, 'mt', '#toggle')).docked).toBe('closed');
+  await expect.poll(async () => (await stateOf(page, 'pd', '#fab')).docked).toBe('closed');
+  // The holder itself is left alone.
+  expect(await inner(page, 'mt').locator('#root').getAttribute('data-glaze-docked')).toBe(null);
+
+  await dockButton(page).click();
+  await expect.poll(async () => (await stateOf(page, 'mt', '#toggle')).docked).toBe('open');
+  await expect(dockWindow(page)).toContainText('Plugin MT');
+  const t = await stateOf(page, 'mt', '#toggle');
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="mt"]').evaluate((el) => el.style.clipPath)).toContain('path(');
+  await page.mouse.click(t.x, t.y);
+  await expect.poll(() => toasts(page)).toEqual(['mt open']);
+  // The window it opened is shown whole, where the plugin put it, and takes taps.
+  const panel = () => inner(page, 'mt').locator('#panel').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [Math.round(r.left), Math.round(r.top), getComputedStyle(el).opacity];
+  });
+  await expect.poll(panel).toEqual([50, 200, '1']);
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="mt"]').evaluate((el) => el.style.clipPath)).toContain('M 44 194');
+  await page.mouse.click(329, 221);
+  await expect.poll(() => inner(page, 'mt').locator('#panel').evaluate((el) => el.hidden)).toBe(true);
+  expect(errors).toEqual([]);
+});
