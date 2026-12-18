@@ -4,10 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:rfw/rfw.dart';
 
 import '../../../core/diagnostics/app_log.dart';
-import '../../../core/state/active_selection_provider.dart';
-import '../../../core/state/studio_feature_provider.dart';
-import '../../../features/personas/persona_list_provider.dart';
-import '../../../features/presets/preset_list_provider.dart';
 import '../../shell/nav_height_provider.dart';
 import '../../shell/shell_header_provider.dart';
 import '../../shell/shell_tabs.dart';
@@ -18,7 +14,9 @@ import '../theme_preset.dart';
 import '../theme_provider.dart';
 import 'glaze_widget_catalog.dart';
 import 'theme_widget_data.dart';
+import 'theme_widget_actions.dart';
 import 'theme_widget_runtime.dart';
+import 'theme_widget_state.dart';
 
 /// The route of the theme's own pages: `/t/<page>` draws `pages[page]`.
 const kThemePageRoute = '/t/:page';
@@ -26,23 +24,16 @@ const kThemePageRoute = '/t/:page';
 /// Draws the theme's widget [widgetName] with the app's data, and answers its
 /// events.
 ///
-/// Data (`data.` in rfw): `characters`, `chats`, `presets` and `personas`
-/// (theme_widget_data.dart), `theme` (colours), `route`, `screen`,
-/// `strings` (the theme's own, in the user's language), `inputs` (each
-/// field's text by its id), `matches` (the lists above filtered by each
-/// field) and whatever the caller adds in [extra].
+/// Data (`data.` in rfw): `characters`, `chats`, `presets`, `personas`,
+/// `folders` and `selection` (theme_widget_data.dart), `vars` (the theme's
+/// own state, theme_widget_state.dart), `theme` (colours), `route`,
+/// `screen`, `strings` (the theme's own, in the user's language), `inputs`
+/// (each field's text by its id), `matches` (the lists above filtered by
+/// each field) and whatever the caller adds in [extra].
 ///
-/// Events (`event 'name' { ... }`):
-/// - `go {to}` / `push {to}`: open an app route (`/characters`, `/t/setup`,
-///   `/chat/<id>`). Only paths inside the app; anything else is ignored.
-/// - `back {}`: close this page.
-/// - `openChat {characterId, session?}`: open a character's chat.
-/// - `selectPreset {id}`: use that prompt preset (turns Studio off, as the
-///   preset list does).
-/// - `selectPersona {id}`: make that persona the global one; no `id`
-///   clears it.
-/// - `clearInput {id}`: empty a field.
-/// - anything [onEvent] takes (chrome slots: `selectTab {index}`).
+/// Events: `clearInput {id}` empties a field; [onEvent] takes what it knows
+/// (chrome slots: `selectTab {index}`); everything else is
+/// [ThemeWidgetActions].
 class ThemeWidgetView extends ConsumerStatefulWidget {
   const ThemeWidgetView({
     super.key,
@@ -105,6 +96,9 @@ class _ThemeWidgetViewState extends ConsumerState<ThemeWidgetView> {
     _put('chats', library['chats']!);
     _put('presets', library['presets']!);
     _put('personas', library['personas']!);
+    _put('folders', library['folders']!);
+    _put('selection', library['selection']!);
+    _put('vars', ref.watch(themeWidgetVarsProvider));
     _put('inputs', <String, Object>{..._inputs});
     _put('matches', <String, Object>{
       for (final e in _inputs.entries)
@@ -116,6 +110,9 @@ class _ThemeWidgetViewState extends ConsumerState<ThemeWidgetView> {
     _put('screen', <String, Object?>{
       ...themeWidgetScreen(context),
       'navHeight': ref.watch(navHeightProvider),
+      // What a list needs at its foot to scroll clear of the nav bar and a
+      // floating button over it.
+      'fabClearance': ref.watch(navHeightProvider) + 88,
     });
     for (final e in widget.extra.entries) {
       final value = e.value;
@@ -139,50 +136,21 @@ class _ThemeWidgetViewState extends ConsumerState<ThemeWidgetView> {
 
   void _onEvent(String name, DynamicMap args) {
     if (widget.onEvent?.call(name, args) ?? false) return;
-    switch (name) {
-      case 'go':
-        final to = appRouteOrNull(args['to']);
-        if (to != null) context.go(to);
-      case 'push':
-        final to = appRouteOrNull(args['to']);
-        if (to != null) context.push(to);
-      case 'back':
-        Navigator.of(context).maybePop();
-      case 'openChat':
-        final id = args['characterId'];
-        if (id is! String || id.isEmpty) return;
-        final session = args['session'];
-        context.push(
-          Uri(
-            path: '/chat/${Uri.encodeComponent(id)}',
-            queryParameters: session is int ? {'session': '$session'} : null,
-          ).toString(),
-        );
-      case 'selectPreset':
-        final id = args['id'];
-        final presets = ref.read(presetListProvider).value ?? const [];
-        if (id is! String || !presets.any((p) => p.id == id)) return;
-        setActivePreset(ref, id);
-        // As the preset list: a plain preset turns Studio off.
-        ref.read(studioFeatureEnabledProvider.notifier).setEnabled(false);
-      case 'selectPersona':
-        final id = args['id'];
-        final personas = ref.read(personaListProvider).value ?? const [];
-        if (id == null) {
-          setActivePersona(ref, null);
-        } else if (id is String && personas.any((p) => p.id == id)) {
-          setActivePersona(ref, id);
-        }
-      case 'clearInput':
-        final id = args['id'];
-        if (id is! String || !_inputs.containsKey(id)) return;
-        setState(() {
-          _inputs[id] = '';
-          _inputsEpoch++;
-        });
-      default:
-        AppLog.info('Theme widget event "$name" has no handler');
+    if (name == 'clearInput') {
+      final id = args['id'];
+      if (id is! String || !_inputs.containsKey(id)) return;
+      setState(() {
+        _inputs[id] = '';
+        _inputsEpoch++;
+      });
+      return;
     }
+    final handled = ThemeWidgetActions(
+      context,
+      ref,
+      dispatch: _onEvent,
+    ).handle(name, args);
+    if (!handled) AppLog.info('Theme widget event "$name" has no handler');
   }
 }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/state/character_folder_provider.dart';
 import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/models/persona.dart';
 import 'package:glaze_flutter/core/models/preset.dart';
@@ -183,6 +184,15 @@ void main() {
           themeProvider.overrideWith((ref) => notifier),
           charactersProvider.overrideWith(_Characters.new),
           chatHistoryProvider.overrideWith(_NoChats.new),
+          variantGroupStatsProvider.overrideWith(
+            (ref) => Stream.value(const {}),
+          ),
+          characterFoldersProvider.overrideWith(
+            (ref) => Stream.value(const []),
+          ),
+          folderMembershipsProvider.overrideWith(
+            (ref) => Stream.value(FolderMemberships.empty),
+          ),
           presetListProvider.overrideWith(_Presets.new),
           personaListProvider.overrideWith(_Personas.new),
         ],

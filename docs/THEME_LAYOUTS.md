@@ -410,6 +410,7 @@ draws them natively. Code: `lib/shared/theme/theme_widgets/`.
 | `pages` | The theme's own pages, opened at `/t/<name>` (`kThemePageRoute`). |
 | `slots` | Parts of the chrome the theme draws itself (`kThemeSlots`): `navBar`. |
 | `strings` | The theme's strings by language, handed over as `data.strings`. |
+| `state` | The theme's own values and their starting points, read as `data.vars`. |
 | `tabs` | The tab bar: Glaze tabs (`chats`, `characters`, `tools`, `menu`) and theme pages, in order, each with an optional `label` and `icon`. 2–6 tabs, at most 4 pages. |
 
 How it is wired:
@@ -434,27 +435,66 @@ How it is wired:
   `ThemeSlot` does the same for a chrome part (`GlassNavBar` uses it for
   `navBar`).
 - `ThemeWidgetView` hands the widget its data (`theme_widget_data.dart`:
-  `characters`, `chats`, `presets`, `personas`, `theme` colours, `route`,
-  `screen` (with `navHeight`), `strings`, `inputs`, `matches`, plus a
-  slot's own, e.g. `tabs`) and answers its events: `go {to}`, `push {to}`,
-  `back`, `openChat {characterId, session?}`, `selectPreset {id}` (turns
-  Studio off, as the preset list does), `selectPersona {id}` (the global
-  persona; no id clears it), `clearInput {id}`, plus a slot's own
-  (`selectTab {index}`). Routes must be paths inside the app
-  (`appRouteOrNull`).
+  `characters` (`themeCharacterItem`), `chats`, `presets`, `personas`,
+  `folders`, `selection`, `vars`, `theme` colours, `route`, `screen` (with
+  `navHeight` and `fabClearance`), `strings`, `inputs`, `matches`, plus a
+  slot's own, e.g. `tabs`). It answers `clearInput {id}` and a slot's own
+  events (`selectTab {index}`) itself and hands every other event to
+  `ThemeWidgetActions` (`theme_widget_actions.dart`):
+  - navigation: `go {to, params?, query?}`, `push` (same), `back`,
+    `openChat {characterId, session?}`. `themeRoute` fills `:name` segments
+    from `params` and adds `query`; the result must be a path inside the app
+    (`appRouteOrNull`).
+  - theme state: `set {key, value}` or `set {values: {...}}` (no value puts
+    the theme's starting one back), `toggle {key, values?}` (flips a bool,
+    or moves to the next of `values`).
+  - flow: `do {events: [{event, args}]}` runs up to 16 events in order; what
+    the widget added to `do` (a field's or a pager's `value`) goes on to
+    each. `menu {title, items: [{label, icon, danger, event, args}]}` opens
+    a bottom sheet of rows; `sheet {widget, title}` opens one of the theme's
+    widgets in a bottom sheet; `toast {text}`.
+  - setup: `selectPreset {id}` (turns Studio off, as the preset list does),
+    `selectPersona {id}` (the global persona; no id clears it).
+  - library (`lib/features/character_list/library_actions.dart`, shared with
+    Glaze's own Characters screen): `openCharacter {id}`, `openRandom {ids}`,
+    `editCharacter {id}`, `characterVariations {id}`, `updateFromFile {id}`,
+    `addCharacter`, `createCharacter`, `importCharacter`, `importUrl`,
+    `createFolder`, `renameFolder {id}`, `deleteFolder {id}`, and on `ids`:
+    `toggleFavorite`, `addToFolder`, `removeFromFolder {folder}`,
+    `exportCharacters`, `hideCharacters`, `deleteCharacters`,
+    `characterActions`, `select`, `selectOnly`; `clearSelection`. Ids are
+    checked against the real characters and folders.
+- Theme state: `state` in the widgets spec holds the theme's starting
+  values (strings up to 200 characters, numbers, booleans; at most 64).
+  `themeWidgetVarsProvider` (`theme_widget_state.dart`) keeps the current
+  ones for the session, shared by every screen and sheet the theme draws,
+  and goes back to the starting values when the theme changes. Widgets read
+  it as `data.vars`. This is how a theme keeps a picked tab, sort or open
+  search bar, which rfw's own `state` cannot share between widgets.
 - Fields: `TextField` and `SearchField` keep their text in the view under
   their `id` (`ThemeInputs`). The view hands it back as `data.inputs.<id>`
   and the lists filtered by it as `data.matches.<id>` (`themeWidgetMatches`:
   case-insensitive, on names, tags, creator, last message). rfw cannot pass
   an event's value into its own state, so filtering lives in Glaze.
 - The `glaze` library: `Original` (the screen being replaced, so a theme can
-  wrap rather than redraw it), `Tr` (a Glaze string), `GlazeScaffold`,
-  `GlassSurface`, `MenuGroup`, `ListItem`, `CharacterAvatar`,
-  `PersonaAvatar`, `GlazeIcon` (by name), `TabIcon`, `Spinner`,
-  `TextField`, `SearchField`.
+  wrap rather than redraw it), `Tr` (a Glaze string), `GlazeScaffold`
+  (`titleWidget`, `onBack`, `flush` besides the title), `GlassSurface`,
+  `MenuGroup`, `ListItem`, `CharacterAvatar`, `PersonaAvatar`, `GlazeIcon`
+  (by name), `TabIcon`, `Spinner`, `TextField` (`bare` for a borderless
+  one), `SearchField`; and from `glaze_library_widgets.dart`:
+  `CharacterQuery` (the library filtered and sorted as the Characters screen
+  does it, handed to a `builder`; it reads its arguments while rfw builds
+  it, never inside its Consumer), `CharacterCover`, `FittedText`,
+  `Marquee`, `Pager` (reports a page only when a swipe settles, so pages it
+  slides past to follow `current` are not reported), `Fab`,
+  `ActionButton`, `SelectionBar`, `Tap` (a ripple that keeps the text style:
+  rfw's `Material` resets it), `IconButton`, `MenuItem`, `MenuSwitch`,
+  `Find` (an item of a list by key), `IfEqual`, `Fmt` (`{0}` / `{name}`
+  placeholders). rfw has no arithmetic, string joins or list indexing, so
+  these cover what a screen needs of them.
 
 To give themes more: add a widget to `glaze_widget_catalog.dart`, a value to
-`theme_widget_data.dart`, an event to `ThemeWidgetView`, or a slot to
+`theme_widget_data.dart`, an event to `ThemeWidgetActions`, or a slot to
 `kThemeSlots` and the widget that draws it. Keep data plain (ids, names,
 numbers) and actions behind events, and document it here and in
 `site/docs/themes-app-layout.*.md`.

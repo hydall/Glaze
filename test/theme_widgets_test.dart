@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/state/character_folder_provider.dart';
 import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/state/character_provider.dart';
 import 'package:glaze_flutter/features/chat_history/chat_history_provider.dart';
@@ -220,15 +221,22 @@ void main() {
       notifier.state = ThemeSettings(activePreset: preset);
     });
 
-    Widget app(Widget Function(GoRouter router) build, GoRouter router) =>
-        ProviderScope(
-          overrides: [
-            themeProvider.overrideWith((ref) => notifier),
-            charactersProvider.overrideWith(_NoCharacters.new),
-            chatHistoryProvider.overrideWith(_NoChats.new),
-          ],
-          child: build(router),
-        );
+    Widget app(
+      Widget Function(GoRouter router) build,
+      GoRouter router,
+    ) => ProviderScope(
+      overrides: [
+        themeProvider.overrideWith((ref) => notifier),
+        charactersProvider.overrideWith(_NoCharacters.new),
+        chatHistoryProvider.overrideWith(_NoChats.new),
+        variantGroupStatsProvider.overrideWith((ref) => Stream.value(const {})),
+        characterFoldersProvider.overrideWith((ref) => Stream.value(const [])),
+        folderMembershipsProvider.overrideWith(
+          (ref) => Stream.value(FolderMemberships.empty),
+        ),
+      ],
+      child: build(router),
+    );
 
     GoRouter router() => GoRouter(
       routes: [
@@ -281,6 +289,15 @@ void main() {
             themeProvider.overrideWith((ref) => notifier),
             charactersProvider.overrideWith(_NoCharacters.new),
             chatHistoryProvider.overrideWith(_NoChats.new),
+            variantGroupStatsProvider.overrideWith(
+              (ref) => Stream.value(const {}),
+            ),
+            characterFoldersProvider.overrideWith(
+              (ref) => Stream.value(const []),
+            ),
+            folderMembershipsProvider.overrideWith(
+              (ref) => Stream.value(FolderMemberships.empty),
+            ),
           ],
           child: MaterialApp(
             theme: AppTheme.dark(preset),

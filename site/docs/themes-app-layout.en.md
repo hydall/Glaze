@@ -159,6 +159,7 @@ widgets, feeds them the reader's data and does what their buttons ask.
 | `slots` | Parts of Glaze's chrome the theme draws itself. Today: `navBar`, the phone's tab bar. |
 | `strings` | The theme's own strings by language (`en`, `ru`…), handed to its widgets as `data.strings` in the reader's language, English otherwise. |
 | `tabs` | The tab bar's tabs, in order (see below). |
+| `state` | The theme's own values and where they start (see "The theme's own state" below). |
 
 A source with a mistake in it is ignored as a whole: Glaze draws its own
 screens and notes the error in **More → Logs & crashes**. Numbers that are sizes are
@@ -180,31 +181,49 @@ A widget imports these libraries:
 |-----------------|-----------|------------|
 | `Original` | — | Glaze's own screen (or tab bar) the widget replaces, so a theme can wrap it instead of redrawing it. |
 | `Tr` | `key`, `args`, `style`, `textAlign`, `maxLines` | A Glaze string in the reader's language. |
-| `GlazeScaffold` | `title`, `body`, `showBack`, `actions`, `hideHeader` | A Glaze screen with its header and background. |
+| `GlazeScaffold` | `title`, `titleWidget`, `body`, `showBack`, `onBack`, `actions`, `hideHeader`, `flush` | A Glaze screen with its header and background. `flush` drops the body's padding. |
 | `GlassSurface` | `child`, `radius`, `padding`, `onTap`, `onLongPress` | A glass card in the theme's look. |
 | `MenuGroup` | `header`, `description`, `items` | A settings group. |
 | `ListItem` | `title`, `subtitle`, `leading`, `trailing`, `selected`, `onTap` | A list row. |
 | `CharacterAvatar` | `id`, `size`, `radius` | A character's picture. |
 | `PersonaAvatar` | `id`, `size`, `radius` | A persona's picture. |
-| `TextField` | `id`, `hint`, `label`, `value`, `lines`, `onChanged`, `onSubmitted` | A text field. Its text is kept under `id` (see below). |
+| `TextField` | `id`, `hint`, `label`, `value`, `lines`, `bare`, `autofocus`, `style`, `onChanged`, `onSubmitted` | A text field. Its text is kept under `id` (see below). `bare` draws it with no box. |
 | `SearchField` | `id`, `hint`, `onSubmitted` | A search field, kept under `id` like `TextField`. |
-| `GlazeIcon` | `name`, `size`, `color` | An icon by name: `add`, `back`, `search`, `settings`, `chat`, `chats`, `person`, `people`, `book`, `star`, `heart`, `edit`, `delete`, `image`, `palette`, `api`, `cloud`, `info`, `help`, `home`, `grid`, `list`, `tools`, `magic`, `memory`, `send`, `more`, `menu`, `close`, `check`, `chevron_right` and more. |
+| `GlazeIcon` | `name`, `size`, `color`, `shadow` | An icon by name: `add`, `back`, `search`, `settings`, `chat`, `chats`, `person`, `people`, `book`, `star`, `heart`, `edit`, `delete`, `image`, `palette`, `api`, `cloud`, `info`, `help`, `home`, `grid`, `list`, `tools`, `magic`, `memory`, `send`, `more`, `menu`, `close`, `check`, `chevron_right`, `filter`, `sort`, `folder`, `casino`, `select_all`, `variations`, `history`, `pin`, `tag`, `play` and more. |
 | `TabIcon` | `index`, `size`, `color` | The icon of Glaze's tab `index`. |
 | `Spinner` | `size`, `color` | A loading spinner. |
+| `CharacterQuery` | `folder`, `favOnly`, `sort`, `dir`, `search`, `builder` | The library filtered and sorted as the Characters screen does it (see below). |
+| `CharacterCover` | `id`, `width` | A character's art filling its box, or a panel in their card colour with their initial. |
+| `FittedText` | `text`, `style`, `maxLines`, `minSize`, `growSize` | Text that shrinks to fit its lines, as card names do. |
+| `Marquee` | `text`, `style`, `inset` | Text that runs across when it does not fit. |
+| `Fmt` | `text`, `args`, `style`, `maxLines`, `textAlign` | Text with `{0}`, `{1}`… (from a list) or `{name}` (from a map) filled in. |
+| `Pager` | `children`, `ids` and `current` (or `index`), `swipe`, `onChanged` | Pages side by side. A swipe reports the page it settles on as `value`; a new `current` slides there. |
+| `Tap` | `child`, `onTap`, `onLongPress`, `radius` or `borderRadius` | A tap with a ripple that keeps the text style around it. A right click counts as a long press. |
+| `IconButton` | `icon`, `size`, `color`, `tooltip`, `onPressed` | A round icon button. |
+| `Fab` | `label`, `icon`, `onTap` | The floating add button. |
+| `ActionButton` | `icon`, `label`, `tone` (`primary`, `neutral`), `expand`, `onTap` | A button in Glaze's style. |
+| `SelectionBar` | `count`, `allSelected`, `onCancel`, `onSelectAll`, `onMore` | The bar shown while characters are selected. |
+| `MenuItem` | `label`, `icon`, `subtitle`, `value`, `trailing`, `onTap` | A row of a `MenuGroup`. |
+| `MenuSwitch` | `label`, `description`, `value`, `onChanged` | A switch row; `onChanged` gets the new `value`. |
+| `Find` | `list`, `key`, `value`, `fields`, `builder` | The first item of `list` whose `key` (`id` by default) is `value`. The builder gets `found`, `index` and `item` with the listed `fields`. |
+| `IfEqual` | `a`, `b`, `then`, `otherwise` | `then` when `a` equals `b`, else `otherwise`. |
 
 ### Data
 
 | `data.` | What it holds |
 |---------|---------------|
-| `characters` | The library: `id`, `name`, `creator`, `tags`, `fav`, `updatedAt`. |
+| `characters` | The library: `id`, `name`, `creator`, `tags`, `fav`, `groupFav`, `variations`, `hasArt`, `color`, `createdAt`, `updatedAt`. |
 | `chats` | Chats, newest first: `sessionId`, `characterId`, `characterName`, `name`, `preview`, `time`, `messages`, `index`. |
 | `presets` | Presets: `id`, `name`, `author`, `active`. |
 | `personas` | Personas: `id`, `name`, `active` (the global persona). |
+| `folders` | The reader's folders: `id`, `name`, `count`. |
+| `selection` | Selected characters: `active`, `ids`, `count`. |
+| `vars` | The theme's own state (see below). |
 | `inputs` | The text of each field, by its `id`. |
 | `matches` | For each field: `characters`, `chats`, `presets` and `personas` filtered by its text. |
-| `theme` | The theme's colours: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, and `dark`. |
+| `theme` | The theme's colours: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, `surfaceContainer`, `surfaceHighest`, `accentDeep`, `outline`, and `dark`. |
 | `route` | Where the widget is: `path`, `location`, `params`, `query`. |
-| `screen` | `width`, `height`, `wide` (a tablet or a desktop window), `navHeight` (the tab bar's height, to leave room for it). |
+| `screen` | `width`, `height`, `wide` (a tablet or a desktop window), `navHeight` (the tab bar's height, to leave room for it), `fabClearance` (room for the tab bar and a floating button). |
 | `strings` | The theme's own strings. |
 | `tabs`, `currentTab` | In the `navBar` slot: each tab's `index`, `label` and `active`. |
 
@@ -214,18 +233,92 @@ A widget acts with `event "name" { ... }`:
 
 | Event | Arguments | What it does |
 |-------|-----------|--------------|
-| `go` | `to` | Opens an app route in place: `/characters`, `/t/setup`. |
-| `push` | `to` | Opens an app route on top, with a way back. |
+| `go` | `to`, `params`, `query` | Opens an app route in place: `/characters`, `/t/setup`. `:name` parts of `to` are filled from `params`. |
+| `push` | `to`, `params`, `query` | Opens an app route on top, with a way back. |
 | `back` | — | Closes the current page. |
 | `openChat` | `characterId`, `session` (optional) | Opens a character's chat. |
 | `selectPreset` | `id` | Makes a preset active (and turns Studio off). |
 | `selectPersona` | `id` | Makes a persona the global one; without `id`, clears it. |
 | `clearInput` | `id` | Empties a field. |
 | `selectTab` | `index` | In the `navBar` slot: switches the tab. |
+| `set` | `key` and `value`, or `values` | Changes the theme's state. With no value, puts the starting one back. |
+| `toggle` | `key`, `values` (optional) | Flips a true/false, or moves to the next of `values`. |
+| `do` | `events`: a list of `{event, args}` | Runs several events in order. A `value` the widget adds goes on to each. |
+| `menu` | `title`, `items`: a list of `{label, icon, danger, event, args}` | Opens a menu from the bottom; a row runs its event. |
+| `sheet` | `widget`, `title` | Opens one of the theme's widgets in a bottom sheet. |
+| `toast` | `text` | Shows a short message. |
+| `openCharacter` | `id` | Opens a character's card (or its variations). |
+| `openRandom` | `ids` | Opens one of `ids` at random. |
+| `editCharacter`, `characterVariations`, `updateFromFile` | `id` | Edits a character, lists its variations, updates it from a file. |
+| `addCharacter`, `createCharacter`, `importCharacter`, `importUrl` | — | Glaze's add menu, or one of its choices. |
+| `createFolder` | — | Asks for a name and makes a folder. |
+| `renameFolder`, `deleteFolder` | `id` | Renames or deletes a folder (asking first). |
+| `toggleFavorite`, `addToFolder`, `exportCharacters`, `hideCharacters`, `deleteCharacters`, `characterActions` | `ids` | Acts on those characters, asking first where Glaze does. `characterActions` opens Glaze's menu for them. |
+| `removeFromFolder` | `ids`, `folder` | Takes them out of a folder. |
+| `select`, `selectOnly`, `clearSelection` | `ids` | Adds to the selection (toggling), replaces it, or clears it. |
 
 Routes must be paths inside the app. A widget cannot open web pages, read
 files or change settings: it shows what Glaze hands it and asks Glaze to
-navigate.
+act. Ids are checked: an event about a character or folder that does not
+exist does nothing.
+
+### The theme's own state
+
+A widget cannot keep values between screens by itself. The theme lists its
+values and their starting points under `state`, reads them as `data.vars`,
+and changes them with `set` and `toggle`:
+
+```json
+"state": { "libTab": "", "libSort": "date", "libSearch": false }
+```
+
+```
+IconButton(icon: "search", onPressed: event "toggle" { key: "libSearch" }),
+Pager(
+  ids: ["", "__favorites__", ...for f in data.folders: f.id],
+  current: data.vars.libTab,
+  onChanged: event "set" { key: "libTab" },
+  children: [...],
+),
+```
+
+Values are text (up to 200 characters), numbers or true/false, at most 64 of
+them. They last until the app closes and go back to the start when the
+reader picks another theme.
+
+### A character library
+
+`CharacterQuery` hands its `builder` the library as Glaze's Characters
+screen shows it: one card per variation group, filtered and sorted.
+
+| Argument | Values |
+|----------|--------|
+| `folder` | A folder `id`, `"__favorites__"`, or empty for all. |
+| `favOnly` | Favorites only. |
+| `sort` | `name`, `date`, `lastChat`. |
+| `dir` | `asc`, `desc`. |
+| `search` | Text to look for. |
+
+The builder gets `items` (as `data.characters`, plus `selected`), `ids`,
+`count`, `empty` and `allSelected`:
+
+```
+CharacterQuery(
+  folder: "",
+  sort: data.vars.libSort,
+  builder: (q) => GridView(
+    gridDelegate: { type: "maxCrossAxisExtent", maxCrossAxisExtent: 200.0, childAspectRatio: 0.6667 },
+    children: [
+      ...for c in q.items:
+        Tap(
+          onTap: event "openCharacter" { id: c.id },
+          onLongPress: event "select" { ids: [c.id] },
+          child: CharacterCover(id: c.id),
+        ),
+    ],
+  ),
+),
+```
 
 ### Fields and search
 

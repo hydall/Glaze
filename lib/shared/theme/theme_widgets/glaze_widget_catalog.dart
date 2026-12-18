@@ -17,6 +17,7 @@ import '../../widgets/glaze_text_field.dart';
 import '../../widgets/picker_search_field.dart';
 import '../../widgets/menu_group.dart';
 import '../../widgets/nav_tab_button.dart';
+import 'glaze_library_widgets.dart';
 
 /// The `glaze` library a theme's widgets import: Glaze's own building blocks,
 /// bound to the app's data by id, plus the screen the theme draws over.
@@ -25,17 +26,21 @@ import '../../widgets/nav_tab_button.dart';
 /// |--------|-----------|
 /// | `Original` | — : Glaze's own screen (or chrome part) this widget replaces |
 /// | `Tr` | `key`, `args` (list), `style`, `textAlign`, `maxLines` : a Glaze string |
-/// | `GlazeScaffold` | `title`, `body`, `showBack`, `actions` (list), `hideHeader` |
+/// | `GlazeScaffold` | `title`, `titleWidget`, `body`, `showBack`, `onBack`, `actions` (list), `flush`, `hideHeader` |
 /// | `GlassSurface` | `child`, `radius`, `padding`, `onTap`, `onLongPress` |
 /// | `MenuGroup` | `header`, `description`, `items` (list) |
 /// | `ListItem` | `title`, `subtitle`, `leading`, `trailing`, `selected`, `onTap`, `onLongPress` |
 /// | `CharacterAvatar` | `id`, `size`, `radius` |
-/// | `GlazeIcon` | `name` ([kGlazeIconNames]), `size`, `color` |
+/// | `GlazeIcon` | `name` ([kGlazeIconNames]), `size`, `color`, `shadow` |
 /// | `TabIcon` | `index`, `size`, `color` : the icon of Glaze's tab `index` |
 /// | `Spinner` | `size`, `color` |
-/// | `TextField` | `id`, `hint`, `label`, `value`, `lines`, `onChanged`, `onSubmitted` |
+/// | `TextField` | `id`, `hint`, `label`, `value`, `lines`, `bare` (no box: for a header), `autofocus`, `style`, `onChanged`, `onSubmitted` |
 /// | `SearchField` | `id`, `hint`, `onSubmitted` |
 /// | `PersonaAvatar` | `id`, `size`, `radius` |
+///
+/// Libraries, covers and text that fits: `CharacterQuery`, `CharacterCover`,
+/// `FittedText`, `Marquee`, `Pager`, `Fab`, `SelectionBar`, `Fmt`
+/// (glaze_library_widgets.dart).
 ///
 /// A field keeps its text under its `id`: the widget reads it back as
 /// `data.inputs.<id>`, and `data.matches.<id>` holds the library filtered by
@@ -45,7 +50,8 @@ import '../../widgets/nav_tab_button.dart';
 /// Everything a widget shows comes from data Glaze hands it
 /// (theme_widget_data.dart) or from the theme itself; nothing here reaches
 /// past the user's own library.
-LocalWidgetLibrary createGlazeWidgets() => LocalWidgetLibrary(_widgets);
+LocalWidgetLibrary createGlazeWidgets() =>
+    LocalWidgetLibrary({..._widgets, ...glazeLibraryWidgets});
 
 final Map<String, LocalWidgetBuilder> _widgets = {
   'Original': (context, source) => ThemeOriginal.of(context),
@@ -53,7 +59,7 @@ final Map<String, LocalWidgetBuilder> _widgets = {
     final key = source.v<String>(['key']) ?? '';
     final args = <String>[
       for (var i = 0; i < source.length(['args']); i++)
-        source.v<Object>(['args', i])?.toString() ?? '',
+        themeScalar(source, ['args', i])?.toString() ?? '',
     ];
     return Text(
       key.isEmpty ? '' : key.tr(args: args),
@@ -71,7 +77,10 @@ final Map<String, LocalWidgetBuilder> _widgets = {
   },
   'GlazeScaffold': (context, source) => GlazeScaffold(
     title: source.v<String>(['title']),
+    titleWidget: source.optionalChild(['titleWidget']),
     showBack: source.v<bool>(['showBack']) ?? true,
+    onBack: source.voidHandler(['onBack']),
+    flushHeader: source.v<bool>(['flush']) ?? false,
     hideHeader: source.v<bool>(['hideHeader']) ?? false,
     actions: source.isList(['actions']) ? source.childList(['actions']) : null,
     body: source.child(['body']),
@@ -110,6 +119,12 @@ final Map<String, LocalWidgetBuilder> _widgets = {
     _icons[source.v<String>(['name'])] ?? Icons.circle_outlined,
     size: source.v<double>(['size']),
     color: ArgumentDecoders.color(source, ['color']),
+    // Keeps a light icon legible over art.
+    shadows: source.v<bool>(['shadow']) ?? false
+        ? const [
+            Shadow(blurRadius: 4, offset: Offset(0, 1), color: Colors.black),
+          ]
+        : null,
   ),
   'TabIcon': (context, source) {
     final index = source.v<int>(['index']) ?? 0;
@@ -135,6 +150,9 @@ final Map<String, LocalWidgetBuilder> _widgets = {
     label: source.v<String>(['label']),
     initial: source.v<String>(['value']),
     lines: (source.v<int>(['lines']) ?? 1).clamp(1, 20),
+    bare: source.v<bool>(['bare']) ?? false,
+    autofocus: source.v<bool>(['autofocus']) ?? false,
+    style: ArgumentDecoders.textStyle(source, ['style']),
     onChanged: _textHandler(source, 'onChanged'),
     onSubmitted: _textHandler(source, 'onSubmitted'),
   ),
@@ -172,6 +190,7 @@ const Map<String, IconData> _icons = {
   'chat': Icons.chat_bubble_outline_rounded,
   'chats': Icons.forum_outlined,
   'person': Icons.person_outline_rounded,
+  'person_filled': Icons.person_rounded,
   'people': Icons.people_outline_rounded,
   'book': Icons.menu_book_outlined,
   'bookmark': Icons.bookmark_outline_rounded,
@@ -209,6 +228,32 @@ const Map<String, IconData> _icons = {
   'send': Icons.send_rounded,
   'chevron_right': Icons.chevron_right_rounded,
   'chevron_down': Icons.expand_more_rounded,
+  'filter': Icons.filter_list_rounded,
+  'filter_off': Icons.filter_list_off_rounded,
+  'sort': Icons.sort_rounded,
+  'arrow_up': Icons.arrow_upward_rounded,
+  'arrow_down': Icons.arrow_downward_rounded,
+  'folder': Icons.folder_outlined,
+  'folder_open': Icons.folder_open_rounded,
+  'folder_new': Icons.create_new_folder_outlined,
+  'folder_off': Icons.folder_off_outlined,
+  'search_off': Icons.search_off_rounded,
+  'error': Icons.error_outline_rounded,
+  'casino': Icons.casino_outlined,
+  'heart_broken': Icons.heart_broken_rounded,
+  'hide': Icons.visibility_off_outlined,
+  'file': Icons.file_open_outlined,
+  'upload_file': Icons.upload_file_rounded,
+  'link': Icons.link_rounded,
+  'variations': Icons.dynamic_feed_rounded,
+  'rename': Icons.drive_file_rename_outline,
+  'select': Icons.check_circle_outline_rounded,
+  'select_all': Icons.select_all_rounded,
+  'history': Icons.history_rounded,
+  'pin': Icons.push_pin_outlined,
+  'gallery': Icons.photo_library_outlined,
+  'tag': Icons.sell_outlined,
+  'play': Icons.play_arrow_rounded,
 };
 
 /// Names `GlazeIcon` accepts.
@@ -375,6 +420,9 @@ class _ThemeField extends StatefulWidget {
     this.initial,
     this.lines = 1,
     this.search = false,
+    this.bare = false,
+    this.autofocus = false,
+    this.style,
     this.onChanged,
     this.onSubmitted,
   });
@@ -385,6 +433,9 @@ class _ThemeField extends StatefulWidget {
   final String? initial;
   final int lines;
   final bool search;
+  final bool bare;
+  final bool autofocus;
+  final TextStyle? style;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
@@ -430,6 +481,33 @@ class _ThemeFieldState extends State<_ThemeField> {
         controller: _controller,
         hint: widget.hint ?? '',
         onChanged: _changed,
+      );
+    }
+    if (widget.bare) {
+      final cs = Theme.of(context).colorScheme;
+      final style =
+          widget.style ?? TextStyle(color: cs.onSurface, fontSize: 18);
+      return TextField(
+        controller: _controller,
+        autofocus: widget.autofocus,
+        maxLines: widget.lines,
+        minLines: widget.lines > 1 ? 1 : null,
+        maxLength: _maxFieldLength,
+        textInputAction: TextInputAction.search,
+        cursorColor: cs.primary,
+        style: style,
+        onChanged: _changed,
+        onSubmitted: widget.onSubmitted,
+        decoration: InputDecoration(
+          isDense: true,
+          filled: false,
+          counterText: '',
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          hintText: widget.hint,
+          hintStyle: style.copyWith(color: cs.onSurfaceVariant),
+        ),
       );
     }
     return GlazeTextField(

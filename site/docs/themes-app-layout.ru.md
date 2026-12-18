@@ -161,6 +161,7 @@ Flutter для деревьев виджетов, которые загружа�
 | `slots` | Части оформления Glaze, которые тема рисует сама. Сейчас: `navBar`, панель вкладок на телефоне. |
 | `strings` | Строки темы по языкам (`en`, `ru`…). Виджеты получают их как `data.strings` на языке читателя, иначе на английском. |
 | `tabs` | Вкладки панели, по порядку (см. ниже). |
+| `state` | Собственные значения темы и их начальные варианты (см. «Состояние темы» ниже). |
 
 Исходник с ошибкой игнорируется целиком: Glaze рисует свои экраны и пишет
 ошибку в **Ещё → Журналы и сбои**. Числа-размеры пишутся с точкой (`40.0`), как того
@@ -182,31 +183,49 @@ Flutter для деревьев виджетов, которые загружа�
 |----------------|-----------|---------|
 | `Original` | — | Собственный экран Glaze (или панель вкладок), который заменяет виджет: тема может обернуть его, а не перерисовывать. |
 | `Tr` | `key`, `args`, `style`, `textAlign`, `maxLines` | Строка Glaze на языке читателя. |
-| `GlazeScaffold` | `title`, `body`, `showBack`, `actions`, `hideHeader` | Экран Glaze с шапкой и фоном. |
+| `GlazeScaffold` | `title`, `titleWidget`, `body`, `showBack`, `onBack`, `actions`, `hideHeader`, `flush` | Экран Glaze с шапкой и фоном. `flush` убирает отступы тела. |
 | `GlassSurface` | `child`, `radius`, `padding`, `onTap`, `onLongPress` | Стеклянная карточка в стиле темы. |
 | `MenuGroup` | `header`, `description`, `items` | Группа настроек. |
 | `ListItem` | `title`, `subtitle`, `leading`, `trailing`, `selected`, `onTap` | Строка списка. |
 | `CharacterAvatar` | `id`, `size`, `radius` | Картинка персонажа. |
 | `PersonaAvatar` | `id`, `size`, `radius` | Картинка персоны. |
-| `TextField` | `id`, `hint`, `label`, `value`, `lines`, `onChanged`, `onSubmitted` | Поле ввода. Текст хранится под `id` (см. ниже). |
+| `TextField` | `id`, `hint`, `label`, `value`, `lines`, `bare`, `autofocus`, `style`, `onChanged`, `onSubmitted` | Поле ввода. Текст хранится под `id` (см. ниже). `bare` рисует его без рамки. |
 | `SearchField` | `id`, `hint`, `onSubmitted` | Поле поиска, хранится под `id`, как `TextField`. |
-| `GlazeIcon` | `name`, `size`, `color` | Значок по имени: `add`, `back`, `search`, `settings`, `chat`, `chats`, `person`, `people`, `book`, `star`, `heart`, `edit`, `delete`, `image`, `palette`, `api`, `cloud`, `info`, `help`, `home`, `grid`, `list`, `tools`, `magic`, `memory`, `send`, `more`, `menu`, `close`, `check`, `chevron_right` и другие. |
+| `GlazeIcon` | `name`, `size`, `color`, `shadow` | Значок по имени: `add`, `back`, `search`, `settings`, `chat`, `chats`, `person`, `people`, `book`, `star`, `heart`, `edit`, `delete`, `image`, `palette`, `api`, `cloud`, `info`, `help`, `home`, `grid`, `list`, `tools`, `magic`, `memory`, `send`, `more`, `menu`, `close`, `check`, `chevron_right`, `filter`, `sort`, `folder`, `casino`, `select_all`, `variations`, `history`, `pin`, `tag`, `play` и другие. |
 | `TabIcon` | `index`, `size`, `color` | Значок вкладки Glaze с номером `index`. |
 | `Spinner` | `size`, `color` | Индикатор загрузки. |
+| `CharacterQuery` | `folder`, `favOnly`, `sort`, `dir`, `search`, `builder` | Библиотека, отфильтрованная и отсортированная, как на экране персонажей (см. ниже). |
+| `CharacterCover` | `id`, `width` | Арт персонажа во всю ячейку или плашка цвета карточки с первой буквой имени. |
+| `FittedText` | `text`, `style`, `maxLines`, `minSize`, `growSize` | Текст, который уменьшается, чтобы влезть в строки, как имена на карточках. |
+| `Marquee` | `text`, `style`, `inset` | Бегущая строка, если текст не влезает. |
+| `Fmt` | `text`, `args`, `style`, `maxLines`, `textAlign` | Текст с подставленными `{0}`, `{1}`… (из списка) или `{name}` (из словаря). |
+| `Pager` | `children`, `ids` и `current` (или `index`), `swipe`, `onChanged` | Страницы рядом. Свайп сообщает страницу, на которой остановился, как `value`; новый `current` прокручивает туда. |
+| `Tap` | `child`, `onTap`, `onLongPress`, `radius` или `borderRadius` | Нажатие с волной, которое сохраняет стиль текста вокруг. Правый клик считается долгим нажатием. |
+| `IconButton` | `icon`, `size`, `color`, `tooltip`, `onPressed` | Круглая кнопка-значок. |
+| `Fab` | `label`, `icon`, `onTap` | Плавающая кнопка добавления. |
+| `ActionButton` | `icon`, `label`, `tone` (`primary`, `neutral`), `expand`, `onTap` | Кнопка в стиле Glaze. |
+| `SelectionBar` | `count`, `allSelected`, `onCancel`, `onSelectAll`, `onMore` | Панель, пока выбраны персонажи. |
+| `MenuItem` | `label`, `icon`, `subtitle`, `value`, `trailing`, `onTap` | Строка `MenuGroup`. |
+| `MenuSwitch` | `label`, `description`, `value`, `onChanged` | Строка с переключателем; `onChanged` получает новое `value`. |
+| `Find` | `list`, `key`, `value`, `fields`, `builder` | Первый элемент `list`, у которого `key` (по умолчанию `id`) равен `value`. Builder получает `found`, `index` и `item` с перечисленными `fields`. |
+| `IfEqual` | `a`, `b`, `then`, `otherwise` | `then`, если `a` равно `b`, иначе `otherwise`. |
 
 ### Данные
 
 | `data.` | Что внутри |
 |---------|------------|
-| `characters` | Библиотека: `id`, `name`, `creator`, `tags`, `fav`, `updatedAt`. |
+| `characters` | Библиотека: `id`, `name`, `creator`, `tags`, `fav`, `groupFav`, `variations`, `hasArt`, `color`, `createdAt`, `updatedAt`. |
 | `chats` | Чаты, новые сверху: `sessionId`, `characterId`, `characterName`, `name`, `preview`, `time`, `messages`, `index`. |
 | `presets` | Пресеты: `id`, `name`, `author`, `active`. |
 | `personas` | Персоны: `id`, `name`, `active` (глобальная персона). |
+| `folders` | Папки читателя: `id`, `name`, `count`. |
+| `selection` | Выбранные персонажи: `active`, `ids`, `count`. |
+| `vars` | Собственное состояние темы (см. ниже). |
 | `inputs` | Текст каждого поля по его `id`. |
 | `matches` | Для каждого поля: `characters`, `chats`, `presets` и `personas`, отфильтрованные по его тексту. |
-| `theme` | Цвета темы: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error` и `dark`. |
+| `theme` | Цвета темы: `accent`, `onAccent`, `background`, `surface`, `surfaceHigh`, `text`, `textMuted`, `border`, `error`, `surfaceContainer`, `surfaceHighest`, `accentDeep`, `outline` и `dark`. |
 | `route` | Где виджет: `path`, `location`, `params`, `query`. |
-| `screen` | `width`, `height`, `wide` (планшет или окно на компьютере), `navHeight` (высота панели вкладок, чтобы оставить под неё место). |
+| `screen` | `width`, `height`, `wide` (планшет или окно на компьютере), `navHeight` (высота панели вкладок, чтобы оставить под неё место), `fabClearance` (место под панель вкладок и плавающую кнопку). |
 | `strings` | Строки темы. |
 | `tabs`, `currentTab` | В слоте `navBar`: у каждой вкладки `index`, `label` и `active`. |
 
@@ -216,18 +235,93 @@ Flutter для деревьев виджетов, которые загружа�
 
 | Событие | Аргументы | Что делает |
 |---------|-----------|------------|
-| `go` | `to` | Открывает маршрут приложения на месте: `/characters`, `/t/setup`. |
-| `push` | `to` | Открывает маршрут поверх, с возвратом назад. |
+| `go` | `to`, `params`, `query` | Открывает маршрут приложения на месте: `/characters`, `/t/setup`. Части `:name` в `to` берутся из `params`. |
+| `push` | `to`, `params`, `query` | Открывает маршрут поверх, с возвратом назад. |
 | `back` | — | Закрывает текущую страницу. |
 | `openChat` | `characterId`, `session` (необязательно) | Открывает чат с персонажем. |
 | `selectPreset` | `id` | Делает пресет активным (и выключает Студию). |
 | `selectPersona` | `id` | Делает персону глобальной; без `id` снимает её. |
 | `clearInput` | `id` | Очищает поле. |
 | `selectTab` | `index` | В слоте `navBar`: переключает вкладку. |
+| `set` | `key` и `value` или `values` | Меняет состояние темы. Без значения возвращает начальное. |
+| `toggle` | `key`, `values` (необязательно) | Переключает да/нет или ставит следующее из `values`. |
+| `do` | `events`: список `{event, args}` | Выполняет несколько событий по порядку. `value`, добавленное виджетом, передаётся каждому. |
+| `menu` | `title`, `items`: список `{label, icon, danger, event, args}` | Открывает меню снизу; строка выполняет своё событие. |
+| `sheet` | `widget`, `title` | Открывает виджет темы в нижней панели. |
+| `toast` | `text` | Показывает короткое сообщение. |
+| `openCharacter` | `id` | Открывает карточку персонажа (или его вариации). |
+| `openRandom` | `ids` | Открывает случайного из `ids`. |
+| `editCharacter`, `characterVariations`, `updateFromFile` | `id` | Редактирует персонажа, показывает его вариации, обновляет из файла. |
+| `addCharacter`, `createCharacter`, `importCharacter`, `importUrl` | — | Меню добавления Glaze или один из его пунктов. |
+| `createFolder` | — | Спрашивает имя и создаёт папку. |
+| `renameFolder`, `deleteFolder` | `id` | Переименовывает или удаляет папку (с подтверждением). |
+| `toggleFavorite`, `addToFolder`, `exportCharacters`, `hideCharacters`, `deleteCharacters`, `characterActions` | `ids` | Действует на этих персонажей, переспрашивая там же, где Glaze. `characterActions` открывает меню Glaze для них. |
+| `removeFromFolder` | `ids`, `folder` | Убирает их из папки. |
+| `select`, `selectOnly`, `clearSelection` | `ids` | Добавляет к выбору (переключая), заменяет выбор или снимает его. |
 
 Маршруты — только пути внутри приложения. Виджет не может открывать
 веб-страницы, читать файлы или менять настройки: он показывает то, что дал
-Glaze, и просит Glaze перейти куда-то.
+Glaze, и просит Glaze что-то сделать. Id проверяются: событие про
+несуществующего персонажа или папку ничего не делает.
+
+### Состояние темы
+
+Сам виджет не может хранить значения между экранами. Тема перечисляет свои
+значения и их начальные варианты в `state`, читает их как `data.vars` и
+меняет событиями `set` и `toggle`:
+
+```json
+"state": { "libTab": "", "libSort": "date", "libSearch": false }
+```
+
+```
+IconButton(icon: "search", onPressed: event "toggle" { key: "libSearch" }),
+Pager(
+  ids: ["", "__favorites__", ...for f in data.folders: f.id],
+  current: data.vars.libTab,
+  onChanged: event "set" { key: "libTab" },
+  children: [...],
+),
+```
+
+Значения — текст (до 200 символов), числа или да/нет, не больше 64.
+Они живут до закрытия приложения и сбрасываются, когда читатель выбирает
+другую тему.
+
+### Библиотека персонажей
+
+`CharacterQuery` отдаёт своему `builder` библиотеку так, как её показывает
+экран персонажей Glaze: одна карточка на группу вариаций, с фильтром и
+сортировкой.
+
+| Аргумент | Значения |
+|----------|----------|
+| `folder` | `id` папки, `"__favorites__"` или пусто для всех. |
+| `favOnly` | Только избранные. |
+| `sort` | `name`, `date`, `lastChat`. |
+| `dir` | `asc`, `desc`. |
+| `search` | Текст для поиска. |
+
+Builder получает `items` (как `data.characters`, плюс `selected`), `ids`,
+`count`, `empty` и `allSelected`:
+
+```
+CharacterQuery(
+  folder: "",
+  sort: data.vars.libSort,
+  builder: (q) => GridView(
+    gridDelegate: { type: "maxCrossAxisExtent", maxCrossAxisExtent: 200.0, childAspectRatio: 0.6667 },
+    children: [
+      ...for c in q.items:
+        Tap(
+          onTap: event "openCharacter" { id: c.id },
+          onLongPress: event "select" { ids: [c.id] },
+          child: CharacterCover(id: c.id),
+        ),
+    ],
+  ),
+),
+```
 
 ### Поля и поиск
 

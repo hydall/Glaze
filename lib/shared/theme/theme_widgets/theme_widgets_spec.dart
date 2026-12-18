@@ -47,12 +47,17 @@ class ThemeWidgetsSpec {
   /// Glaze's ([kGlazeTabs]) or one of the theme's [pages].
   final List<ThemeTab> tabs;
 
+  /// The starting values of the theme's own state (`data.vars`), by name:
+  /// strings, numbers and booleans.
+  final Map<String, Object> state;
+
   const ThemeWidgetsSpec({
     this.source = '',
     this.pages = const {},
     this.slots = const {},
     this.strings = const {},
     this.tabs = const [],
+    this.state = const {},
   });
 
   static const empty = ThemeWidgetsSpec();
@@ -71,6 +76,7 @@ class ThemeWidgetsSpec {
           ThemeTab._fromClean(t as Map<String, dynamic>),
       ],
       source: clean['widgets'] as String? ?? '',
+      state: {...?(clean['state'] as Map<String, Object>?)},
       pages: _stringMap(clean['pages']),
       slots: _stringMap(clean['slots']),
       strings: {
@@ -86,6 +92,7 @@ class ThemeWidgetsSpec {
     if (slots.isNotEmpty) 'slots': slots,
     if (strings.isNotEmpty) 'strings': strings,
     if (tabs.isNotEmpty) 'tabs': [for (final t in tabs) t.toJson()],
+    if (state.isNotEmpty) 'state': state,
   };
 
   /// The strings for [languageCode], English, or none.
@@ -131,11 +138,31 @@ class ThemeWidgetsSpec {
     if (strings.isNotEmpty) out['strings'] = strings;
     final tabs = _cleanTabs(raw['tabs']);
     if (tabs.isNotEmpty) out['tabs'] = tabs;
+    final state = _cleanState(raw['state']);
+    if (state.isNotEmpty) out['state'] = state;
     return out;
   }
 
   /// Tabs: each Glaze tab at most once, at most [kMaxThemePageTabs] page
   /// tabs, [kMaxThemeTabs] in all. Fewer than two leaves Glaze's own.
+  /// Scalar starting values under valid names; strings at most 200 long.
+  static Map<String, Object> _cleanState(Object? raw) {
+    if (raw is! Map) return const {};
+    final out = <String, Object>{};
+    for (final e in raw.entries) {
+      if (out.length >= maxEntries) break;
+      final key = e.key;
+      final value = e.value;
+      if (key is! String || !_name.hasMatch(key)) continue;
+      if (value is bool || (value is num && value.isFinite)) {
+        out[key] = value as Object;
+      } else if (value is String && value.length <= 200) {
+        out[key] = value;
+      }
+    }
+    return out;
+  }
+
   static List<Map<String, dynamic>> _cleanTabs(Object? raw) {
     if (raw is! List) return const [];
     final out = <Map<String, dynamic>>[];
@@ -226,18 +253,19 @@ class ThemeWidgetsSpec {
       mapEquals(other.pages, pages) &&
       mapEquals(other.slots, slots) &&
       listEquals(other.tabs, tabs) &&
+      mapEquals(other.state, state) &&
       other.strings.length == strings.length &&
       strings.entries.every((e) => mapEquals(other.strings[e.key], e.value));
 
   @override
-  int get hashCode =>
-      Object.hash(
-        source,
-        jsonEncode(pages),
-        jsonEncode(slots),
-        strings.length,
-        Object.hashAll(tabs),
-      );
+  int get hashCode => Object.hash(
+    source,
+    jsonEncode(pages),
+    jsonEncode(slots),
+    strings.length,
+    Object.hashAll(tabs),
+    jsonEncode(state),
+  );
 }
 
 /// Parts of Glaze's own chrome a theme may draw itself.
