@@ -72,8 +72,10 @@
     var list = [];
     wrappers.forEach(function (f) { if (f.kind === 'panel') list.push(f); });
     list.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
-    list.forEach(function (f) {
-      var el = f.iframe;
+    // The dock's window under the panels, whose buttons it holds; its own
+    // button over them.
+    var els = dockUnder().concat(list.map(function (f) { return f.iframe; }), dockOver());
+    els.forEach(function (el) {
       if (!el.isConnected) return;
       try {
         if (matchesFn.call(el, ':popover-open')) hidePopoverFn.call(el);
@@ -392,6 +394,7 @@
     if (fitted === state) fitted = null;
     try { state.iframe.remove(); } catch (e) { /* already detached */ }
     if (state.holes) { refreshClips(); scheduleHoles(); }
+    if (dock.items.delete(state)) scheduleDock();
   }
 
   function send(state, msg) {
@@ -464,7 +467,8 @@
       if (f.kind !== 'panel') return;
       var style = f.iframe.style;
       style.pointerEvents = f.holes ? 'auto' : 'none';
-      if (layer === 'panels' && touched < 2) style.clipPath = 'none';
+      // The open dock takes the taps between the buttons it holds.
+      if (layer === 'panels' && touched < 2 && !dock.open) style.clipPath = 'none';
       else if (f.holes) clipTo(style, f.holes);
       else style.clipPath = layer === 'panels' ? 'none' : 'polygon(0 0, 0 0, 0 0)';
     });
@@ -479,6 +483,7 @@
     holesTimer = 0;
     var all = [];
     wrappers.forEach(function (f) { if (f.kind === 'panel' && f.holes) all = all.concat(f.holes); });
+    all = all.concat(dockHoles());
     var key = JSON.stringify(all);
     if (key === holesKey) return;
     holesKey = key;
@@ -490,6 +495,422 @@
   function scheduleHoles() {
     if (!holesTimer) holesTimer = setTimeout(reportHoles, 0);
   }
+
+  /* ---------- Plugin button dock ---------- */
+  // Every plugin floats its own button over the chat, and a few of them
+  // crowd it. With two or more, the buttons are gathered under one of the
+  // app's (AssistiveTouch-like: draggable, resting on a side edge); a tap
+  // opens a window next to it with each plugin's button in a cell, named
+  // after its plugin. The buttons stay in their frames: each frame hides its
+  // own while the window is closed and lays them over the cells it is given
+  // while it is open (plugin_sdk.js, dockFloaters), so a tap is the plugin's
+  // to handle, and closes the window.
+  var DOCK_BTN = 56;
+  var DOCK_MARGIN = 8;
+  var DOCK_CELL_W = 84;
+  var DOCK_CELL_H = 90;
+  var DOCK_ICON = 56;
+  var DOCK_PAD = 14;
+  var DOCK_IDLE_MS = 3000;
+  var DOCK_STORE = 'glaze.pluginDock';
+  var dock = {
+    enabled: false,
+    active: false,
+    open: false,
+    items: new Map(), // panel frame state -> [{key, w, h}]
+    btn: null,
+    win: null,
+    backdrop: null,
+    pos: null, // {side: 'left' | 'right', y: fraction of the height}
+    btnRect: null,
+    timer: 0,
+    idle: 0,
+    dragging: false,
+  };
+
+  function dockUnder() {
+    return dock.backdrop ? [dock.backdrop, dock.win] : [];
+  }
+
+  function dockOver() {
+    return dock.btn ? [dock.btn] : [];
+  }
+
+  // Where the dock takes taps in the plugin layer: its button, or the whole
+  // page while the window is open (a tap outside it closes it).
+  function dockHoles() {
+    if (!dock.active) return [];
+    if (dock.open) return [[0, 0, window.innerWidth, window.innerHeight]];
+    var r = dock.btnRect;
+    return r ? [[Math.floor(r.left), Math.floor(r.top), Math.ceil(r.width), Math.ceil(r.height)]] : [];
+  }
+
+  function setFloaters(state, list) {
+    var clean = Array.isArray(list) ? list.slice(0, 16).filter(function (f) {
+      return f && typeof f.key === 'string' && f.key.length <= 16 && isFinite(+f.w) && isFinite(+f.h);
+    }).map(function (f) {
+      return { key: f.key, w: Math.max(1, +f.w), h: Math.max(1, +f.h) };
+    }) : [];
+    if (clean.length) dock.items.set(state, clean);
+    else dock.items.delete(state);
+    scheduleDock();
+  }
+
+  function scheduleDock() {
+    if (dock.timer) return;
+    dock.timer = setTimeout(function () { dock.timer = 0; refreshDock(); }, 0);
+  }
+
+  // Every docked button, in the order of the panels.
+  function dockEntries() {
+    var out = [];
+    var states = Array.from(dock.items.keys()).filter(function (f) { return wrappers.get(f.wrapper) === f; });
+    states.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+    states.forEach(function (f) {
+      dock.items.get(f).forEach(function (item) {
+        out.push({ state: f, key: item.key, w: item.w, h: item.h });
+      });
+    });
+    return out;
+  }
+
+  function popoverStyle(el, css) {
+    if (panelsInTopLayer()) {
+      el.setAttribute('popover', 'manual');
+      panelFrames.add(el);
+    }
+    el.style.cssText = 'position:fixed;margin:0;padding:0;border:0;box-sizing:border-box;' +
+      'overflow:visible;max-width:none;max-height:none;color-scheme:normal;' + css;
+  }
+
+  function buildDock() {
+    if (dock.btn || !document.body) return;
+    var backdrop = document.createElement('div');
+    popoverStyle(backdrop, 'left:0;top:0;right:auto;bottom:auto;width:100%;height:100%;' +
+      'background:transparent;visibility:hidden;z-index:' + (FRAME_Z - 2));
+    backdrop.addEventListener('pointerdown', function (e) {
+      if (e.target === backdrop) closeDock();
+    });
+
+    var win = document.createElement('div');
+    win.setAttribute('role', 'menu');
+    popoverStyle(win, 'right:auto;bottom:auto;border-radius:28px;color:#fff;' +
+      'background:rgba(28,28,30,0.84);backdrop-filter:blur(24px) saturate(1.4);' +
+      '-webkit-backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 12px 40px rgba(0,0,0,0.45);' +
+      'visibility:hidden;opacity:0;transform:scale(0.3);' +
+      'transition:transform .22s cubic-bezier(.2,.9,.3,1.1),opacity .16s ease-out,visibility 0s linear .22s;' +
+      'pointer-events:auto;z-index:' + (FRAME_Z - 1));
+
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Plugins');
+    btn.setAttribute('aria-haspopup', 'menu');
+    popoverStyle(btn, 'right:auto;bottom:auto;width:' + DOCK_BTN + 'px;height:' + DOCK_BTN + 'px;' +
+      'border-radius:16px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;' +
+      '-webkit-tap-highlight-color:transparent;display:flex;align-items:center;justify-content:center;' +
+      'background:rgba(22,22,24,0.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);' +
+      'box-shadow:0 4px 18px rgba(0,0,0,0.35);visibility:hidden;' +
+      'transition:opacity .3s ease,transform .18s ease;z-index:2147483600');
+    var dot = document.createElement('span');
+    dot.style.cssText = 'display:block;width:22px;height:22px;border-radius:50%;pointer-events:none;' +
+      'background:rgba(255,255,255,0.95);' +
+      'box-shadow:0 0 0 5px rgba(255,255,255,0.32),0 0 0 10px rgba(255,255,255,0.16)';
+    btn.appendChild(dot);
+    dragDockButton(btn);
+
+    document.body.appendChild(backdrop);
+    document.body.appendChild(win);
+    document.body.appendChild(btn);
+    dock.backdrop = backdrop;
+    dock.win = win;
+    dock.btn = btn;
+    if (panelsInTopLayer()) raisePanels();
+  }
+
+  function removeDock() {
+    clearTimeout(dock.timer);
+    clearTimeout(dock.idle);
+    dock.timer = 0;
+    dock.items.clear();
+    dock.active = false;
+    dock.open = false;
+    dock.dragging = false;
+    [dock.backdrop, dock.win, dock.btn].forEach(function (el) { if (el) el.remove(); });
+    dock.backdrop = dock.win = dock.btn = null;
+    dock.btnRect = null;
+  }
+
+  function loadDockPos() {
+    if (dock.pos) return dock.pos;
+    var pos = { side: 'right', y: 0.6 };
+    try {
+      var saved = JSON.parse(localStorage.getItem(DOCK_STORE) || 'null');
+      if (saved && (saved.side === 'left' || saved.side === 'right') && isFinite(saved.y)) {
+        pos = { side: saved.side, y: Math.max(0, Math.min(1, +saved.y)) };
+      }
+    } catch (e) { /* no storage here */ }
+    dock.pos = pos;
+    return pos;
+  }
+
+  function saveDockPos() {
+    try { localStorage.setItem(DOCK_STORE, JSON.stringify(dock.pos)); } catch (e) { /* no storage here */ }
+  }
+
+  // Between the status bar and the message box: the button stays clear of
+  // both, and of the system's gesture strip.
+  function dockBand() {
+    var h = window.innerHeight;
+    var top = (insets.topSafe || 0) + DOCK_MARGIN;
+    var bottom = h - Math.max(insets.bottomInput || 0, insets.bottomSafe || 0) - DOCK_MARGIN;
+    if (bottom - top < DOCK_BTN) { top = DOCK_MARGIN; bottom = h - DOCK_MARGIN; }
+    return { top: top, bottom: bottom };
+  }
+
+  function placeDockButton(left, top) {
+    var btn = dock.btn;
+    btn.style.left = left + 'px';
+    btn.style.top = top + 'px';
+    dock.btnRect = { left: left, top: top, width: DOCK_BTN, height: DOCK_BTN };
+    scheduleHoles();
+  }
+
+  function restDockButton() {
+    var pos = loadDockPos();
+    var band = dockBand();
+    var top = band.top + pos.y * Math.max(0, band.bottom - band.top - DOCK_BTN);
+    var left = pos.side === 'left' ? DOCK_MARGIN : window.innerWidth - DOCK_MARGIN - DOCK_BTN;
+    placeDockButton(Math.round(left), Math.round(top));
+  }
+
+  // The button fades a little when left alone, as it lies over the chat.
+  function wakeDockButton() {
+    if (!dock.btn) return;
+    clearTimeout(dock.idle);
+    // Open, the window stands in for it.
+    if (dock.open) return;
+    dock.btn.style.opacity = '1';
+    dock.idle = setTimeout(function () {
+      if (dock.btn && !dock.open) dock.btn.style.opacity = '0.55';
+    }, DOCK_IDLE_MS);
+  }
+
+  function dragDockButton(btn) {
+    var drag = null;
+    btn.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      wakeDockButton();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: dock.btnRect.left, top: dock.btnRect.top, moved: false };
+      dock.dragging = true;
+      try { btn.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
+      btn.style.transition = 'opacity .3s ease';
+      btn.style.transform = 'scale(0.94)';
+    });
+    btn.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 8) return;
+      if (!drag.moved && dock.open) closeDock();
+      drag.moved = true;
+      var maxLeft = window.innerWidth - DOCK_BTN;
+      var maxTop = window.innerHeight - DOCK_BTN;
+      placeDockButton(Math.max(0, Math.min(maxLeft, drag.left + dx)), Math.max(0, Math.min(maxTop, drag.top + dy)));
+    });
+    var end = function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var moved = drag.moved;
+      drag = null;
+      dock.dragging = false;
+      btn.style.transform = '';
+      btn.style.transition = 'opacity .3s ease,transform .18s ease,left .22s ease,top .22s ease';
+      if (moved) {
+        // Rests on the nearer side edge, at the height it was let go.
+        var r = dock.btnRect;
+        var band = dockBand();
+        var span = Math.max(1, band.bottom - band.top - DOCK_BTN);
+        dock.pos = {
+          side: r.left + DOCK_BTN / 2 < window.innerWidth / 2 ? 'left' : 'right',
+          y: Math.max(0, Math.min(1, (r.top - band.top) / span)),
+        };
+        saveDockPos();
+        restDockButton();
+      } else if (e.type === 'pointerup') {
+        if (dock.open) closeDock(); else openDock();
+      }
+      wakeDockButton();
+    };
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+    btn.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (dock.open) closeDock(); else openDock();
+      }
+    });
+  }
+
+  // The window's grid: three across at most, two for four buttons.
+  function dockGrid(n) {
+    var cols = n <= 3 ? n : n === 4 ? 2 : 3;
+    return { cols: cols, rows: Math.ceil(n / cols) };
+  }
+
+  // The window next to the button, on the screen's inner side of it, and
+  // the centre of each cell's icon in page coordinates.
+  function layoutDock(entries) {
+    var grid = dockGrid(entries.length);
+    var w = grid.cols * DOCK_CELL_W + 2 * DOCK_PAD;
+    var h = grid.rows * DOCK_CELL_H + 2 * DOCK_PAD;
+    var b = dock.btnRect;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var band = dockBand();
+    var left = b.left + DOCK_BTN / 2 < vw / 2 ? b.left : b.left + DOCK_BTN - w;
+    left = Math.max(DOCK_MARGIN, Math.min(vw - DOCK_MARGIN - w, left));
+    var top = b.top + DOCK_BTN / 2 - h / 2;
+    top = Math.max(band.top, Math.min(band.bottom - h, top));
+    top = Math.max(DOCK_MARGIN, Math.min(vh - DOCK_MARGIN - h, top));
+    var cells = entries.map(function (e, i) {
+      var row = Math.floor(i / grid.cols);
+      var col = i % grid.cols;
+      var inRow = Math.min(grid.cols, entries.length - row * grid.cols);
+      var shift = (grid.cols - inRow) * DOCK_CELL_W / 2;
+      var x = left + DOCK_PAD + shift + col * DOCK_CELL_W + DOCK_CELL_W / 2;
+      var y = top + DOCK_PAD + row * DOCK_CELL_H + 6 + DOCK_ICON / 2;
+      return { x: Math.round(x), y: Math.round(y), s: Math.min(1, DOCK_ICON / Math.max(e.w, e.h)) };
+    });
+    return { left: Math.round(left), top: Math.round(top), width: w, height: h, cells: cells };
+  }
+
+  function dockName(state) {
+    var p = state.plugin;
+    return String(typeof p.name === 'string' && p.name ? p.name : p.pluginId);
+  }
+
+  function drawDockWindow(entries, layout) {
+    var win = dock.win;
+    win.style.left = layout.left + 'px';
+    win.style.top = layout.top + 'px';
+    win.style.width = layout.width + 'px';
+    win.style.height = layout.height + 'px';
+    var b = dock.btnRect;
+    win.style.transformOrigin = (b.left + DOCK_BTN / 2 - layout.left) + 'px ' + (b.top + DOCK_BTN / 2 - layout.top) + 'px';
+    win.textContent = '';
+    entries.forEach(function (e, i) {
+      var c = layout.cells[i];
+      var label = document.createElement('div');
+      label.textContent = dockName(e.state);
+      label.style.cssText = 'position:absolute;width:' + (DOCK_CELL_W - 6) + 'px;' +
+        'left:' + (c.x - layout.left - (DOCK_CELL_W - 6) / 2) + 'px;top:' + (c.y - layout.top + DOCK_ICON / 2 + 6) + 'px;' +
+        'font:500 11px/14px -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;text-align:center;' +
+        'color:rgba(255,255,255,0.92);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none';
+      win.appendChild(label);
+    });
+  }
+
+  // Tells each panel frame what to do with its buttons; only what changed.
+  function sendDock(slotsByState) {
+    wrappers.forEach(function (f) {
+      if (f.kind !== 'panel') return;
+      var msg;
+      if (!dock.active) msg = { state: 'off' };
+      else if (dock.open) msg = { state: 'open', slots: slotsByState.get(f) || {} };
+      else msg = { state: 'closed' };
+      var key = JSON.stringify(msg);
+      if (f.dockKey === key) return;
+      // Nothing was ever docked here: nothing to put back.
+      if (!f.dockKey && msg.state === 'off') return;
+      f.dockKey = key;
+      send(f, Object.assign({ type: P + 'dock' }, msg));
+    });
+  }
+
+  function refreshDock() {
+    if (!dock.enabled) return;
+    var entries = dockEntries();
+    var active = entries.length >= 2 && !!document.body;
+    if (!active) {
+      if (dock.active || dock.open) {
+        dock.active = false;
+        dock.open = false;
+        showDockWindow(false);
+        if (dock.btn) dock.btn.style.visibility = 'hidden';
+        refreshClips();
+        scheduleHoles();
+      }
+      sendDock(new Map());
+      return;
+    }
+    buildDock();
+    if (!dock.active) {
+      dock.active = true;
+      dock.btn.style.visibility = 'visible';
+      wakeDockButton();
+    }
+    if (!dock.dragging) restDockButton();
+    var slots = new Map();
+    if (dock.open) {
+      var layout = layoutDock(entries);
+      drawDockWindow(entries, layout);
+      entries.forEach(function (e, i) {
+        var c = layout.cells[i];
+        // In the frame's own coordinates: one fitted above the keyboard
+        // starts lower down.
+        var r = e.state.iframe.getBoundingClientRect();
+        var own = slots.get(e.state) || {};
+        own[e.key] = { x: c.x - r.left, y: c.y - r.top, s: c.s };
+        slots.set(e.state, own);
+      });
+    }
+    sendDock(slots);
+    refreshClips();
+    scheduleHoles();
+  }
+
+  function showDockWindow(open) {
+    if (!dock.win) return;
+    var win = dock.win;
+    dock.backdrop.style.visibility = open ? 'visible' : 'hidden';
+    if (open) {
+      win.style.transition = 'none';
+      win.style.transform = 'scale(0.3)';
+      win.style.opacity = '0';
+      win.style.visibility = 'visible';
+      void win.offsetWidth;
+      win.style.transition = 'transform .22s cubic-bezier(.2,.9,.3,1.1),opacity .16s ease-out';
+      win.style.transform = 'scale(1)';
+      win.style.opacity = '1';
+    } else {
+      win.style.transition = 'transform .16s ease-in,opacity .14s ease-in,visibility 0s linear .16s';
+      win.style.transform = 'scale(0.3)';
+      win.style.opacity = '0';
+      win.style.visibility = 'hidden';
+    }
+    if (dock.btn) {
+      dock.btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      dock.btn.style.opacity = open ? '0' : '1';
+      dock.btn.style.pointerEvents = open ? 'none' : 'auto';
+    }
+  }
+
+  function openDock() {
+    if (!dock.active || dock.open) return;
+    dock.open = true;
+    showDockWindow(true);
+    refreshDock();
+  }
+
+  function closeDock() {
+    if (!dock.open) return;
+    dock.open = false;
+    showDockWindow(false);
+    refreshDock();
+    wakeDockButton();
+  }
+
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && dock.open) closeDock();
+  });
+  window.addEventListener('resize', function () { if (dock.active) scheduleDock(); });
 
   /* ---------- Dart transport ---------- */
   function reportNetwork(pluginId, host, blocked) {
@@ -619,6 +1040,12 @@
       case 'hit':
         if (state.kind === 'panel') applyHitRects(state, d.rects);
         return;
+      case 'floaters':
+        if (state.kind === 'panel') setFloaters(state, d.list);
+        return;
+      case 'dockPick':
+        if (state.kind === 'panel' && dock.open) closeDock();
+        return;
       case 'size':
         if (state.kind === 'message') {
           var h = Math.max(0, Math.min(4000, Math.ceil(+d.height || 0)));
@@ -708,6 +1135,7 @@
 
   function applyInsets(next) {
     insets = next;
+    scheduleDock();
     wrappers.forEach(function (f) { if (f.kind === 'panel') sendInsets(f); });
     // The plugin layer has no message box to measure: it gets the chat's.
     if (layer === 'chat') callHandler('pluginInsets', insets);
@@ -972,6 +1400,7 @@
     pendingReplies.forEach(function (pending) { pending.resolve(null); });
     pendingReplies.clear();
     document.querySelectorAll('.glaze-plugin-slot,.glaze-plugin-msg-actions').forEach(function (el) { el.remove(); });
+    removeDock();
   }
 
   function setup(payload) {
@@ -982,6 +1411,8 @@
     if (typeof payload.sdk === 'string') sdkSource = payload.sdk;
     rtcToken = typeof payload.rtcToken === 'string' ? payload.rtcToken : null;
     compatSources = payload.compat || {};
+    // Only where the chat panels are.
+    dock.enabled = payload.dock === true && layer !== 'chat';
     refreshInsets();
     // The plugin layer is set up first and waits for these.
     if (layer === 'chat') callHandler('pluginInsets', insets);
@@ -1128,11 +1559,13 @@
       var plugin = plugins.get(item.pluginId);
       if (!plugin) return;
       plugin.i18n = item.i18n;
+      if (typeof item.name === 'string') plugin.name = item.name;
       if (item.messageActions) plugin.messageActions = item.messageActions;
       framesOf(item.pluginId).forEach(function (f) { send(f, { type: P + 'i18n', i18n: item.i18n }); });
     });
     document.querySelectorAll('.glaze-plugin-msg-actions').forEach(function (el) { el.remove(); });
     scheduleReconcile();
+    scheduleDock();
   }
 
   window.glazePlugins = Object.freeze({

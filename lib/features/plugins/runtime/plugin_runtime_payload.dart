@@ -57,6 +57,9 @@ class PluginRuntimePayloadBuilder {
       'compat': compatSources,
       'plugins': entries,
       'rtcToken': chatWebViewRtcToken,
+      // Two or more plugin buttons floating over the chat are gathered under
+      // one button that opens them in a window (plugin_host.js, the dock).
+      'dock': true,
     };
   }
 
@@ -89,6 +92,8 @@ class PluginRuntimePayloadBuilder {
     final files = PluginFileStore(dataDir: store.dataDir(plugin.id));
     return {
       'pluginId': plugin.id,
+      // Names its button in the dock's window.
+      'name': localizer.resolve(manifest.name, fallback: plugin.id),
       'compat': manifest.compat,
       // Where the frames load from; null when packages are not served, and
       // the frames are made inline.

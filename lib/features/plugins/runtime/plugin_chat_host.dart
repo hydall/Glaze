@@ -369,6 +369,9 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       for (final plugin in ref.read(enabledPluginsProvider))
         {
           'pluginId': plugin.id,
+          'name': plugin
+              .localizer(locale)
+              .resolve(plugin.manifest.name, fallback: plugin.id),
           'i18n': plugin.catalogs.isEmpty
               ? null
               : plugin.localizer(locale).runtimeSnapshot(),
