@@ -155,6 +155,7 @@ Future<Map<String, Object?>> extBlocksPageEntry({
   final fileOrigin = chatWebViewLocalFileOrigin();
   return {
     'pluginId': kExtBlocksPagePluginId,
+    'name': 'ExtBlocks',
     'compat': kExtBlocksPageCompat,
     // Nothing to serve: the page is made inline.
     'package': null,

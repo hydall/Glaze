@@ -656,7 +656,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
         const SizedBox(width: 8),
         PresetUtilButton(
           icon: Icons.code,
-          count: _regexes.length,
+          count: _regexes.where((r) => !r.disabled).length,
           onTap: _showRegexSheet,
           onCover: onCover,
         ),
