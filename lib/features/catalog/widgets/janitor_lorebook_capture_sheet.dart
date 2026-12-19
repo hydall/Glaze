@@ -2017,72 +2017,79 @@ class _PublicSection extends StatelessWidget {
         ),
       );
     }
-    // Collapsed by default: these rows are a catalogue of what the character
-    // carries, not part of the extraction flow, and that flow should start at
-    // the top of the sheet. The count keeps the fact of them visible.
-    return MenuCollapsibleSection(
-      label: '${'catalog_lorebooks_public'.tr()} · ${json.length + js.length}',
-      helpTerm: 'lorebook',
-      children: [
-        MenuGroup(
-          items: [
-            _GroupNote(
-              [
-                'catalog_lorebooks_public_hint'.tr(),
-                // Public entries are subtracted from the closed-lorebook text,
-                // so the two sections never carry the same content twice.
-                if (hasClosed) 'catalog_lorebooks_public_hint_closed'.tr(),
-                // Unsplit, the scripted caveat has no sub-group header to live
-                // under, so it rides along with the section note.
-                if (js.isNotEmpty && !split)
-                  'catalog_lorebooks_public_hint_scripted'.tr(),
-              ].join(' '),
-            ),
-            if (split) MenuSubHeader('catalog_lorebooks_group_books'.tr()),
-            for (final b in json)
-              _PublicRow(
-                book: b,
-                onDownload: savingAll ? null : () => onDownload(b),
-                downloaded: downloadedIds.contains(b.id),
-              ),
-            if (split) ...[
-              MenuSubHeader('catalog_lorebooks_group_scripts'.tr()),
-              _GroupNote('catalog_lorebooks_group_scripts_note'.tr(), top: 2),
-            ],
-            for (final b in js)
-              _PublicRow(
-                book: b,
-                onDownload: savingAll ? null : () => onDownloadJs(b),
-                building: buildingId == b.id,
-                downloaded: downloadedIds.contains(b.id),
-              ),
-            // The bulk action closes the group: with a single book it would
-            // only duplicate that row, so it appears from two on.
-            if (json.length + js.length > 1)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                child: ActionTile(
-                  icon: Icons.library_add_rounded,
-                  expand: true,
-                  primary: true,
-                  busy: savingAll,
-                  // Progress reads inside the button that owns it, like the
-                  // capture action — one busy control, no status line under it.
-                  label: savingAll
-                      ? 'catalog_lorebooks_download_all_busy'.tr(
-                          args: ['$savedAllDone', '$savedAllTotal'],
-                        )
-                      : 'catalog_lorebooks_download_all'.tr(
-                          args: ['${json.length + js.length}'],
-                        ),
-                  // A single JS rebuild in flight owns the LLM: let it finish
-                  // rather than queue a second one behind it.
-                  onTap: buildingId == null ? onDownloadAll : null,
-                ),
-              ),
-          ],
+    final label =
+        '${'catalog_lorebooks_public'.tr()} · ${json.length + js.length}';
+    final group = MenuGroup(
+      // Without closed books this is the whole sheet, so the group carries
+      // the headline itself instead of hiding behind a collapsible.
+      header: hasClosed ? null : label,
+      helpTerm: hasClosed ? null : 'lorebook',
+      items: [
+        _GroupNote(
+          [
+            'catalog_lorebooks_public_hint'.tr(),
+            // Public entries are subtracted from the closed-lorebook text,
+            // so the two sections never carry the same content twice.
+            if (hasClosed) 'catalog_lorebooks_public_hint_closed'.tr(),
+            // Unsplit, the scripted caveat has no sub-group header to live
+            // under, so it rides along with the section note.
+            if (js.isNotEmpty && !split)
+              'catalog_lorebooks_public_hint_scripted'.tr(),
+          ].join(' '),
         ),
+        if (split) MenuSubHeader('catalog_lorebooks_group_books'.tr()),
+        for (final b in json)
+          _PublicRow(
+            book: b,
+            onDownload: savingAll ? null : () => onDownload(b),
+            downloaded: downloadedIds.contains(b.id),
+          ),
+        if (split) ...[
+          MenuSubHeader('catalog_lorebooks_group_scripts'.tr()),
+          _GroupNote('catalog_lorebooks_group_scripts_note'.tr(), top: 2),
+        ],
+        for (final b in js)
+          _PublicRow(
+            book: b,
+            onDownload: savingAll ? null : () => onDownloadJs(b),
+            building: buildingId == b.id,
+            downloaded: downloadedIds.contains(b.id),
+          ),
+        // The bulk action closes the group: with a single book it would
+        // only duplicate that row, so it appears from two on.
+        if (json.length + js.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+            child: ActionTile(
+              icon: Icons.library_add_rounded,
+              expand: true,
+              primary: true,
+              busy: savingAll,
+              // Progress reads inside the button that owns it, like the
+              // capture action — one busy control, no status line under it.
+              label: savingAll
+                  ? 'catalog_lorebooks_download_all_busy'.tr(
+                      args: ['$savedAllDone', '$savedAllTotal'],
+                    )
+                  : 'catalog_lorebooks_download_all'.tr(
+                      args: ['${json.length + js.length}'],
+                    ),
+              // A single JS rebuild in flight owns the LLM: let it finish
+              // rather than queue a second one behind it.
+              onTap: buildingId == null ? onDownloadAll : null,
+            ),
+          ),
       ],
+    );
+    if (!hasClosed) return group;
+    // Collapsed by default when closed books follow: these rows are a
+    // catalogue of what the character carries, not part of the extraction
+    // flow, and that flow should start at the top of the sheet. The count
+    // keeps the fact of them visible.
+    return MenuCollapsibleSection(
+      label: label,
+      helpTerm: 'lorebook',
+      children: [group],
     );
   }
 }
