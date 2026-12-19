@@ -265,6 +265,7 @@ export const CHROME_CSS = `
 .gc-pins.gc-editing .gc-pin { touch-action: none; }
 .gc-circle { width: 40px; height: 40px; --gc-fill: var(--gc-fill-surface); --gc-bw: var(--gc-ui-bw); --gc-bc: var(--gc-ui-bc);
   pointer-events: auto; cursor: pointer; }
+.gc-circle-hit { flex: none; display: flex; pointer-events: auto; }
 .gc-circle > .gc-glass-content { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; }
 .gc-badge { position: absolute; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   color: #fff; pointer-events: auto; cursor: pointer; z-index: 5; }
