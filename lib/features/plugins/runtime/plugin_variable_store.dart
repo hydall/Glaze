@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../../core/db/repositories/chat_repo.dart';
 import 'plugin_variable_paths.dart';
+import 'tavo_shared_variables.dart';
 
 /// Size cap of a plugin's variables in one chat (or its messages), which
 /// live in the session row.
@@ -19,12 +20,27 @@ const int kPluginGlobalVariableMaxBytes = 16 * 1024 * 1024;
 /// chat (`message` is one map keyed by message id); `global` is a JSON file
 /// in the plugin's data and `shared` one file for all plugins. All are
 /// separate from the ExtBlocks variables.
+///
+/// Tavo plugins are the exception (see `tavo_shared_variables.dart`): their
+/// `chat` scope reaches the store as [tavoChatScope], the chat's own
+/// variables, and their `global` one as [tavoGlobalScope], the app's global
+/// variables — shared by every Tavo plugin and read by `{{getvar}}` /
+/// `{{getglobalvar}}`, as in Tavo.
 class PluginVariableStore {
   PluginVariableStore({
     required this.chatRepo,
     required this.globalFile,
     required this.sharedFile,
+    this.readAppGlobals,
+    this.writeAppGlobals,
   });
+
+  static const tavoChatScope = 'tavoChat';
+  static const tavoGlobalScope = 'tavoGlobal';
+
+  /// The app's global variables (`{{getglobalvar}}`), for [tavoGlobalScope].
+  final Map<String, String> Function()? readAppGlobals;
+  final void Function(Map<String, String> vars)? writeAppGlobals;
 
   static const chatKey = '__plugin_variables';
   static const messageKey = '__plugin_message_variables';
@@ -48,10 +64,16 @@ class PluginVariableStore {
     String? sessionId, {
     String? messageId,
   }) async {
+    if (scope == tavoGlobalScope) {
+      return readSharedVariables({...?readAppGlobals?.call()});
+    }
     if (scope == 'global' || scope == 'shared') {
       return _readFile(_fileFor(pluginId, scope));
     }
     final session = await chatRepo.getById(_requireSession(sessionId));
+    if (scope == tavoChatScope) {
+      return readSharedVariables({...?session?.sessionVars});
+    }
     if (scope == 'message') {
       final all = decodeVariableRoot(
         session?.sessionVars[messageKeyFor(pluginId)],
@@ -70,6 +92,30 @@ class PluginVariableStore {
     void Function(Map<String, dynamic> root) change, {
     String? messageId,
   }) async {
+    if (scope == tavoGlobalScope) {
+      return _serialized(() async {
+        final stored = <String, dynamic>{...?readAppGlobals?.call()};
+        final root = readSharedVariables(stored);
+        change(root);
+        _checked(root);
+        writeSharedVariables(stored, root);
+        writeAppGlobals?.call({
+          for (final e in stored.entries) e.key: '${e.value}',
+        });
+        return root;
+      });
+    }
+    if (scope == tavoChatScope) {
+      var next = <String, dynamic>{};
+      await chatRepo.updateSessionVarsJson(_requireSession(sessionId), (vars) {
+        next = readSharedVariables(vars);
+        change(next);
+        _checked(next);
+        writeSharedVariables(vars, next);
+        return vars;
+      });
+      return next;
+    }
     if (scope == 'global' || scope == 'shared') {
       final file = _fileFor(pluginId, scope);
       return _serialized(() async {

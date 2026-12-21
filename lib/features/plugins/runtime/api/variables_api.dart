@@ -1,13 +1,16 @@
 import '../../models/plugin_manifest.dart';
 import '../plugin_api.dart';
 import '../plugin_variable_paths.dart';
+import '../tavo_shared_variables.dart';
 
 /// `glaze.variables.*`: `list(scope)`, `get(name, scope)`, `set(name, value,
 /// scope)`, `update(name, value, scope)` (shallow merge), `delete(name, scope)`.
 /// Scope is `'chat'` (default), `'global'`, `{ scope: 'message', id }` or
 /// `'shared'`. Each plugin has its own variables; `shared` is the space all
 /// plugins read and write together. The plugin's own variables need
-/// `variables`, the shared ones `variables.shared`.
+/// `variables`, the shared ones `variables.shared`. A Tavo plugin's `chat`
+/// and `global` are the chat's and the app's variables, as in Tavo (see
+/// `tavo_shared_variables.dart`).
 Map<String, PluginMethod> variablesApi() => {
   'variables.list': const PluginMethod(_list, exposedBy: _p),
   'variables.get': const PluginMethod(_get, exposedBy: _p),
@@ -48,8 +51,17 @@ _Scope _parse(PluginCall c, int index) {
 String _named(Object? scope) =>
     scope == 'global' || scope == 'shared' ? scope as String : 'chat';
 
-Future<Map<String, dynamic>> _read(PluginCall c, _Scope s) => c.host.variables
-    .read(c.plugin.id, s.scope, c.host.sessionId, messageId: s.messageId);
+/// The store scope behind [s] for the calling plugin.
+String _storeScope(PluginCall c, _Scope s) =>
+    pluginVariableScope(c.plugin.manifest.compat, s.scope);
+
+Future<Map<String, dynamic>> _read(PluginCall c, _Scope s) =>
+    c.host.variables.read(
+      c.plugin.id,
+      _storeScope(c, s),
+      c.host.sessionId,
+      messageId: s.messageId,
+    );
 
 Future<Object?> _list(PluginCall c) async => _read(c, await _scope(c, 0));
 
@@ -65,14 +77,18 @@ Future<void> _write(
 ) async {
   final s = await _scope(c, scopeIndex);
   final path = splitVariablePath(c.arg(0));
+  final storeScope = _storeScope(c, s);
   final root = await c.host.variables.update(
     c.plugin.id,
-    s.scope,
+    storeScope,
     c.host.sessionId,
     (root) => change(root, path),
     messageId: s.messageId,
   );
-  if (s.scope == 'chat' || s.scope == 'global') {
+  if (storeScope != s.scope) {
+    // Shared with the other Tavo plugins and the prompt.
+    c.host.sharedVariablesChanged(s.scope, root);
+  } else if (s.scope == 'chat' || s.scope == 'global') {
     c.host.variablesChanged(c.plugin.id, s.scope, root);
   }
 }

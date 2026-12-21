@@ -1864,6 +1864,20 @@ the owner's frames get its values pushed, and only with `variables`; the
 uninstall drops its chat variables (`PluginVariableStore.forgetPlugin`). All
 are separate from block variables.
 
+Tavo plugins (`compat: 'tavo'`) are the exception, as in Tavo: their `chat`
+scope is the chat's own `ChatSession.sessionVars` and their `global` scope the
+app's global variables (`globalVarsProvider`), so every Tavo plugin of the
+chat shares them and the prompt reads them with `{{getvar}}` /
+`{{getglobalvar}}` (`tavo_shared_variables.dart`, scopes `tavoChat` /
+`tavoGlobal` in `PluginVariableStore`). Strings are stored as they are; other
+values are JSON, with their names listed under `__variable_types` so they read
+back as numbers, objects and so on. The app's own entries (names starting with
+`__`, `sessionName`, `branchedAt`, `glaze_beauty_state`) are hidden from the
+plugins and cannot be written. A write is pushed to the frames of every Tavo
+plugin with `variables` (`PluginApiHost.sharedVariablesChanged`) and adopted by
+the open chat (`ChatNotifier.adoptSessionVars`), so the next prompt sees it.
+Glaze plugins keep their own variables.
+
 **Backup and sync.** `PluginSnapshot` carries the installed plugins: packages,
 the registry, and every plugin's data (`localStorage`, global and shared
 variables, `global` and `chat` files, settings). Chat and message variables

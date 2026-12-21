@@ -10,12 +10,15 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/services/file_export_service.dart';
+import '../../../core/state/db_provider.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/image_viewer.dart';
 import '../../chat/chat_provider.dart';
 import '../../chat/composer_text_bridge.dart';
+import '../compat/tavo/tavo_manifest_converter.dart';
 import '../models/plugin_manifest.dart';
+import '../providers/plugin_library_provider.dart';
 import '../providers/plugin_history_provider.dart';
 import '../providers/plugin_network_log_provider.dart';
 import '../services/plugin_store.dart';
@@ -69,6 +72,30 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
     String scope,
     Map<String, dynamic> root,
   ) => onVariablesChanged(pluginId, scope, root);
+
+  @override
+  void sharedVariablesChanged(String scope, Map<String, dynamic> root) {
+    for (final plugin in ref.read(enabledPluginsProvider)) {
+      if (plugin.manifest.compat != kTavoCompat ||
+          !plugin.allows(PluginPermission.variables)) {
+        continue;
+      }
+      onVariablesChanged(plugin.id, scope, root);
+    }
+    if (scope == 'chat') unawaited(_adoptChatVariables());
+  }
+
+  /// Hands the open chat the variables a plugin just wrote to the database:
+  /// the prompt's `{{getvar}}` and the ExtBlocks read them from the chat.
+  Future<void> _adoptChatVariables() async {
+    final id = sessionId;
+    if (id == null) return;
+    final session = await ref.read(chatRepoProvider).getById(id);
+    if (session == null) return;
+    ref
+        .read(chatProvider(charId).notifier)
+        .adoptSessionVars(id, session.sessionVars);
+  }
 
   @override
   void networkUsed(String pluginId, String host, {required bool blocked}) =>

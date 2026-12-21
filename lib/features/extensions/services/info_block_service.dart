@@ -156,6 +156,8 @@ class InfoBlockService {
             persona: persona,
             personaDescription: personaModel?.prompt ?? personaPrompt,
             dynamicMacros: dynamicMacros,
+            sessionVars: sessionVars,
+            globalVars: globalVars,
           ),
         ),
       ));
@@ -209,6 +211,8 @@ class InfoBlockService {
                   persona: persona,
                   personaDescription: personaDescription,
                   dynamicMacros: dynamicMacros,
+                  sessionVars: sessionVars,
+                  globalVars: globalVars,
                 ),
               )
             : _buildSystemMessage(
@@ -218,6 +222,8 @@ class InfoBlockService {
                 persona: persona,
                 personaDescription: personaDescription,
                 dynamicMacros: dynamicMacros,
+                sessionVars: sessionVars,
+                globalVars: globalVars,
               ));
     // A caller's own preamble (a rewrite's diff protocol) leads the block's
     // instructions, the way the original prepends it to the request.
@@ -232,6 +238,8 @@ class InfoBlockService {
       previousOutput: previousOutput,
       previousBlocks: previousBlocks,
       dynamicMacros: dynamicMacros,
+      sessionVars: sessionVars,
+      globalVars: globalVars,
     );
     final canUseSnapshot = contextPolicy.useMainModelContext
         ? mainModelContextSnapshot != null
@@ -299,6 +307,8 @@ class InfoBlockService {
                     contextMessages: legacyContextMessages,
                     previousOutput: previousOutput,
                     previousBlocks: previousBlocks,
+                    sessionVars: sessionVars,
+                    globalVars: globalVars,
                   )
                 : null,
             runtimePromptMessages: runtimePromptMessages,
@@ -452,12 +462,16 @@ class InfoBlockService {
     String? persona,
     String? personaDescription,
     Map<String, String> dynamicMacros = const {},
+    Map<String, String>? sessionVars,
+    Map<String, String>? globalVars,
   }) {
     return MacroContext(
       character: character,
       persona: persona,
       personaDescription: personaDescription,
       dynamicMacros: dynamicMacros,
+      sessionVars: sessionVars,
+      globalVars: globalVars,
     );
   }
 
@@ -634,12 +648,16 @@ class InfoBlockService {
     String? persona,
     String? personaDescription,
     Map<String, String> dynamicMacros = const {},
+    Map<String, String>? sessionVars,
+    Map<String, String>? globalVars,
   }) {
     final macros = _macroContext(
       character: character,
       persona: persona,
       personaDescription: personaDescription,
       dynamicMacros: dynamicMacros,
+      sessionVars: sessionVars,
+      globalVars: globalVars,
     );
     final instructions = expand(blockConfig.prompt.trim(), macros);
     template = expand(template, macros);
@@ -696,6 +714,8 @@ class InfoBlockService {
     required String? previousOutput,
     List<InfoBlock> previousBlocks = const [],
     Map<String, String> dynamicMacros = const {},
+    Map<String, String>? sessionVars,
+    Map<String, String>? globalVars,
   }) {
     final buffer = StringBuffer();
 
@@ -707,6 +727,8 @@ class InfoBlockService {
           persona: persona,
           personaDescription: personaDescription,
           dynamicMacros: dynamicMacros,
+          sessionVars: sessionVars,
+          globalVars: globalVars,
         ),
       );
       buffer.writeln(sysPrompt);
@@ -746,6 +768,8 @@ class InfoBlockService {
     required List<ChatMessage> contextMessages,
     required String? previousOutput,
     List<InfoBlock> previousBlocks = const [],
+    Map<String, String>? sessionVars,
+    Map<String, String>? globalVars,
   }) {
     final buffer = StringBuffer();
 
@@ -758,6 +782,8 @@ class InfoBlockService {
               character: character,
               persona: persona,
               personaDescription: personaPrompt,
+              sessionVars: sessionVars,
+              globalVars: globalVars,
             ),
           ),
         )
