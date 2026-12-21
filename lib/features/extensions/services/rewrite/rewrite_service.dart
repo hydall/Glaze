@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/models/character.dart';
 import '../../../../core/models/chat_message.dart';
 import '../../../../core/models/persona.dart';
+import '../../../../core/state/active_selection_provider.dart';
 import '../../../../core/state/db_provider.dart';
 import '../../../../shared/widgets/glaze_toast.dart';
 import '../../../chat/chat_message_service.dart';
@@ -179,6 +180,10 @@ class ExtBlocksRewriteService {
           persona: persona?.name,
           personaModel: persona,
           previousOutput: null,
+          sessionVars:
+              _ref.read(chatProvider(charId)).value?.session?.sessionVars ??
+              const {},
+          globalVars: _ref.read(globalVarsProvider),
           contextPolicy: block.contextPolicy,
           preset: preset,
           swipeId: swipeId,

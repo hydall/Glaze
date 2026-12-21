@@ -14,9 +14,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/character.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/persona.dart';
+import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/db_provider.dart';
-import '../../../core/state/persona_resolution.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../chat/chat_provider.dart';
 import '../models/block_config.dart';
@@ -252,6 +252,14 @@ class ExtBlocksScriptApi {
             persona: target.persona?.name,
             personaModel: target.persona,
             previousOutput: null,
+            sessionVars:
+                _ref
+                    .read(chatProvider(target.charId))
+                    .value
+                    ?.session
+                    ?.sessionVars ??
+                const {},
+            globalVars: _ref.read(globalVarsProvider),
             contextPolicy: first.contextPolicy,
             preset: target.preset,
             swipeId: target.message.swipeId,
