@@ -1,11 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Pinned via dependency_overrides to keep Windows builds green; see docs/BUILD_NOTES.md.
 // ignore: depend_on_referenced_packages
 import 'package:path_provider/path_provider.dart';
 
+import '../../../../core/llm/lorebook_activation.dart';
+import '../../../../core/models/character.dart';
 import '../../../../core/models/chat_message.dart';
+import '../../../../core/models/lorebook.dart';
 import '../../../../core/services/chat_import_export.dart';
 import '../../../../core/state/active_selection_provider.dart';
 import '../../../../core/state/db_provider.dart';
@@ -75,7 +79,26 @@ Future<ChatSession?> _session(PluginCall c, String id) async {
   return c.ref.read(chatRepoProvider).getById(id);
 }
 
-/// The `glaze.chats` object for [s].
+/// Every lorebook that applies to [s] under [activations]: the ones attached
+/// to the chat, the character's own (a card's embedded book among them) and
+/// the global ones, as generation resolves them (`activeLorebooksFor`).
+List<Lorebook> _activeLorebooks(
+  Ref ref,
+  ChatSession s,
+  Character? character,
+  LorebookActivations activations,
+) => activeLorebooksFor(
+  lorebooks: ref.read(lorebooksProvider).value ?? const [],
+  charId: s.characterId,
+  charGroupId: character?.variantGroupId,
+  charWorld: character?.world,
+  chatId: s.id,
+  activations: activations,
+);
+
+/// The `glaze.chats` object for [s]. Its `lorebooks` are every book that
+/// applies to the chat, as in Tavo, where a card's lorebook shows up there
+/// too; an update attaches only the ones that do not already apply.
 Future<Map<String, Object?>> chatJson(PluginApiHost host, ChatSession s) async {
   final ref = host.ref;
   final character = await ref
@@ -87,8 +110,12 @@ Future<Map<String, Object?>> chatJson(PluginApiHost host, ChatSession s) async {
   final preset = ref.read(
     effectivePresetForChatProvider((charId: s.characterId, sessionId: s.id)),
   );
-  final books = ref.read(lorebooksProvider).value ?? const [];
-  final attached = ref.read(lorebookActivationsProvider).chat[s.id] ?? [];
+  final books = _activeLorebooks(
+    ref,
+    s,
+    character,
+    ref.read(lorebookActivationsProvider),
+  );
   return {
     'id': s.id,
     'characterId': s.characterId,
@@ -100,10 +127,7 @@ Future<Map<String, Object?>> chatJson(PluginApiHost host, ChatSession s) async {
         : {'id': persona.id, 'name': personaName(persona)},
     'preset': preset == null ? null : {'id': preset.id, 'name': preset.name},
     'lorebooks': [
-      for (final b in books)
-        if (attached.contains(b.id) ||
-            (b.activationScope == 'chat' && b.activationTargetId == s.id))
-          {'id': b.id, 'name': b.name},
+      for (final b in books) {'id': b.id, 'name': b.name},
     ],
     'messageCount': s.messages.length,
     'updatedAt': s.updatedAt,
@@ -171,7 +195,8 @@ Future<Object?> _update(PluginCall c) async {
   } else {
     await c.require(_messages);
   }
-  if (await _session(c, id) == null) {
+  final session = await _session(c, id);
+  if (session == null) {
     throw PluginApiError('not_found', 'No chat $id');
   }
   final name = data['name'];
@@ -191,7 +216,22 @@ Future<Object?> _update(PluginCall c) async {
         if (refId(b) case final String bookId) bookId,
     ];
     final current = c.ref.read(lorebookActivationsProvider);
-    final chat = {...current.chat};
+    final chat = {...current.chat}..remove(id);
+    // The list carries the character's and the global books too; only the
+    // rest are the chat's own attachments.
+    final character = await c.ref
+        .read(characterRepoProvider)
+        .getById(session.characterId);
+    final inherited = {
+      for (final b in _activeLorebooks(
+        c.ref,
+        session,
+        character,
+        current.copyWith(chat: chat),
+      ))
+        b.id,
+    };
+    ids.removeWhere(inherited.contains);
     if (ids.isEmpty) {
       chat.remove(id);
     } else {

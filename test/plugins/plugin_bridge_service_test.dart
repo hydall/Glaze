@@ -9,12 +9,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/db/repositories/chat_repo.dart';
 import 'package:glaze_flutter/core/db/repositories/llm_request_capture_repo.dart';
+import 'package:glaze_flutter/core/db/repositories/lorebook_repo.dart';
 import 'package:glaze_flutter/core/llm/transport/llm_call_event.dart';
 import 'package:glaze_flutter/core/llm/transport/llm_request_capture.dart';
 import 'package:glaze_flutter/core/models/api_config.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
+import 'package:glaze_flutter/core/models/lorebook.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/core/state/global_regex_provider.dart';
+import 'package:glaze_flutter/core/state/lorebook_provider.dart';
 import 'package:glaze_flutter/features/chat/composer_text_bridge.dart';
 import 'package:glaze_flutter/features/chat/services/prompt_capture_view_service.dart';
 import 'package:glaze_flutter/features/plugins/models/installed_plugin.dart';
@@ -1226,5 +1229,57 @@ void main() {
     expect(url.path, '/plugins/test.plugin/ui/panel.html');
     expect(pluginPackageServer.isFrameUrl(url), isTrue);
     expect(pluginMethodsFor(_plugin([])), isNot(contains('frames.open')));
+  });
+
+  test('a chat lists every lorebook that applies to it, as in Tavo', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await LorebookRepo(db).putAll(const [
+      Lorebook(
+        id: 'card',
+        name: 'Card book',
+        enabled: false,
+        activationScope: 'character',
+        activationTargetId: 'char',
+      ),
+      Lorebook(id: 'world', name: 'Global book'),
+      Lorebook(id: 'mine', name: 'Chat book', enabled: false),
+      Lorebook(id: 'other', name: 'Off book', enabled: false),
+    ]);
+    await container.read(lorebooksProvider.future);
+    final s = service(const ['messages']);
+
+    Future<List<String>> listed() async {
+      final chat = await call(s, 'chats.get', ['s1']);
+      expect(chat['ok'], isTrue, reason: '$chat');
+      return [
+        for (final b in (chat['result'] as Map)['lorebooks'] as List)
+          (b as Map)['id'] as String,
+      ];
+    }
+
+    expect(await listed(), unorderedEquals(['card', 'world']));
+
+    // A plugin attaches a book the way Tavo's docs show: push, then update.
+    final update = await call(s, 'chats.update', [
+      {
+        'id': 's1',
+        'lorebooks': [
+          {'id': 'card'},
+          {'id': 'world'},
+          {'id': 'mine'},
+        ],
+      },
+    ]);
+    expect(update['ok'], isTrue, reason: '$update');
+    expect(container.read(lorebookActivationsProvider).chat['s1'], ['mine']);
+    expect(await listed(), unorderedEquals(['card', 'world', 'mine']));
+
+    // Clearing the list detaches the chat's own books only.
+    await call(s, 'chats.update', [
+      {'id': 's1', 'lorebooks': <Object>[]},
+    ]);
+    expect(container.read(lorebookActivationsProvider).chat, isEmpty);
+    expect(await listed(), unorderedEquals(['card', 'world']));
   });
 }

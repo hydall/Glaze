@@ -551,6 +551,8 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     ref.listen(personaConnectionsProvider, (_, _) => _checkChatUpdated());
     ref.listen(presetConnectionsProvider, (_, _) => _checkChatUpdated());
     ref.listen(lorebookActivationsProvider, (_, _) => _checkChatUpdated());
+    // A book turned global or bound to the character applies to the chat too.
+    ref.listen(lorebooksProvider, (_, _) => _checkChatUpdated());
     return widget.child;
   }
 }
