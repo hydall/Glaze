@@ -43,6 +43,30 @@ class LorebookRepo implements SyncLorebookStore {
     });
   }
 
+  /// Re-points the activation mirror columns of several books in one
+  /// transaction, keyed by book id. Only `activationScope`,
+  /// `activationTargetId` and `updatedAt` are written, so concurrent edits to
+  /// entries, settings or the name are not overwritten.
+  Future<void> setActivationTargets(
+    Map<String, ({String scope, String? targetId})> targets,
+  ) async {
+    if (targets.isEmpty) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await _db.transaction(() async {
+      for (final entry in targets.entries) {
+        await (_db.update(
+          _db.lorebooks,
+        )..where((t) => t.lorebookId.equals(entry.key))).write(
+          LorebooksCompanion(
+            activationScope: Value(entry.value.scope),
+            activationTargetId: Value(entry.value.targetId),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    });
+  }
+
   @override
   Future<void> delete(String id) async {
     await (_db.delete(

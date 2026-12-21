@@ -472,7 +472,12 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     if (!identical(_runtime, runtime) || _sessionId != sessionId) return;
     final session = ref.read(chatProvider(widget.charId)).value?.session;
     if (session == null || session.id != sessionId) return;
-    final chat = await chatJson(host, session);
+    final Map<String, Object?> chat;
+    try {
+      chat = await chatJson(host, session);
+    } catch (_) {
+      return;
+    }
     if (!identical(_runtime, runtime) || _sessionId != sessionId) return;
     _chatSignature = _signature(chat);
     runtime.dispatchEvent('chat:opened', {'chatId': sessionId, 'chat': chat});
@@ -495,7 +500,12 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     if (_chatSignature == null) return;
     final session = ref.read(chatProvider(widget.charId)).value?.session;
     if (session == null || session.id != sessionId) return;
-    final chat = await chatJson(host, session);
+    final Map<String, Object?> chat;
+    try {
+      chat = await chatJson(host, session);
+    } catch (_) {
+      return;
+    }
     if (!mounted || !identical(_runtime, runtime) || _sessionId != sessionId) {
       return;
     }
