@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../image_gen_models.dart';
 import 'image_gen_http.dart';
+import 'negative_prompt_limit.dart';
 
 /// Naistera image client.
 ///
@@ -45,7 +46,10 @@ class NaisteraImageProvider {
       'aspect_ratio': aspectRatio,
       'model': normalizedModel,
     };
-    final negative = negativePrompt.trim();
+    final negative = fitNegativePrompt(
+      negativePrompt.trim(),
+      NaisteraConstants.maxNegativePromptLength,
+    );
     if (negative.isNotEmpty) body['negative_prompt'] = negative;
     final referenceObjects = supportsReferences
         ? _referenceObjects(references)

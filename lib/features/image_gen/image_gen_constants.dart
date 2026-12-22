@@ -177,6 +177,9 @@ class NaisteraConstants {
 
   static const aspectRatios = ['1:1', '16:9', '9:16', '3:2', '2:3'];
 
+  /// Longest `negative_prompt` the API takes; a longer one is a 422.
+  static const int maxNegativePromptLength = 4000;
+
   /// Maps stored and retired model labels onto the ids the API accepts today,
   /// so a settings blob written by an older build keeps generating.
   ///

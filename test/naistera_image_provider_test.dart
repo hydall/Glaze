@@ -86,6 +86,25 @@ void main() {
       expect(server.requests[1].body!.containsKey('negative_prompt'), isFalse);
     });
 
+    test('shortens a negative_prompt the API would refuse', () async {
+      final server = await startServer([
+        {'data_url': 'data:image/png;base64,AQI='},
+      ]);
+
+      await NaisteraImageProvider(baseUrl: server.baseUrl).generate(
+        apiKey: 'key',
+        model: 'novelai-v5',
+        prompt: 'a cat',
+        aspectRatio: '1:1',
+        negativePrompt: 'lowres, bad hands, ' * 300,
+      );
+
+      expect(
+        server.requests.single.body!['negative_prompt'],
+        'lowres, bad hands',
+      );
+    });
+
     test('sends references as data URLs in reference_objects', () async {
       final server = await startServer([
         {'data_url': 'data:image/png;base64,AQI='},
