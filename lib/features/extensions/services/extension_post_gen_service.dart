@@ -990,6 +990,7 @@ class ExtensionPostGenService {
         );
       case BlockType.script:
         return ScriptBlockHandler(
+          ref: _ref,
           repo: _repo,
           infoBlockService: _ref.read(infoBlockServiceProvider),
           markBlockError: _markContextBlockError,

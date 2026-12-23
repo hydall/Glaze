@@ -33,6 +33,7 @@ import 'plugin_message_diff.dart';
 import 'plugin_package_server.dart';
 import 'plugin_runtime_payload.dart';
 import 'plugin_request_capture.dart';
+import 'tavo_shared_variables.dart';
 import '../widgets/plugin_holes.dart';
 import '../widgets/plugin_layer.dart';
 
@@ -303,7 +304,11 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       compatSources: compat,
       readVars: (plugin, scope) async => scope == 'chat' && sessionId == null
           ? <String, dynamic>{}
-          : variables.read(plugin.id, scope, sessionId),
+          : variables.read(
+              plugin.id,
+              pluginVariableScope(plugin.manifest.compat, scope),
+              sessionId,
+            ),
     );
     if (page) {
       (payload['plugins'] as List).add(
@@ -463,7 +468,11 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
         runtime.pushVars(
           plugin.id,
           'chat',
-          await host.variables.read(plugin.id, 'chat', sessionId),
+          await host.variables.read(
+            plugin.id,
+            pluginVariableScope(plugin.manifest.compat, 'chat'),
+            sessionId,
+          ),
         );
       } catch (_) {
         // A session that vanished mid-switch has no variables to push.

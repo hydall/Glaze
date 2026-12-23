@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
+import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/utils/platform_paths.dart';
 import '../models/installed_plugin.dart';
@@ -29,6 +30,10 @@ final pluginVariableStoreProvider = FutureProvider<PluginVariableStore>((
     chatRepo: ref.watch(chatRepoProvider),
     globalFile: (id) => File(p.join(store.dataDir(id), 'variables.json')),
     sharedFile: File(p.join(store.dataRoot, '_shared_variables.json')),
+    // Tavo plugins' `global` scope: the app's global variables. Read live,
+    // not watched, so a write does not rebuild the store.
+    readAppGlobals: () => ref.read(globalVarsProvider),
+    writeAppGlobals: (vars) => updateGlobalVarsRef(ref, vars),
   );
 });
 

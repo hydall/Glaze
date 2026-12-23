@@ -140,6 +140,8 @@ class _ContextItemBuilder {
         persona: persona?.name,
         personaDescription: persona?.prompt,
         dynamicMacros: dynamicMacros,
+        sessionVars: sessionVars,
+        globalVars: globalVars,
       ),
     );
   }

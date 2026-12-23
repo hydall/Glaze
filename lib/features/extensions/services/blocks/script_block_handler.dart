@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/db/repositories/info_blocks_repository.dart';
+import '../../../../core/state/active_selection_provider.dart';
+import '../../../chat/chat_provider.dart';
 import '../../models/block_config.dart';
 import '../../models/block_modes.dart';
 import '../../models/block_run_status.dart';
@@ -21,6 +24,7 @@ typedef JsScriptExecutor =
 /// block's prompt or carried on the block itself, executed in the sandbox.
 class ScriptBlockHandler implements BlockHandler {
   const ScriptBlockHandler({
+    required this.ref,
     required this.repo,
     required this.infoBlockService,
     required this.markBlockError,
@@ -30,6 +34,7 @@ class ScriptBlockHandler implements BlockHandler {
     required this.executeJsScript,
   });
 
+  final Ref ref;
   final InfoBlocksRepository repo;
   final InfoBlockService infoBlockService;
   final BlockErrorMarker markBlockError;
@@ -87,6 +92,10 @@ class ScriptBlockHandler implements BlockHandler {
       character: context.character,
       persona: context.persona?.name,
       previousOutput: context.previousOutput,
+      sessionVars:
+          ref.read(chatProvider(context.charId)).value?.session?.sessionVars ??
+          const {},
+      globalVars: ref.read(globalVarsProvider),
       contextPolicy: blockConfig.contextPolicy,
       mainModelContextSnapshot: context.mainModelContextSnapshot,
       personaModel: context.persona,

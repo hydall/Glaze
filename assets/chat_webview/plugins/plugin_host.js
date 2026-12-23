@@ -41,6 +41,7 @@
   var frames = new Map(); // plugin Window -> frame state
   var wrappers = new Map(); // wrapper Window -> frame state
   var replySeq = 0;
+  var frameSeq = 0;
   var pendingReplies = new Map();
   var insets = { topSafe: 0, topBar: 0, bottomInput: 0, bottomSafe: 0, keyboard: 0 };
   var messageList = []; // [{id, role}] in chat order
@@ -345,6 +346,9 @@
       kind: kind,
       panelId: opts.panelId || null,
       order: opts.order || 0,
+      // Mount order, so panels with the same [order] keep the payload's order
+      // instead of the frames' report order.
+      seq: frameSeq++,
       messageId: opts.messageId || null,
       iframe: iframe,
       ready: false,
@@ -565,7 +569,10 @@
   function dockEntries() {
     var out = [];
     var states = Array.from(dock.items.keys()).filter(function (f) { return wrappers.get(f.wrapper) === f; });
-    states.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+    states.sort(function (a, b) {
+      var byOrder = (a.order || 0) - (b.order || 0);
+      return byOrder !== 0 ? byOrder : (a.seq || 0) - (b.seq || 0);
+    });
     states.forEach(function (f) {
       dock.items.get(f).forEach(function (item) {
         out.push({ state: f, key: item.key, w: item.w, h: item.h });
