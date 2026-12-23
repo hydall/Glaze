@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import '../../../core/plugins/plugin_hooks.dart';
 import '../../../core/state/active_selection_provider.dart';
+import '../../../core/state/db_provider.dart';
 import '../../../core/state/lorebook_provider.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../chat/bridge/chat_bridge_controller.dart';
@@ -33,6 +34,7 @@ import 'plugin_message_diff.dart';
 import 'plugin_package_server.dart';
 import 'plugin_runtime_payload.dart';
 import 'plugin_request_capture.dart';
+import 'plugin_variable_store.dart';
 import 'tavo_shared_variables.dart';
 import '../widgets/plugin_holes.dart';
 import '../widgets/plugin_layer.dart';
@@ -70,6 +72,9 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
 
   /// What `chat:updated` compares: the open chat's settings as last sent.
   String? _chatSignature;
+
+  /// The open chat's variables as last sent to the Tavo plugins.
+  Map<String, String>? _sharedChatVars;
 
   /// The ExtBlocks page, while the active preset runs its scripts there.
   ExtBlocksPage? _page;
@@ -118,6 +123,7 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     _blocksSub?.close();
     _blocksSub = null;
     _blocksSession = null;
+    _sharedChatVars = null;
     if (page != null) {
       page.dispose();
       page.bridge.extBlocksPageRun = null;
@@ -335,6 +341,7 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     _snapshot = pluginMessageSignatures(session?.messages ?? const []);
     _messagesKey = null;
     _pushMessages(state);
+    _pushGlobalVars(ref.read(globalVarsProvider));
     if (session != null) unawaited(_announce(runtime, session.id));
     if (page) {
       final xb = ExtBlocksPage(
@@ -423,6 +430,7 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       final previous = _sessionId;
       _sessionId = session?.id;
       _chatSignature = null;
+      _sharedChatVars = null;
       _snapshot = pluginMessageSignatures(session?.messages ?? const []);
       if (previous != null) {
         runtime.dispatchEvent('chat:closed', {'chatId': previous});
@@ -432,6 +440,11 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     }
     if (session == null || state.isGenerating || state.isSendPending) return;
     unawaited(_checkChatUpdated());
+    if (_sharedChatVars case final sent?
+        when !sameSharedVariables(sent, session.sessionVars)) {
+      _sharedChatVars = session.sessionVars;
+      unawaited(_pushChatVars(host, session.id));
+    }
     final changes = diffPluginMessages(_snapshot, session.messages);
     if (changes.isEmpty) return;
     _snapshot = pluginMessageSignatures(session.messages);
@@ -459,32 +472,67 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     }
   }
 
+  /// Tells the Tavo plugins of chat variables something else changed: a
+  /// `{{setvar}}` in the prompt, a deleted message. Read from the database,
+  /// which is ahead of the chat's state while a plugin is writing.
+  Future<void> _pushChatVars(ChatPluginApiHost host, String sessionId) async {
+    try {
+      final session = await ref.read(chatRepoProvider).getById(sessionId);
+      if (!mounted || !identical(_host, host) || _sessionId != sessionId) {
+        return;
+      }
+      if (session == null) return;
+      host.pushSharedVariables(
+        'chat',
+        readSharedVariables({...session.sessionVars}),
+      );
+    } catch (e) {
+      debugPrint('[PluginChatHost] chat variables not sent: $e');
+    }
+  }
+
+  /// The same for the app's global variables.
+  void _pushGlobalVars(Map<String, String> vars) =>
+      _host?.pushSharedVariables('global', readSharedVariables({...vars}));
+
   Future<void> _announce(PluginChatRuntime runtime, String sessionId) async {
     final host = _host;
     if (host == null) return;
     for (final plugin in ref.read(enabledPluginsProvider)) {
       if (!plugin.allows(PluginPermission.variables)) continue;
       try {
+        if (plugin.manifest.compat == kTavoCompat) {
+          // Reading moves what the plugin had to itself to the shared
+          // variables; all of them are sent below, once that is done.
+          await host.variables.read(
+            plugin.id,
+            PluginVariableStore.tavoChatScope,
+            sessionId,
+          );
+          continue;
+        }
         runtime.pushVars(
           plugin.id,
           'chat',
-          await host.variables.read(
-            plugin.id,
-            pluginVariableScope(plugin.manifest.compat, 'chat'),
-            sessionId,
-          ),
+          await host.variables.read(plugin.id, 'chat', sessionId),
         );
       } catch (_) {
         // A session that vanished mid-switch has no variables to push.
       }
     }
-    if (!identical(_runtime, runtime) || _sessionId != sessionId) return;
+    if (!mounted || !identical(_host, host) || _sessionId != sessionId) return;
+    await _pushChatVars(host, sessionId);
+    if (!mounted || !identical(_host, host) || _sessionId != sessionId) return;
+    await host.adoptChatVariables();
+    if (!mounted || !identical(_host, host) || _sessionId != sessionId) return;
     final session = ref.read(chatProvider(widget.charId)).value?.session;
     if (session == null || session.id != sessionId) return;
+    _sharedChatVars = session.sessionVars;
     final Map<String, Object?> chat;
     try {
-      chat = await chatJson(host, session);
-    } catch (_) {
+      chat = await chatJson(host, session, skipUnreadableLorebooks: true);
+    } catch (e) {
+      debugPrint('[PluginChatHost] chat:opened not sent: $e');
       return;
     }
     if (!identical(_runtime, runtime) || _sessionId != sessionId) return;
@@ -566,6 +614,11 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       chatProvider(widget.charId),
       (_, next) => _onChatState(next.value),
     );
+    ref.listen(globalVarsProvider, (prev, next) {
+      if (prev == null || !sameSharedVariables(prev, next)) {
+        _pushGlobalVars(next);
+      }
+    });
     // The chat's persona, preset and lorebooks live outside its session.
     ref.listen(personaConnectionsProvider, (_, _) => _checkChatUpdated());
     ref.listen(presetConnectionsProvider, (_, _) => _checkChatUpdated());

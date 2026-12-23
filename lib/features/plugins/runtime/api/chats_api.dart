@@ -98,24 +98,39 @@ List<Lorebook> _activeLorebooks(
 /// The `glaze.chats` object for [s]. Its `lorebooks` are every book that
 /// applies to the chat, as in Tavo, where a card's lorebook shows up there
 /// too; an update attaches only the ones that do not already apply.
-Future<Map<String, Object?>> chatJson(PluginApiHost host, ChatSession s) async {
+///
+/// Lorebooks that cannot be read are an error, not an empty list, which a
+/// plugin could write back; [skipUnreadableLorebooks] leaves `lorebooks` out
+/// instead.
+Future<Map<String, Object?>> chatJson(
+  PluginApiHost host,
+  ChatSession s, {
+  bool skipUnreadableLorebooks = false,
+}) async {
   final ref = host.ref;
   final character = await ref
       .read(characterRepoProvider)
       .getById(s.characterId);
-  final books = await ref.read(lorebooksProvider.future);
+  List<Lorebook>? books;
+  try {
+    books = await ref.read(lorebooksProvider.future);
+  } catch (_) {
+    if (!skipUnreadableLorebooks) rethrow;
+  }
   final persona = ref.read(
     effectivePersonaForChatProvider((charId: s.characterId, sessionId: s.id)),
   );
   final preset = ref.read(
     effectivePresetForChatProvider((charId: s.characterId, sessionId: s.id)),
   );
-  final active = _activeLorebooks(
-    s,
-    character,
-    books,
-    ref.read(lorebookActivationsProvider),
-  );
+  final active = books == null
+      ? null
+      : _activeLorebooks(
+          s,
+          character,
+          books,
+          ref.read(lorebookActivationsProvider),
+        );
   return {
     'id': s.id,
     'characterId': s.characterId,
@@ -126,9 +141,10 @@ Future<Map<String, Object?>> chatJson(PluginApiHost host, ChatSession s) async {
         ? null
         : {'id': persona.id, 'name': personaName(persona)},
     'preset': preset == null ? null : {'id': preset.id, 'name': preset.name},
-    'lorebooks': [
-      for (final b in active) {'id': b.id, 'name': b.name},
-    ],
+    if (active != null)
+      'lorebooks': [
+        for (final b in active) {'id': b.id, 'name': b.name},
+      ],
     'messageCount': s.messages.length,
     'updatedAt': s.updatedAt,
     'current': s.id == host.sessionId,
@@ -295,8 +311,25 @@ Future<Object?> _update(PluginCall c) async {
       c.ref.invalidate(lorebooksProvider);
       await c.ref.read(lorebooksProvider.future);
     }
-    c.ref.read(lorebookActivationsProvider.notifier).state = updated;
-    await saveLorebookActivations(updated);
+    // Links may have changed while the mirrors were written: apply this
+    // update to the map as it is now, keeping what others did to this chat.
+    final latest = c.ref.read(lorebookActivationsProvider);
+    final now = latest.chat[id] ?? const <String>[];
+    final merged = [
+      for (final b in next)
+        if (!own.contains(b) || now.contains(b)) b,
+      for (final b in now)
+        if (!own.contains(b) && !next.contains(b)) b,
+    ];
+    final published = latest.copyWith(
+      chat: {
+        for (final e in latest.chat.entries)
+          if (e.key != id) e.key: e.value,
+        if (merged.isNotEmpty) id: merged,
+      },
+    );
+    c.ref.read(lorebookActivationsProvider.notifier).state = published;
+    await saveLorebookActivations(published);
   }
   return id;
 }

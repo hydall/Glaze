@@ -98,7 +98,9 @@ class PluginStore {
   /// record, which the caller saves. So do hosts newly found for a plugin
   /// whose internet is on: they would otherwise be reached at once in the
   /// listed-hosts mode, without the user having seen them. Either way the
-  /// plugin is marked for the user to look over ([kPluginReviewKey]).
+  /// plugin is marked for the user to look over ([kPluginReviewKey]). A Tavo
+  /// plugin allowed its variables before they became the chat's and the app's
+  /// has them switched off the same way, once ([kPluginSharedVariablesKey]).
   Future<InstalledPlugin> _load(
     String id,
     Map<String, dynamic> record,
@@ -116,6 +118,15 @@ class PluginStore {
         if (old is List) ...old.map((x) => '$x'),
         ...foundHosts,
       }.toList();
+    }
+    if (manifest.compat == kTavoCompat &&
+        record[kPluginSharedVariablesKey] != true) {
+      record[kPluginSharedVariablesKey] = true;
+      final off =
+          oldRevoked is List && oldRevoked.contains(PluginPermission.variables);
+      if (manifest.hasPermission(PluginPermission.variables) && !off) {
+        found.add(PluginPermission.variables);
+      }
     }
     if (found.isNotEmpty) {
       record['revoked'] = {
@@ -398,6 +409,8 @@ class PluginStore {
           ? existing['localNetwork'] == true
           : false,
       'hub': ?(hubSlug ?? existing?['hub']),
+      if (existing == null || existing[kPluginSharedVariablesKey] == true)
+        kPluginSharedVariablesKey: true,
     };
     if (existing == null) {
       records.add(record);

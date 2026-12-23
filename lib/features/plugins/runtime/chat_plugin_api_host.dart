@@ -75,6 +75,13 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
 
   @override
   void sharedVariablesChanged(String scope, Map<String, dynamic> root) {
+    pushSharedVariables(scope, root);
+    if (scope == 'chat') unawaited(adoptChatVariables());
+  }
+
+  /// Sends the chat's or the app's variables to the frames of every Tavo
+  /// plugin that may read them.
+  void pushSharedVariables(String scope, Map<String, dynamic> root) {
     for (final plugin in ref.read(enabledPluginsProvider)) {
       if (plugin.manifest.compat != kTavoCompat ||
           !plugin.allows(PluginPermission.variables)) {
@@ -82,12 +89,11 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
       }
       onVariablesChanged(plugin.id, scope, root);
     }
-    if (scope == 'chat') unawaited(_adoptChatVariables());
   }
 
   /// Hands the open chat the variables a plugin just wrote to the database:
   /// the prompt's `{{getvar}}` and the ExtBlocks read them from the chat.
-  Future<void> _adoptChatVariables() async {
+  Future<void> adoptChatVariables() async {
     final id = sessionId;
     if (id == null) return;
     final session = await ref.read(chatRepoProvider).getById(id);

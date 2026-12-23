@@ -257,7 +257,12 @@ class PluginDetailScreen extends ConsumerStatefulWidget {
     final source = plugin.manifest.compat == null
         ? null
         : _SourceChip(found: plugin.foundInCode.contains(permission));
-    final subtitle = _text('plugins_permission_$key', '');
+    // A Tavo plugin's variables are the chat's and the app's, not its own.
+    final subtitle =
+        plugin.manifest.compat == kTavoCompat &&
+            permission == PluginPermission.variables
+        ? 'plugins_permission_variables_tavo'.tr()
+        : _text('plugins_permission_$key', '');
     if (!PluginPermission.all.contains(permission)) {
       // Asked for, but nothing in Glaze provides it (e.g. Tavo's `tts`).
       return MenuItem(

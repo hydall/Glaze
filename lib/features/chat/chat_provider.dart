@@ -176,6 +176,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     final current = state.value;
     final session = current?.session;
     if (current == null || session == null || session.id != sessionId) return;
+    if (mapEquals(session.sessionVars, vars)) return;
     state = AsyncData(
       current.copyWith(session: session.copyWith(sessionVars: vars)),
     );

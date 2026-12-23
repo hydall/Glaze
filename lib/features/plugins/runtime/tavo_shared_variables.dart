@@ -45,6 +45,27 @@ Map<String, dynamic> readSharedVariables(Map<String, dynamic> stored) {
   return out;
 }
 
+/// Whether plugins see the same variables in [a] and [b].
+bool sameSharedVariables(Map<String, String> a, Map<String, String> b) {
+  bool covers(Map<String, String> x, Map<String, String> y) => x.entries.every(
+    (e) =>
+        (isAppVariableEntry(e.key) && e.key != kSharedVariableTypesKey) ||
+        y[e.key] == e.value,
+  );
+  return identical(a, b) || (covers(a, b) && covers(b, a));
+}
+
+/// Adds to [stored] the variables a Tavo plugin kept to itself before they
+/// were shared. A name already in use keeps its value.
+void adoptOwnVariables(Map<String, dynamic> stored, Map<String, dynamic> own) {
+  final shared = readSharedVariables(stored);
+  writeSharedVariables(stored, {
+    for (final e in own.entries)
+      if (e.key.isNotEmpty && !isAppVariableEntry(e.key)) e.key: e.value,
+    ...shared,
+  });
+}
+
 /// Writes [root], a plugin's view of the variables, back into [stored]:
 /// changed and new variables are set, removed ones dropped. The app's own
 /// entries are left as they are; a plugin naming one gets an error.

@@ -1,8 +1,10 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../db/repositories/chat_repo.dart';
 import '../models/persona.dart';
 import '../models/preset.dart';
 import 'db_provider.dart';
@@ -140,12 +142,30 @@ void setPersonaConnectionRef(
   }
 }
 
-void updateGlobalVarsRef(Ref ref, Map<String, String> vars) {
+/// Publishes [vars] at once; the future completes when they are saved.
+Future<void> updateGlobalVarsRef(Ref ref, Map<String, String> vars) async {
   ref.read(globalVarsProvider.notifier).state = vars;
   final prefs = ref.read(sharedPreferencesProvider).value;
   if (prefs != null) {
-    prefs.setString('globalVars', jsonEncode(vars));
+    await prefs.setString('globalVars', jsonEncode(vars));
   }
+}
+
+/// Applies what a prompt build changed in the global variables — [before] is
+/// what it started from, [after] what it ended with — to the variables as
+/// they are now. A plugin may have written some while the prompt was built,
+/// and publishing [after] whole would undo that.
+Future<void> applyGlobalVarChangesRef(
+  Ref ref, {
+  required Map<String, String> before,
+  required Map<String, String> after,
+}) async {
+  if (mapEquals(before, after)) return;
+  final latest = ref.read(globalVarsProvider);
+  await updateGlobalVarsRef(
+    ref,
+    ChatRepo.applySessionVarDelta(latest, before, after),
+  );
 }
 
 // ─── Preset connections ───────────────────────────────────────────────────────
