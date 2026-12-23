@@ -9,21 +9,20 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.12.9',
-    date: '2026-12-15',
+    tag: 'v26.12.11',
+    date: '2026-12-23',
     assets: [
-      { name: 'v26.12.9-arm64-v8a.apk', size: 50516724 },
-      { name: 'v26.12.9-armeabi-v7a.apk', size: 49921898 },
-      { name: 'v26.12.9-linux.pkg.tar.zst', size: 26212447 },
-      { name: 'v26.12.9-linux.tar.zst', size: 25104448 },
-      { name: 'v26.12.9-windows-setup.exe', size: 42165684 },
-      { name: 'v26.12.9-windows.zip', size: 29767446 },
-      { name: 'v26.12.9.apk', size: 92224253 },
-      { name: 'v26.12.9.ipa', size: 26370062 },
+      { name: 'v26.12.11-arm64-v8a.apk', size: 50525464 },
+      { name: 'v26.12.11-armeabi-v7a.apk', size: 49979794 },
+      { name: 'v26.12.11-linux.pkg.tar.zst', size: 26238803 },
+      { name: 'v26.12.11-linux.tar.zst', size: 25131227 },
+      { name: 'v26.12.11-windows-setup.exe', size: 42207871 },
+      { name: 'v26.12.11-windows.zip', size: 29809773 },
+      { name: 'v26.12.11.apk', size: 92282145 },
     ],
   },
 
-  devVersion: '26.12.9',
+  devVersion: '26.12.11',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -138,7 +137,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.9.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.11.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -291,7 +290,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.9.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.11.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -605,6 +604,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.11',
+      kind: 'changelog',
+      date: '2026-12-23',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.11',
+      title: { ru: 'Glaze 26.12.11', en: 'Glaze 26.12.11' },
+      lead: {
+        ru: 'Tavo-плагины теперь делят глобальные переменные с чатом и ExtBlocks, их плавающие кнопки собраны под одной кнопкой, нажатие на уведомление больше не перезагружает открытый чат, а запросы к модели проходят через прокси с ответом 307/308.',
+        en: 'Tavo plugins now share global variables with the chat and ExtBlocks, their floating buttons are gathered under one button, tapping a notification no longer reloads the open chat, and completion requests go through proxies that answer 307/308.',
+      },
+    },
+    {
       slug: '26.12.9',
       kind: 'changelog',
       date: '2026-12-15',
@@ -893,9 +905,61 @@ window.GLAZE = {
       ],
     },
     {
+      version: '26.12.11',
+      date: '2026-12-23',
+      status: 'latest',
+      tag: 'v26.12.11',
+      article: '26.12.11',
+      title: { ru: 'Переменные плагинов, чат и запросы', en: 'Plugin variables, chat and requests' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              '**глобальные переменные Tavo-плагинов теперь общие с чатом и ExtBlocks**',
+              '**плавающие кнопки плагинов собраны под одной кнопкой** с окном-сеткой и названиями плагинов',
+              '`glaze.chats` для плагинов перечисляет все лорбуки, которые применяются к чату',
+              'в предпросмотре промпта и просмотре запросов видны дополнительные параметры запроса',
+              'длинный негативный промпт для Naistera укладывается в лимит, а причина отказа показывается в ошибке',
+              'публичные лорбуки персонажа показываются обычной группой, когда закрытых нет',
+            ],
+            en: [
+              '**Tavo plugin global variables are now shared with the chat and ExtBlocks**',
+              '**plugins\' floating buttons are gathered under one button** with a grid window and plugin names',
+              '`glaze.chats` for plugins lists every lorebook that applies to the chat',
+              'prompt preview and the requests view show extra request parameters',
+              'a long negative prompt for Naistera fits the limit, and a refused request now says why',
+              'a character\'s public lorebooks show as a plain group when there are no closed ones',
+            ],
+          },
+        },
+        {
+          title: { ru: 'Исправления', en: 'Fixes' },
+          items: {
+            ru: [
+              'нажатие на уведомление об уже открытом чате больше не перезагружает его, а прокручивает к сообщению',
+              'нажатия у края кнопки отправки и круглых кнопок чата больше не теряются',
+              'переменные Tavo-плагина, не влезшие в общий лимит, остаются в его собственном файле',
+              'запросы через прокси с ответом 307/308 теперь доходят, но только на тот же хост',
+              'жест «назад» при выделенных сообщениях снимает выделение',
+              'счётчик регулярных выражений в пресете считает только включённые скрипты, а иконки пресетов появляются сразу',
+            ],
+            en: [
+              'tapping a notification for the chat already on screen no longer reloads it and scrolls to the message',
+              'taps near the edge of the send button and the round chat buttons are no longer lost',
+              'Tavo plugin variables that do not fit the shared limit stay in the plugin\'s own file',
+              'requests through a proxy that answers 307/308 now go through, but only to the same host',
+              'the back gesture drops a message selection',
+              'the regex counter in a preset counts only enabled scripts, and preset icons show up at once',
+            ],
+          },
+        },
+      ],
+    },
+    {
       version: '26.12.9',
       date: '2026-12-15',
-      status: 'latest',
+      status: 'released',
       tag: 'v26.12.9',
       article: '26.12.9',
       title: { ru: 'Пресеты и поведение чата', en: 'Presets and chat behavior' },
