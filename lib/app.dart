@@ -18,6 +18,8 @@ import 'core/navigation/rewrite_review_navigation.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/generation_notification_service.dart';
 import 'features/chat/bridge/chat_webview_environment.dart';
+import 'features/chat/chat_provider.dart';
+import 'features/chat/providers/chat_message_jump_provider.dart';
 import 'core/state/active_selection_provider.dart';
 import 'core/state/character_provider.dart';
 import 'core/state/db_provider.dart';
@@ -335,11 +337,27 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
   /// index, so the id is resolved through the repo first. Without it the tap
   /// opened whichever session that character last had active — for a reply that
   /// arrived in another session, the wrong chat with no message to scroll to.
+  ///
+  /// When that session is already the one on screen nothing is pushed: a second
+  /// chat page would load the whole chat again. It only scrolls to the message.
   Future<void> _openChatFromNotification(
     NotificationNavigationData data,
   ) async {
     final msgId = data.msgId;
     final sessionId = data.sessionId;
+
+    final openSessionId = _openSessionIdFor(data.charId);
+    if (openSessionId != null &&
+        (sessionId == null ||
+            sessionId.isEmpty ||
+            sessionId == openSessionId)) {
+      if (msgId != null && msgId.isNotEmpty) {
+        ref
+            .read(chatMessageJumpProvider(data.charId).notifier)
+            .request(sessionId: openSessionId, messageId: msgId);
+      }
+      return;
+    }
 
     int? sessionIndex;
     if (sessionId != null && sessionId.isNotEmpty) {
@@ -363,6 +381,20 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
       queryParameters: query.isEmpty ? null : query,
     );
     unawaited(ref.read(routerProvider).push(uri.toString()));
+  }
+
+  /// The session loaded in [charId]'s chat, or null when that chat is not the
+  /// top route. Asks the router rather than the notification service's active
+  /// context, which a chat covered by another page still holds.
+  String? _openSessionIdFor(String charId) {
+    final router = ref.read(routerProvider);
+    if (router.routerDelegate.currentConfiguration.isEmpty) return null;
+    final top = router.state;
+    if (top.fullPath != '/chat/:charId' ||
+        top.pathParameters['charId'] != charId) {
+      return null;
+    }
+    return ref.read(chatProvider(charId)).value?.session?.id;
   }
 
   @override

@@ -73,6 +73,7 @@ import 'chat_provider.dart';
 import 'controllers/chat_message_selection_controller.dart';
 import 'chat_search_delegate.dart';
 import 'chat_state.dart';
+import 'providers/chat_message_jump_provider.dart';
 import 'state/chat_body_selectors.dart';
 import 'state/chat_drawer_editing_provider.dart';
 import 'state/lorebook_coverage_provider.dart';
@@ -1729,6 +1730,14 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
           });
         }
       }
+    });
+    // A notification tapped for the chat already on screen scrolls it in place.
+    ref.listen<ChatMessageJump?>(chatMessageJumpProvider(widget.charId), (
+      _,
+      jump,
+    ) {
+      if (jump == null || jump.sessionId != widget.state.session?.id) return;
+      unawaited(_scrollToTargetMessage(jump.messageId));
     });
     ref.listen<StudioHistoryRotationNotice?>(
       studioHistoryRotationProvider(widget.charId),
