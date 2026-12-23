@@ -26,7 +26,10 @@ const int kPluginGlobalVariableMaxBytes = 16 * 1024 * 1024;
 /// `chat` scope reaches the store as [tavoChatScope], the chat's own
 /// variables, and their `global` one as [tavoGlobalScope], the app's global
 /// variables — shared by every Tavo plugin and read by `{{getvar}}` /
-/// `{{getglobalvar}}`, as in Tavo.
+/// `{{getglobalvar}}`, as in Tavo. The app keeps those in its preferences and
+/// hands them to every prompt build, so they stay under
+/// [kPluginVariableMaxBytes] together; a global variable that does not fit is
+/// kept in the plugin's own file, where only that plugin sees it.
 class PluginVariableStore {
   PluginVariableStore({
     required this.chatRepo,
@@ -66,8 +69,11 @@ class PluginVariableStore {
     String? messageId,
   }) async {
     if (scope == tavoGlobalScope) {
-      await _adoptOwnGlobals(pluginId);
-      return readSharedVariables({...?await readAppGlobals?.call()});
+      final own = await _serialized(() => _adoptOwnGlobals(pluginId));
+      return {
+        ...own,
+        ...readSharedVariables({...?await readAppGlobals?.call()}),
+      };
     }
     if (scope == 'global' || scope == 'shared') {
       return _readFile(_fileFor(pluginId, scope));
@@ -104,18 +110,7 @@ class PluginVariableStore {
     String? messageId,
   }) async {
     if (scope == tavoGlobalScope) {
-      await _adoptOwnGlobals(pluginId);
-      return _serialized(() async {
-        // Nothing may be awaited from here to the write: the prompt and the
-        // app write these too.
-        final stored = <String, dynamic>{...?await readAppGlobals?.call()};
-        final root = readSharedVariables(stored);
-        change(root);
-        _checked(root);
-        writeSharedVariables(stored, root);
-        await writeAppGlobals?.call(_asText(stored));
-        return root;
-      });
+      return _serialized(() => _updateTavoGlobals(pluginId, change));
     }
     if (scope == tavoChatScope) {
       var next = <String, dynamic>{};
@@ -177,24 +172,126 @@ class PluginVariableStore {
     for (final e in stored.entries) e.key: '${e.value}',
   };
 
-  /// Moves the global variables a Tavo plugin kept in its own file, before
-  /// they were shared (or brought by an older data file), to the app's. They
-  /// stay in the file when they do not fit.
-  Future<void> _adoptOwnGlobals(String pluginId) async {
-    final file = globalFile(pluginId);
-    if (writeAppGlobals == null || !await file.exists()) return;
-    await _serialized(() async {
-      final own = await _readFile(file);
-      if (own.isEmpty) return;
-      final stored = <String, dynamic>{...?await readAppGlobals?.call()};
-      adoptOwnVariables(stored, own);
-      if (!_fits(readSharedVariables(stored))) return;
-      await writeAppGlobals?.call(_asText(stored));
+  /// What a Tavo plugin keeps in its own file because it does not fit into
+  /// the app's global variables.
+  Future<Map<String, dynamic>> ownTavoGlobals(String pluginId) =>
+      _serialized(() => _readOwnGlobals(globalFile(pluginId)));
+
+  Future<Map<String, dynamic>> _readOwnGlobals(File file) async =>
+      (await _readFile(file))..removeWhere(
+        (k, v) => k.isEmpty || v == null || isAppVariableEntry(k),
+      );
+
+  Future<void> _writeOwnGlobals(File file, Map<String, dynamic> own) async {
+    if (own.isNotEmpty) {
+      await _writeFile(file, _checked(own, max: kPluginGlobalVariableMaxBytes));
+    } else if (await file.exists()) {
       await file.delete();
-    });
+    }
   }
 
-  /// The same for the variables it kept in a chat, in [vars].
+  /// Moves the global variables a Tavo plugin has in its own file (kept there
+  /// before they were shared, brought by an older data file, or too big at
+  /// the time) to the app's, as far as they fit. Returns those that stay.
+  Future<Map<String, dynamic>> _adoptOwnGlobals(String pluginId) async {
+    final file = globalFile(pluginId);
+    if (writeAppGlobals == null || !await file.exists()) return {};
+    final own = await _readOwnGlobals(file);
+    if (own.isEmpty) return own;
+    final stored = <String, dynamic>{...?await readAppGlobals?.call()};
+    final shared = readSharedVariables(stored);
+    final stay = {...own}..removeWhere((k, _) => shared.containsKey(k));
+    final moved = _takeFitting(shared, stay);
+    if (stay.length == own.length) return own;
+    if (moved.isNotEmpty) {
+      adoptOwnVariables(stored, moved);
+      await writeAppGlobals?.call(_asText(stored));
+    }
+    await _writeOwnGlobals(file, stay);
+    return stay;
+  }
+
+  Future<Map<String, dynamic>> _updateTavoGlobals(
+    String pluginId,
+    void Function(Map<String, dynamic> root) change,
+  ) async {
+    final file = globalFile(pluginId);
+    final own = await _adoptOwnGlobals(pluginId);
+    var stored = <String, dynamic>{...?await readAppGlobals?.call()};
+    final shared = readSharedVariables(stored);
+    final root = {...own, ...shared};
+    final before = {for (final e in root.entries) e.key: jsonEncode(e.value)};
+    change(root);
+    root.removeWhere((_, value) => value == null);
+    final changed = {
+      for (final e in root.entries)
+        if (before[e.key] != jsonEncode(e.value)) e.key: e.value,
+    };
+    checkSharedVariableNames(changed.keys);
+
+    bool untouched(String name) =>
+        root.containsKey(name) && !changed.containsKey(name);
+    final tooBig = {...changed};
+    final fitting = _takeFitting({
+      for (final e in shared.entries)
+        if (untouched(e.key)) e.key: e.value,
+    }, tooBig);
+    if (tooBig.isNotEmpty) {
+      // Before they leave the app's variables, so that a failed write loses
+      // nothing.
+      await _writeOwnGlobals(file, {
+        for (final e in own.entries)
+          if (root.containsKey(e.key)) e.key: e.value,
+        ...tooBig,
+      });
+      stored = {...?await readAppGlobals?.call()};
+    }
+    // Nothing may be awaited from the last read of the app's variables to
+    // here: the prompt and the app write these too.
+    final next = readSharedVariables(stored)
+      ..removeWhere(
+        (name, _) =>
+            tooBig.containsKey(name) ||
+            (shared.containsKey(name) && !root.containsKey(name)),
+      )
+      ..addAll(fitting);
+    writeSharedVariables(stored, next);
+    await writeAppGlobals?.call(_asText(stored));
+    if (own.keys.any((name) => !untouched(name))) {
+      await _writeOwnGlobals(file, {
+        for (final e in own.entries)
+          if (untouched(e.key)) e.key: e.value,
+        ...tooBig,
+      });
+    }
+    return root;
+  }
+
+  /// Takes out of [candidates] the variables that fit next to [shared],
+  /// smallest first, and returns them.
+  static Map<String, dynamic> _takeFitting(
+    Map<String, dynamic> shared,
+    Map<String, dynamic> candidates,
+  ) {
+    int bytes(Object? value) => utf8.encode(jsonEncode(value)).length;
+    // An entry is counted with its braces, which covers its comma.
+    final sizes = {
+      for (final e in candidates.entries) e.key: bytes({e.key: e.value}),
+    };
+    var used = bytes(shared);
+    final fitting = <String, dynamic>{};
+    for (final name
+        in sizes.keys.toList()
+          ..sort((a, b) => sizes[a]!.compareTo(sizes[b]!))) {
+      if (used + sizes[name]! > kPluginVariableMaxBytes) break;
+      used += sizes[name]!;
+      fitting[name] = candidates.remove(name);
+    }
+    return fitting;
+  }
+
+  /// Moves the variables a Tavo plugin kept to itself in a chat, before they
+  /// were shared, to the chat's own, in [vars]. They stay when they do not fit.
   Map<String, dynamic> _adoptOwnChat(
     String pluginId,
     Map<String, dynamic> vars,
