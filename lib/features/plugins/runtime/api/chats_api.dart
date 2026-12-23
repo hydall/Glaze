@@ -5,7 +5,10 @@ import 'dart:io';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider/path_provider.dart';
 
+import '../../../../core/llm/lorebook_activation.dart';
+import '../../../../core/models/character.dart';
 import '../../../../core/models/chat_message.dart';
+import '../../../../core/models/lorebook.dart';
 import '../../../../core/services/chat_import_export.dart';
 import '../../../../core/state/active_selection_provider.dart';
 import '../../../../core/state/db_provider.dart';
@@ -75,20 +78,44 @@ Future<ChatSession?> _session(PluginCall c, String id) async {
   return c.ref.read(chatRepoProvider).getById(id);
 }
 
-/// The `glaze.chats` object for [s].
+/// Every lorebook that applies to [s] under [activations]: the ones attached
+/// to the chat, the character's own (a card's embedded book among them) and
+/// the global ones, as generation resolves them (`activeLorebooksFor`).
+List<Lorebook> _activeLorebooks(
+  ChatSession s,
+  Character? character,
+  List<Lorebook> books,
+  LorebookActivations activations,
+) => activeLorebooksFor(
+  lorebooks: books,
+  charId: s.characterId,
+  charGroupId: character?.variantGroupId,
+  charWorld: character?.world,
+  chatId: s.id,
+  activations: activations,
+);
+
+/// The `glaze.chats` object for [s]. Its `lorebooks` are every book that
+/// applies to the chat, as in Tavo, where a card's lorebook shows up there
+/// too; an update attaches only the ones that do not already apply.
 Future<Map<String, Object?>> chatJson(PluginApiHost host, ChatSession s) async {
   final ref = host.ref;
   final character = await ref
       .read(characterRepoProvider)
       .getById(s.characterId);
+  final books = await ref.read(lorebooksProvider.future);
   final persona = ref.read(
     effectivePersonaForChatProvider((charId: s.characterId, sessionId: s.id)),
   );
   final preset = ref.read(
     effectivePresetForChatProvider((charId: s.characterId, sessionId: s.id)),
   );
-  final books = ref.read(lorebooksProvider).value ?? const [];
-  final attached = ref.read(lorebookActivationsProvider).chat[s.id] ?? [];
+  final active = _activeLorebooks(
+    s,
+    character,
+    books,
+    ref.read(lorebookActivationsProvider),
+  );
   return {
     'id': s.id,
     'characterId': s.characterId,
@@ -100,10 +127,7 @@ Future<Map<String, Object?>> chatJson(PluginApiHost host, ChatSession s) async {
         : {'id': persona.id, 'name': personaName(persona)},
     'preset': preset == null ? null : {'id': preset.id, 'name': preset.name},
     'lorebooks': [
-      for (final b in books)
-        if (attached.contains(b.id) ||
-            (b.activationScope == 'chat' && b.activationTargetId == s.id))
-          {'id': b.id, 'name': b.name},
+      for (final b in active) {'id': b.id, 'name': b.name},
     ],
     'messageCount': s.messages.length,
     'updatedAt': s.updatedAt,
@@ -171,7 +195,8 @@ Future<Object?> _update(PluginCall c) async {
   } else {
     await c.require(_messages);
   }
-  if (await _session(c, id) == null) {
+  final session = await _session(c, id);
+  if (session == null) {
     throw PluginApiError('not_found', 'No chat $id');
   }
   final name = data['name'];
@@ -186,18 +211,90 @@ Future<Object?> _update(PluginCall c) async {
     setPresetConnectionRef(c.ref, 'chat', id, refId(data['preset']));
   }
   if (data['lorebooks'] is List) {
-    final ids = [
+    final requested = [
       for (final b in data['lorebooks'] as List)
         if (refId(b) case final String bookId) bookId,
     ];
+    final character = await c.ref
+        .read(characterRepoProvider)
+        .getById(session.characterId);
+    final books = await c.ref.read(lorebooksProvider.future);
     final current = c.ref.read(lorebookActivationsProvider);
-    final chat = {...current.chat};
-    if (ids.isEmpty) {
+    final chat = {...current.chat}..remove(id);
+    final own = current.chat[id] ?? const <String>[];
+    // What applies to the chat on its own: the global and character-bound
+    // books and those matching the character's world. A chat-scoped mirror
+    // pointing at this chat is the chat's own attachment (the scope fields
+    // mirror the activation maps), not an inherited book, so it must not
+    // count here.
+    final inherited = {
+      for (final b in activeLorebooksFor(
+        lorebooks: [
+          for (final b in books)
+            if (b.activationScope == 'chat' && b.activationTargetId == id)
+              b.copyWith(activationScope: 'global', activationTargetId: null)
+            else
+              b,
+        ],
+        charId: session.characterId,
+        charGroupId: character?.variantGroupId,
+        charWorld: character?.world,
+        chatId: id,
+        activations: current.copyWith(chat: chat),
+      ))
+        b.id,
+    };
+    // The list carries the inherited books too; only the rest are the chat's
+    // own attachments. Books it already had stay, so writing the list back
+    // keeps them in the activation map.
+    final next = [
+      for (final bookId in requested)
+        if (own.contains(bookId) || !inherited.contains(bookId)) bookId,
+    ];
+    if (next.isEmpty) {
       chat.remove(id);
     } else {
-      chat[id] = ids;
+      chat[id] = next;
     }
     final updated = current.copyWith(chat: chat);
+    // A book this update detaches keeps applying through its own chat-scoped
+    // mirror, so point that mirror at whatever still links it. Write the
+    // mirror before publishing the new map: the other order would briefly
+    // leave a detached book active through a stale mirror.
+    final rebind = <String, ({String scope, String? targetId})>{};
+    for (final book in books) {
+      if (next.contains(book.id)) continue;
+      if (book.activationScope != 'chat' || book.activationTargetId != id) {
+        continue;
+      }
+      final characters = updated.character.entries
+          .where((e) => e.value.contains(book.id))
+          .map((e) => e.key)
+          .toList();
+      final chats = updated.chat.entries
+          .where((e) => e.value.contains(book.id))
+          .map((e) => e.key)
+          .toList();
+      rebind[book.id] = (
+        scope: characters.isNotEmpty
+            ? 'character'
+            : chats.isNotEmpty
+            ? 'chat'
+            : 'global',
+        targetId: characters.isNotEmpty
+            ? characters.first
+            : chats.isNotEmpty
+            ? chats.first
+            : null,
+      );
+    }
+    if (rebind.isNotEmpty) {
+      await c.ref.read(lorebookRepoProvider).setActivationTargets(rebind);
+      // Reload the books before publishing the map so a reader never sees the
+      // new attachments against the old mirrors.
+      c.ref.invalidate(lorebooksProvider);
+      await c.ref.read(lorebooksProvider.future);
+    }
     c.ref.read(lorebookActivationsProvider.notifier).state = updated;
     await saveLorebookActivations(updated);
   }
