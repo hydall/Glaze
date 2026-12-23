@@ -84,6 +84,12 @@ abstract interface class PluginApiHost {
     Map<String, dynamic> root,
   );
 
+  /// Called after a Tavo plugin wrote the chat's or the app's variables
+  /// ([scope] `chat` or `global`), which every Tavo plugin shares: their
+  /// frames' caches follow, and so does the open chat, which the prompt and
+  /// the ExtBlocks read the chat's variables from.
+  void sharedVariablesChanged(String scope, Map<String, dynamic> root);
+
   /// Records that [pluginId] reached, or was stopped from reaching, [host]
   /// through the app.
   void networkUsed(String pluginId, String host, {required bool blocked});

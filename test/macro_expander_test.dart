@@ -3,6 +3,36 @@ import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/features/extensions/services/macro_expander.dart';
 
 void main() {
+  group('MacroExpander.expand variable macros', () {
+    test('reads chat and global variables', () {
+      const ctx = MacroContext(
+        sessionVars: {'room': 'Kitchen', 'hp': '5'},
+        globalVars: {'day': '3'},
+      );
+      expect(
+        expand(
+          'Room: {{getvar::room}} {{if .hp}}alive{{/if}} day {{getglobalvar::day}}',
+          ctx,
+        ),
+        'Room: Kitchen alive day 3',
+      );
+    });
+
+    test('leaves the macros alone without variables', () {
+      expect(
+        expand('{{getvar::room}}', MacroContext.empty),
+        '{{getvar::room}}',
+      );
+    });
+
+    test('does not write back to the variables it was given', () {
+      final vars = {'room': 'Kitchen'};
+      final ctx = MacroContext(sessionVars: vars);
+      expect(expand('{{setvar::room::Hall}}{{getvar::room}}', ctx), 'Hall');
+      expect(vars, {'room': 'Kitchen'});
+    });
+  });
+
   group('MacroExpander.expand', () {
     test('empty text is returned as-is', () {
       expect(expand('', MacroContext.empty), '');
@@ -43,11 +73,11 @@ void main() {
     });
 
     test('replaces {{personality}} with character personality', () {
-      final ctx = MacroContext(
-        character: _character(personality: 'outgoing'),
+      final ctx = MacroContext(character: _character(personality: 'outgoing'));
+      expect(
+        expand('Personality: {{personality}}', ctx),
+        'Personality: outgoing',
       );
-      expect(expand('Personality: {{personality}}', ctx),
-          'Personality: outgoing');
     });
 
     test('replaces {{scenario}} with character scenario', () {
@@ -80,10 +110,7 @@ void main() {
         'meeting {{user}}.',
         ctx,
       );
-      expect(
-        out,
-        'Alise is a witch, reserved in festival, meeting Иван.',
-      );
+      expect(out, 'Alise is a witch, reserved in festival, meeting Иван.');
     });
 
     test('missing character fields expand to empty string', () {
@@ -103,12 +130,18 @@ void main() {
       expect(expand('{{user}}', ctx), 'a.b.c');
     });
 
-    test('text containing only the same braces as placeholder is preserved', () {
-      // The placeholder is "{{user}}", not just "{user}". We must not
-      // strip user-typed text that contains single braces.
-      final ctx = MacroContext(persona: 'Иван');
-      expect(expand('The formula is {x} + {y}.', ctx), 'The formula is {x} + {y}.');
-    });
+    test(
+      'text containing only the same braces as placeholder is preserved',
+      () {
+        // The placeholder is "{{user}}", not just "{user}". We must not
+        // strip user-typed text that contains single braces.
+        final ctx = MacroContext(persona: 'Иван');
+        expect(
+          expand('The formula is {x} + {y}.', ctx),
+          'The formula is {x} + {y}.',
+        );
+      },
+    );
   });
 
   group('MacroContext.empty', () {
@@ -118,7 +151,10 @@ void main() {
     });
 
     test('expands to empty strings for all known placeholders', () {
-      final out = expand('{{char}}/{{user}}/{{description}}', MacroContext.empty);
+      final out = expand(
+        '{{char}}/{{user}}/{{description}}',
+        MacroContext.empty,
+      );
       expect(out, '//');
     });
   });

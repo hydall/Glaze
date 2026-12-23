@@ -1,3 +1,4 @@
+import '../../../core/llm/variable_macros.dart';
 import '../../../core/models/character.dart';
 
 /// Snapshot of user/character context for macro expansion.
@@ -11,6 +12,8 @@ class MacroContext {
     this.persona,
     this.personaDescription,
     this.dynamicMacros = const {},
+    this.sessionVars,
+    this.globalVars,
   });
 
   final Character? character;
@@ -26,6 +29,13 @@ class MacroContext {
   /// being rewritten is left alone.
   final Map<String, String> dynamicMacros;
 
+  /// The chat's and the app's variables, for `{{getvar::name}}`,
+  /// `{{getglobalvar::name}}`, `{{.name}}`, `{{$name}}` and `{{if}}`. Null
+  /// leaves those macros as they are. Read only: a `{{setvar}}` here changes
+  /// nothing outside this one expansion.
+  final Map<String, String>? sessionVars;
+  final Map<String, String>? globalVars;
+
   static const empty = MacroContext();
 }
 
@@ -40,6 +50,9 @@ class MacroContext {
 /// - `{{description}}` → [MacroContext.character] description
 /// - `{{personality}}` → [MacroContext.character] personality
 /// - `{{scenario}}` → [MacroContext.character] scenario
+/// - the variable macros of the main engine (`{{getvar::name}}`,
+///   `{{getglobalvar::name}}`, `{{.name}}`, `{{$name}}`, `{{if}}`) when
+///   [MacroContext.sessionVars] or [MacroContext.globalVars] is given
 ///
 /// The substitution is **case-insensitive** for resilience (LLM prompts
 /// may use `{{User}}` or `{{CHAR}}`).
@@ -62,9 +75,25 @@ String expand(String text, MacroContext ctx) {
   result = _replaceCi(result, '{{char}}', ctx.character?.name ?? '');
   result = _replaceCi(result, '{{user}}', ctx.persona ?? '');
   result = _replaceCi(result, '{{persona}}', ctx.personaDescription ?? '');
-  result = _replaceCi(result, '{{description}}', ctx.character?.description ?? '');
-  result = _replaceCi(result, '{{personality}}', ctx.character?.personality ?? '');
+  result = _replaceCi(
+    result,
+    '{{description}}',
+    ctx.character?.description ?? '',
+  );
+  result = _replaceCi(
+    result,
+    '{{personality}}',
+    ctx.character?.personality ?? '',
+  );
   result = _replaceCi(result, '{{scenario}}', ctx.character?.scenario ?? '');
+  if (ctx.sessionVars != null || ctx.globalVars != null) {
+    // On copies: what a block's prompt sets stays in this expansion.
+    result = VariableMacroEvaluator(
+      sessionVars: {...?ctx.sessionVars},
+      globalVars: {...?ctx.globalVars},
+      onVarsChanged: () {},
+    ).evaluate(result);
+  }
   for (var i = 0; i < dynamicValues.length; i++) {
     result = result.replaceAll('\u0000$i\u0000', dynamicValues[i]);
   }
