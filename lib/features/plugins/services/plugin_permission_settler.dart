@@ -1,3 +1,4 @@
+import '../models/installed_plugin.dart';
 import '../models/plugin_manifest.dart';
 import 'plugin_store.dart';
 
@@ -9,6 +10,7 @@ const kPluginPermissionFields = {
   'networkHosts',
   'blockedHosts',
   'localNetwork',
+  kPluginSharedVariablesKey,
 };
 
 /// What this device allowed one plugin before its files were replaced.
@@ -73,7 +75,8 @@ class PluginPermissionSettler {
         ..['revoked'] = manifest.permissions.toList()
         ..['networkHosts'] = const <String>[]
         ..['blockedHosts'] = const <String>[]
-        ..['localNetwork'] = false;
+        ..['localNetwork'] = false
+        ..[kPluginSharedVariablesKey] = true;
       return out;
     }
     final had = local.manifest!.permissions;
@@ -81,6 +84,9 @@ class PluginPermissionSettler {
     final old = local.record;
     final oldRevoked = old['revoked'];
     final networkAdded = added.contains(PluginPermission.network);
+    if (old[kPluginSharedVariablesKey] == true) {
+      out[kPluginSharedVariablesKey] = true;
+    }
     out
       ..['grants'] = old['grants'] ?? const <String>[]
       ..['revoked'] = {

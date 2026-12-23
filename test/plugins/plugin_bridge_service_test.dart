@@ -25,6 +25,7 @@ import 'package:glaze_flutter/features/plugins/models/installed_plugin.dart';
 import 'package:glaze_flutter/features/plugins/models/plugin_manifest.dart';
 import 'package:glaze_flutter/features/plugins/models/plugin_settings_schema.dart';
 import 'package:glaze_flutter/features/plugins/providers/plugin_library_provider.dart';
+import 'package:glaze_flutter/features/plugins/runtime/api/chats_api.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_api.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_bridge_service.dart';
 import 'package:glaze_flutter/features/plugins/runtime/plugin_file_store.dart';
@@ -1501,6 +1502,81 @@ void main() {
       expect(c.read(lorebookActivationsProvider).chat, isEmpty);
     },
   );
+
+  test('links changed while a chat book is detached are kept', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await LorebookRepo(db).putAll(const [
+      Lorebook(
+        id: 'ui',
+        name: 'Chat book',
+        enabled: false,
+        activationScope: 'chat',
+        activationTargetId: 's1',
+      ),
+    ]);
+    late ProviderContainer c;
+    c = ProviderContainer(
+      overrides: [
+        appDbProvider.overrideWithValue(db),
+        lorebookRepoProvider.overrideWith(
+          (ref) => _RecordingLorebookRepo(db, () {
+            // The user links books while the mirror is being written.
+            c
+                .read(lorebookActivationsProvider.notifier)
+                .state = const LorebookActivations(
+              character: {
+                'other': ['x'],
+              },
+              chat: {
+                's1': ['ui', 'late'],
+                's2': ['y'],
+              },
+            );
+          }),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+    await c.read(lorebooksProvider.future);
+    c
+        .read(lorebookActivationsProvider.notifier)
+        .state = const LorebookActivations(
+      chat: {
+        's1': ['ui'],
+      },
+    );
+    final update = await call(serviceFor(hostFor(c)), 'chats.update', [
+      {'id': 's1', 'lorebooks': <Object>[]},
+    ]);
+    expect(update['ok'], isTrue, reason: '$update');
+    final links = c.read(lorebookActivationsProvider);
+    expect(links.character, {
+      'other': ['x'],
+    });
+    expect(links.chat, {
+      's1': ['late'],
+      's2': ['y'],
+    });
+  });
+
+  test('unreadable lorebooks can be left out of a chat', () async {
+    final c = ProviderContainer(
+      overrides: [
+        appDbProvider.overrideWithValue(db),
+        lorebookRepoProvider.overrideWith((ref) => _FailingLorebookRepo(db)),
+      ],
+    );
+    addTearDown(c.dispose);
+    final session = (await ChatRepo(db).getById('s1'))!;
+    final chat = await chatJson(
+      hostFor(c),
+      session,
+      skipUnreadableLorebooks: true,
+    );
+    expect(chat['id'], 's1');
+    expect(chat.containsKey('lorebooks'), isFalse);
+  });
 
   group('Tavo plugins share the chat\'s and the app\'s variables', () {
     late Map<String, String> appGlobals;

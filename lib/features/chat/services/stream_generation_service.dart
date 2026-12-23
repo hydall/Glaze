@@ -98,7 +98,10 @@ class StreamGenerationService {
   /// straight into this run's prompt and nowhere else.
   Future<({ChatSession session, List<RuntimePromptBlock> contexts})>
   _applyPluginPrepare(ChatSession session, {required String source}) async {
-    final unchanged = (session: session, contexts: const <RuntimePromptBlock>[]);
+    final unchanged = (
+      session: session,
+      contexts: const <RuntimePromptBlock>[],
+    );
     final hooks = _ref.read(pluginHookRegistryProvider).forChat(_charId);
     if (hooks == null) return unchanged;
     final index = session.messages.lastIndexWhere((m) => m.role == 'user');
@@ -323,7 +326,13 @@ class StreamGenerationService {
           promptResult.globalVars.isNotEmpty) {
         pendingSessionVars = promptResult.sessionVars;
         if (promptResult.globalVars.isNotEmpty) {
-          updateGlobalVarsRef(_ref, promptResult.globalVars);
+          unawaited(
+            applyGlobalVarChangesRef(
+              _ref,
+              before: finalPayload.globalVars,
+              after: promptResult.globalVars,
+            ),
+          );
         }
       }
 

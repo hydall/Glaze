@@ -45,4 +45,14 @@ void main() {
   test('cuts a single piece longer than the limit', () {
     expect(fitNegativePrompt('a' * 30, 10), 'a' * 10);
   });
+
+  test('never cuts inside a group that alone exceeds the limit', () {
+    final weight = '1.5::${'a, ' * 30}::';
+    final braces = '{{${'a, ' * 30}}}';
+    expect(fitNegativePrompt(weight, 10), isEmpty);
+    expect(fitNegativePrompt(braces, 10), isEmpty);
+    expect(fitNegativePrompt('keep $weight', 10), 'keep');
+    // The tags after it still fit.
+    expect(fitNegativePrompt('$braces, lowres', 10), 'lowres');
+  });
 }

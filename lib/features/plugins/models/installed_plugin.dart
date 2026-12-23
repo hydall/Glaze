@@ -5,6 +5,11 @@ import 'plugin_settings_schema.dart';
 /// Registry key of [InstalledPlugin.reviewPermissions].
 const String kPluginReviewKey = 'reviewPermissions';
 
+/// Registry key saying the user was told that a Tavo plugin's variables are
+/// the chat's and the app's own. A plugin installed before that was so lacks
+/// it, and has to be allowed again.
+const String kPluginSharedVariablesKey = 'sharedVariables';
+
 /// A plugin unpacked under `<data>/plugins/<id>/` plus its saved state.
 class InstalledPlugin {
   const InstalledPlugin({
@@ -176,5 +181,6 @@ class InstalledPlugin {
     'localNetwork': localNetwork,
     'hub': ?hubSlug,
     if (reviewPermissions) kPluginReviewKey: true,
+    if (manifest.compat == 'tavo') kPluginSharedVariablesKey: true,
   };
 }

@@ -24,14 +24,30 @@ String fitNegativePrompt(String negative, int maxLength) {
     if (!seen.add(key)) continue;
     final separator = length == 0 ? '' : ', ';
     final added = separator.length + tag.runes.length;
-    if (length + added > maxLength) break;
+    if (length + added > maxLength) {
+      if (length > 0) break;
+      final cut = _cutPiece(tag, maxLength);
+      if (cut.isNotEmpty) return cut;
+      // A group longer than the limit cannot be sent at all; the rest can.
+      continue;
+    }
     kept.write('$separator$tag');
     length += added;
   }
-  if (length > 0) return kept.toString();
+  return kept.toString();
+}
 
-  // One piece longer than the limit has no tag boundary to cut at.
-  return String.fromCharCodes(negative.runes.take(maxLength)).trim();
+/// The start of [piece], one tag longer than [maxLength]. A cut that would
+/// land inside a group moves to before it, so the result may be empty.
+String _cutPiece(String piece, int maxLength) {
+  final cut = String.fromCharCodes(piece.runes.take(maxLength)).length;
+  var i = 0;
+  while (i < cut) {
+    final end = _groupEnd(piece, i) ?? i + 1;
+    if (end > cut) return piece.substring(0, i).trim();
+    i = end;
+  }
+  return piece.substring(0, cut).trim();
 }
 
 /// Splits on commas, keeping a weight group or a bracketed group whole: cut in

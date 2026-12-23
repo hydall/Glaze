@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -39,8 +40,8 @@ class PluginVariableStore {
   static const tavoGlobalScope = 'tavoGlobal';
 
   /// The app's global variables (`{{getglobalvar}}`), for [tavoGlobalScope].
-  final Map<String, String> Function()? readAppGlobals;
-  final void Function(Map<String, String> vars)? writeAppGlobals;
+  final FutureOr<Map<String, String>> Function()? readAppGlobals;
+  final FutureOr<void> Function(Map<String, String> vars)? writeAppGlobals;
 
   static const chatKey = '__plugin_variables';
   static const messageKey = '__plugin_message_variables';
@@ -65,14 +66,24 @@ class PluginVariableStore {
     String? messageId,
   }) async {
     if (scope == tavoGlobalScope) {
-      return readSharedVariables({...?readAppGlobals?.call()});
+      await _adoptOwnGlobals(pluginId);
+      return readSharedVariables({...?await readAppGlobals?.call()});
     }
     if (scope == 'global' || scope == 'shared') {
       return _readFile(_fileFor(pluginId, scope));
     }
     final session = await chatRepo.getById(_requireSession(sessionId));
     if (scope == tavoChatScope) {
-      return readSharedVariables({...?session?.sessionVars});
+      final vars = session?.sessionVars ?? const <String, String>{};
+      if (!vars.containsKey(chatKeyFor(pluginId))) {
+        return readSharedVariables({...vars});
+      }
+      return readSharedVariables(
+        await chatRepo.updateSessionVarsJson(
+          sessionId!,
+          (vars) => _adoptOwnChat(pluginId, vars),
+        ),
+      );
     }
     if (scope == 'message') {
       final all = decodeVariableRoot(
@@ -93,21 +104,23 @@ class PluginVariableStore {
     String? messageId,
   }) async {
     if (scope == tavoGlobalScope) {
+      await _adoptOwnGlobals(pluginId);
       return _serialized(() async {
-        final stored = <String, dynamic>{...?readAppGlobals?.call()};
+        // Nothing may be awaited from here to the write: the prompt and the
+        // app write these too.
+        final stored = <String, dynamic>{...?await readAppGlobals?.call()};
         final root = readSharedVariables(stored);
         change(root);
         _checked(root);
         writeSharedVariables(stored, root);
-        writeAppGlobals?.call({
-          for (final e in stored.entries) e.key: '${e.value}',
-        });
+        await writeAppGlobals?.call(_asText(stored));
         return root;
       });
     }
     if (scope == tavoChatScope) {
       var next = <String, dynamic>{};
       await chatRepo.updateSessionVarsJson(_requireSession(sessionId), (vars) {
+        _adoptOwnChat(pluginId, vars);
         next = readSharedVariables(vars);
         change(next);
         _checked(next);
@@ -159,6 +172,46 @@ class PluginVariableStore {
     });
     return next;
   }
+
+  static Map<String, String> _asText(Map<String, dynamic> stored) => {
+    for (final e in stored.entries) e.key: '${e.value}',
+  };
+
+  /// Moves the global variables a Tavo plugin kept in its own file, before
+  /// they were shared (or brought by an older data file), to the app's. They
+  /// stay in the file when they do not fit.
+  Future<void> _adoptOwnGlobals(String pluginId) async {
+    final file = globalFile(pluginId);
+    if (writeAppGlobals == null || !await file.exists()) return;
+    await _serialized(() async {
+      final own = await _readFile(file);
+      if (own.isEmpty) return;
+      final stored = <String, dynamic>{...?await readAppGlobals?.call()};
+      adoptOwnVariables(stored, own);
+      if (!_fits(readSharedVariables(stored))) return;
+      await writeAppGlobals?.call(_asText(stored));
+      await file.delete();
+    });
+  }
+
+  /// The same for the variables it kept in a chat, in [vars].
+  Map<String, dynamic> _adoptOwnChat(
+    String pluginId,
+    Map<String, dynamic> vars,
+  ) {
+    final key = chatKeyFor(pluginId);
+    final own = decodeVariableRoot(vars[key] as String?);
+    if (own.isEmpty) return vars;
+    final merged = {...vars}..remove(key);
+    adoptOwnVariables(merged, own);
+    if (!_fits(readSharedVariables(merged))) return vars;
+    return vars
+      ..clear()
+      ..addAll(merged);
+  }
+
+  static bool _fits(Map<String, dynamic> root) =>
+      utf8.encode(jsonEncode(root)).length <= kPluginVariableMaxBytes;
 
   /// Drops what [pluginId] kept in chats, for an uninstall or a package from
   /// another author taking over its id. Its `global` file goes with its
