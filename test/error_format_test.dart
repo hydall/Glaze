@@ -71,6 +71,44 @@ void main() {
     expect(message.split('\n').last, 'Model is not available');
   });
 
+  test('names the fields a FastAPI validation error refused', () async {
+    final decoded = await streamingError(
+      422,
+      jsonEncode({
+        'detail': [
+          {
+            'type': 'string_too_long',
+            'loc': ['body', 'negative_prompt'],
+            'msg': 'String should have at most 4000 characters',
+            'input': 'SECRET' * 900,
+          },
+          {
+            'type': 'missing',
+            'loc': ['body', 'reference_objects', 0, 'image'],
+            'msg': 'Field required',
+          },
+        ],
+      }),
+    );
+
+    final message = formatError(decoded);
+
+    expectStatusLine(message, 422);
+    expect(message.split('\n').skip(1), [
+      'negative_prompt: String should have at most 4000 characters',
+      'reference_objects.0.image: Field required',
+    ]);
+  });
+
+  test('adds nothing for a detail list without messages', () async {
+    final decoded = await streamingError(422, '{"detail":[{"code":7},"x"]}');
+
+    final message = formatError(decoded);
+
+    expectStatusLine(message, 422);
+    expect(message.split('\n'), hasLength(1));
+  });
+
   test('formats a custom provider detail field', () async {
     final decoded = await streamingError(
       400,
