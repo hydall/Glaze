@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/services/file_export_service.dart';
+import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
@@ -25,6 +26,7 @@ import '../services/plugin_store.dart';
 import 'plugin_api.dart';
 import 'plugin_file_store.dart';
 import 'plugin_variable_store.dart';
+import 'tavo_shared_variables.dart';
 
 /// [PluginApiHost] and [PluginUi] for the chat [charId], backed by the app's
 /// providers and the chat screen's context.
@@ -82,12 +84,38 @@ class ChatPluginApiHost implements PluginApiHost, PluginUi {
   /// Sends the chat's or the app's variables to the frames of every Tavo
   /// plugin that may read them.
   void pushSharedVariables(String scope, Map<String, dynamic> root) {
+    if (scope == 'global') {
+      unawaited(_pushGlobalVariables());
+      return;
+    }
     for (final plugin in ref.read(enabledPluginsProvider)) {
       if (plugin.manifest.compat != kTavoCompat ||
           !plugin.allows(PluginPermission.variables)) {
         continue;
       }
       onVariablesChanged(plugin.id, scope, root);
+    }
+  }
+
+  /// The app's global variables, for each plugin along with those only it
+  /// sees because they were too big to share.
+  Future<void> _pushGlobalVariables() async {
+    for (final plugin in ref.read(enabledPluginsProvider)) {
+      if (plugin.manifest.compat != kTavoCompat ||
+          !plugin.allows(PluginPermission.variables)) {
+        continue;
+      }
+      try {
+        final own = await variables.ownTavoGlobals(plugin.id);
+        // The chat was closed meanwhile.
+        if (contextResolver() == null) return;
+        onVariablesChanged(plugin.id, 'global', {
+          ...own,
+          ...readSharedVariables({...ref.read(globalVarsProvider)}),
+        });
+      } catch (e) {
+        debugPrint('[ChatPluginApiHost] global variables not sent: $e');
+      }
     }
   }
 

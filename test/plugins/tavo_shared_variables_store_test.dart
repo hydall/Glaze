@@ -107,6 +107,86 @@ void main() {
     expect(await ownFile('p').exists(), isFalse);
   });
 
+  group('global variables too big to share', () {
+    final big = 'x' * (kPluginVariableMaxBytes + 10);
+    Future<Map<String, dynamic>> inFile(String id) async =>
+        jsonDecode(await ownFile(id).readAsString()) as Map<String, dynamic>;
+
+    test('stay in the plugin file and are read from there', () async {
+      await ownFile(
+        'p',
+      ).writeAsString(jsonEncode({'db': big, 'theme': 'dark'}));
+
+      expect(await store.read('p', _global, null), {
+        'db': big,
+        'theme': 'dark',
+      });
+      expect(globals, {'theme': 'dark'});
+      expect(await inFile('p'), {'db': big});
+      expect(await store.read('other', _global, null), {'theme': 'dark'});
+    });
+
+    test('of two plugins are both kept', () async {
+      final half = 'y' * (kPluginVariableMaxBytes * 2 ~/ 3);
+      await ownFile('a').writeAsString(jsonEncode({'a_db': half}));
+      await ownFile('b').writeAsString(jsonEncode({'b_db': half}));
+
+      expect((await store.read('a', _global, null))['a_db'], half);
+      expect((await store.read('b', _global, null))['b_db'], half);
+      expect(globals.keys, ['a_db']);
+    });
+
+    test('can be written, changed and removed', () async {
+      globals = {'best': '1'};
+      await store.update('p', _global, null, (r) => r['db'] = big);
+      expect(globals, {'best': '1'});
+
+      // Another write leaves it alone.
+      await store.update('p', _global, null, (r) => r['hp'] = 5);
+      expect((await store.read('p', _global, null)), {
+        'best': '1',
+        'db': big,
+        'hp': 5,
+      });
+
+      // Small enough now, so it is shared.
+      await store.update('p', _global, null, (r) => r['db'] = 'small');
+      expect(globals['db'], 'small');
+      expect(await ownFile('p').exists(), isFalse);
+
+      // And grown again.
+      await store.update('p', _global, null, (r) => r['db'] = big);
+      expect(globals.containsKey('db'), isFalse);
+      await store.update('p', _global, null, (r) => r.remove('db'));
+      expect((await store.read('p', _global, null)), {'best': '1', 'hp': 5});
+      expect(await ownFile('p').exists(), isFalse);
+    });
+
+    test('are refused past the size of the plugin file', () async {
+      globals = {'best': '1'};
+      await expectLater(
+        store.update(
+          'p',
+          _global,
+          null,
+          (r) => r
+            ..['best'] = '2'
+            ..['db'] = 'x' * (kPluginGlobalVariableMaxBytes + 1),
+        ),
+        throwsStateError,
+      );
+      expect(globals, {'best': '1'});
+      expect(await ownFile('p').exists(), isFalse);
+    });
+
+    test('may not take the name of an app entry', () async {
+      await expectLater(
+        store.update('p', _global, null, (r) => r['__x'] = big),
+        throwsArgumentError,
+      );
+    });
+  });
+
   test('sameSharedVariables ignores the app entries only', () {
     const a = {'hp': '1', '__historyAnchor': 'x', 'sessionName': 'A'};
     expect(sameSharedVariables(a, const {'hp': '1'}), isTrue);

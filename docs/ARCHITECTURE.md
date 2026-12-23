@@ -1881,6 +1881,10 @@ frames too, by `PluginChatHost`; a prompt build merges what it changed in the
 global variables into their current state (`applyGlobalVarChangesRef`), so it
 does not undo a plugin's write. Variables such a plugin kept to itself before
 move to the shared ones on its first read, without replacing a name in use.
+The app's global variables live in the preferences and go into every prompt
+build, so plugins may fill them only up to 1 MB in all; a global variable that
+does not fit stays in the plugin's own `variables.json` (up to 16 MB), seen by
+that plugin alone, and moves over once there is room.
 A Tavo plugin installed before its variables were shared has `variables`
 switched off once and the permissions sheet shown (`kPluginSharedVariablesKey`).
 Glaze plugins keep their own variables.

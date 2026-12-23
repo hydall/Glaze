@@ -66,6 +66,15 @@ void adoptOwnVariables(Map<String, dynamic> stored, Map<String, dynamic> own) {
   });
 }
 
+/// Throws when a plugin may not use one of [names].
+void checkSharedVariableNames(Iterable<String> names) {
+  for (final name in names) {
+    if (name.isEmpty || isAppVariableEntry(name)) {
+      throw ArgumentError('"$name" is not a variable name a plugin may use');
+    }
+  }
+}
+
 /// Writes [root], a plugin's view of the variables, back into [stored]:
 /// changed and new variables are set, removed ones dropped. The app's own
 /// entries are left as they are; a plugin naming one gets an error.
@@ -73,11 +82,7 @@ void writeSharedVariables(
   Map<String, dynamic> stored,
   Map<String, dynamic> root,
 ) {
-  for (final name in root.keys) {
-    if (name.isEmpty || isAppVariableEntry(name)) {
-      throw ArgumentError('"$name" is not a variable name a plugin may use');
-    }
-  }
+  checkSharedVariableNames(root.keys);
   final types = _types(stored);
   final before = readSharedVariables(stored);
   for (final name in before.keys) {
