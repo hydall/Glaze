@@ -799,7 +799,10 @@ export class Bridge {
     document.addEventListener('click', (e) => this._interaction.handleClick(e));
 
     document.addEventListener('selectionchange', () => this._selectionManager.handleSelectionChange());
-    this._editCaretKeeper = new EditCaretKeeper(() => this.virtualList?.container);
+    this._editCaretKeeper = new EditCaretKeeper(
+      () => this.virtualList?.container,
+      () => this._viewportFullH,
+    );
 
     document.addEventListener('contextmenu', (e) => this._selectionManager.handleContextMenu(e));
   }

@@ -233,3 +233,40 @@ test('without the keyboard the chat is left to the browser', async ({ page }) =>
   const after = await page.evaluate(() => document.getElementById('chat-container').scrollTop);
   expect(after).toBe(before);
 });
+
+const scrollTop = (page) =>
+  page.evaluate(() => document.getElementById('chat-container').scrollTop);
+
+const touch = (page) => page.evaluate(() => {
+  document.querySelector('[data-message-id="m5"] .edit-textarea').dispatchEvent(
+    new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+});
+
+test('the rising keyboard does not go to a caret that was off screen', async ({ page }) => {
+  await openChatAndEdit(page);
+  // A fresh editor: the caret is at the end, the reader is at the start.
+  await page.evaluate(() => { document.getElementById('chat-container').scrollTop = 0; });
+  await page.waitForTimeout(100);
+  const before = await scrollTop(page);
+  await raiseKeyboard(page);
+  await page.waitForTimeout(900);
+  expect(await scrollTop(page)).toBe(before);
+});
+
+test('under a finger the caret is kept from the browser without a keyboard too', async ({ page }) => {
+  await openChatAndEdit(page);
+  const padding = () => page.evaluate(() =>
+    getComputedStyle(document.getElementById('chat-container')).scrollPaddingBottom);
+  expect(await padding()).not.toBe('0px');
+  await touch(page);
+  expect(await padding()).toBe('0px');
+
+  const visibleBottom = await page.evaluate(() => {
+    const c = document.getElementById('chat-container');
+    c.scrollTop = c.scrollHeight / 3;
+    return c.clientHeight - parseFloat(c.style.paddingBottom);
+  });
+  const r = await holdCaretAt(page, visibleBottom + 10, 1000);
+  expect(r.moved).toBeGreaterThan(0);
+  expect(r.moved).toBeLessThan(250);
+});

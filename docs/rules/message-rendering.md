@@ -246,13 +246,15 @@ scroll) and for an editing row (the browser reveals the caret). It writes
 `_lastScrollTop` with the new offset, so the scroll event it queues is not read
 as the reader scrolling. `specs/reading_position.spec.js` holds this.
 
-**With the soft keyboard up, the edited caret is ours to reveal, not the
-browser's.** A dragged caret is wherever the finger is, so a reveal on every
+**With the soft keyboard up or under a finger, the edited caret is ours to
+reveal, not the browser's.** A dragged caret is wherever the finger is, so a reveal on every
 move puts the next line under the same finger and repeats: the chat ran off
 dozens of lines in half a second. `bridge/edit_caret_keeper.js` drops the
 container's `scroll-padding` for that time (the `edit-keyboard` class) and
 scrolls at a limited speed instead. Do not scroll the chat on `selectionchange`
-without a speed limit. `specs/edit_keyboard_height.spec.js` holds this.
+without a speed limit, nor to a caret that was off screen before the keyboard
+rose: a fresh editor has it at the end of the text.
+`specs/edit_keyboard_height.spec.js` holds this.
 
 **A row's first measurement after it mounts is not a reflow.** Where the engine
 anchors natively (`CSS.supports('overflow-anchor', 'auto')` — Chromium, so the
