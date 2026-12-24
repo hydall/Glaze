@@ -31,6 +31,7 @@ export const CHROME_CSS = `
   user-select: text; -webkit-user-select: text; pointer-events: auto;
   caret-color: var(--gc-accent); width: 100%; display: block;
 }
+:where(.gc textarea) { overscroll-behavior: contain; }
 .gc textarea::placeholder, .gc input::placeholder { opacity: 1; }
 .gc-hidden { display: none !important; }
 .gc-live { pointer-events: auto; }

@@ -113,6 +113,10 @@ export const setStyle = (el, prop, value) => {
   else setPropertyRaw(decl, prop, stringFn(value));
 };
 
+const getPropertyValueRaw = uncurry(CSSStyleDeclaration.prototype.getPropertyValue);
+/** A computed style value, by its CSS name. */
+export const computedValue = (el, prop) => getPropertyValueRaw(computedStyle(el), prop);
+
 export const getActiveElementOfRoot = getter(ShadowRoot.prototype, 'activeElement');
 
 // Form fields.
@@ -130,6 +134,7 @@ export const setRangeText = uncurry(HTMLTextAreaElement.prototype.setRangeText);
 const addEventListenerRaw = uncurry(EventTarget.prototype.addEventListener);
 export const on = (target, type, fn, opts) => addEventListenerRaw(target, type, fn, opts);
 export const preventDefault = uncurry(Event.prototype.preventDefault);
+export const composedPath = uncurry(Event.prototype.composedPath);
 export const eventTarget = getter(Event.prototype, 'target');
 export const stopPropagation = uncurry(Event.prototype.stopPropagation);
 export const clientX = getter(MouseEvent.prototype, 'clientX');
@@ -149,6 +154,7 @@ const hasTouch = typeof TouchEvent === 'function' && typeof TouchList === 'funct
 const touchesOf = hasTouch ? getter(TouchEvent.prototype, 'touches') : null;
 const touchListLength = hasTouch ? getter(TouchList.prototype, 'length') : null;
 const touchListItem = hasTouch ? uncurry(TouchList.prototype.item) : null;
+const touchClientX = hasTouch ? getter(Touch.prototype, 'clientX') : null;
 const touchClientY = hasTouch ? getter(Touch.prototype, 'clientY') : null;
 /** The first touch's clientY, or null. Touch objects carry their target. */
 export const firstTouchY = (e) => {
@@ -156,6 +162,14 @@ export const firstTouchY = (e) => {
   const list = touchesOf(e);
   if (!list || touchListLength(list) < 1) return null;
   return touchClientY(touchListItem(list, 0));
+};
+/** The first touch's position, or null. */
+export const firstTouchPoint = (e) => {
+  if (!hasTouch) return null;
+  const list = touchesOf(e);
+  if (!list || touchListLength(list) < 1) return null;
+  const touch = touchListItem(list, 0);
+  return { x: touchClientX(touch), y: touchClientY(touch) };
 };
 export const deltaXOf = getter(WheelEvent.prototype, 'deltaX');
 export const deltaYOf = getter(WheelEvent.prototype, 'deltaY');
