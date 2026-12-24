@@ -20,11 +20,15 @@ AndroidExitInfo _exit(String reason) => AndroidExitInfo(
   trace: null,
 );
 
-SessionRecord _session(SessionState state) => SessionRecord(
-  logFile: 'sessions/2026-10-06_11-00-00.log',
-  startedAt: DateTime(2026, 10, 6, 11),
-  state: state,
-);
+const _build = '26.10.1+abc+';
+
+SessionRecord _session(SessionState state, {String? build = _build}) =>
+    SessionRecord(
+      logFile: 'sessions/2026-10-06_11-00-00.log',
+      startedAt: DateTime(2026, 10, 6, 11),
+      state: state,
+      build: build,
+    );
 
 void main() {
   group('LogRedactor', () {
@@ -59,6 +63,7 @@ void main() {
           previous: _session(SessionState.background),
           exit: _exit('SIGNALED'),
           hasJavaCrash: false,
+          currentBuild: _build,
         ),
         isNull,
       );
@@ -70,6 +75,7 @@ void main() {
           previous: _session(SessionState.foreground),
           exit: null,
           hasJavaCrash: false,
+          currentBuild: _build,
         ),
         'UNCLEAN_EXIT',
       );
@@ -81,6 +87,7 @@ void main() {
           previous: _session(SessionState.background),
           exit: _exit('CRASH_NATIVE'),
           hasJavaCrash: false,
+          currentBuild: _build,
         ),
         'CRASH_NATIVE',
       );
@@ -93,6 +100,7 @@ void main() {
             previous: _session(SessionState.foreground),
             exit: _exit(reason),
             hasJavaCrash: false,
+            currentBuild: _build,
           ),
           isNull,
           reason: reason,
@@ -106,6 +114,7 @@ void main() {
           previous: _session(SessionState.foreground),
           exit: _exit('LOW_MEMORY'),
           hasJavaCrash: false,
+          currentBuild: _build,
         ),
         'LOW_MEMORY',
       );
@@ -113,9 +122,47 @@ void main() {
 
     test('a recorded JVM exception is always a crash', () {
       expect(
-        CrashDetector.classify(previous: null, exit: null, hasJavaCrash: true),
+        CrashDetector.classify(
+          previous: null,
+          exit: null,
+          hasJavaCrash: true,
+          currentBuild: _build,
+        ),
         'CRASH',
       );
+    });
+
+    test('a run cut short by an update is not a crash', () {
+      // No exit record (desktop, iOS, Android 10), or one that names no cause;
+      // a null build is a marker from before builds were recorded.
+      for (final build in ['26.9.4+old+', null]) {
+        for (final exit in [null, _exit('OTHER'), _exit('SIGNALED')]) {
+          expect(
+            CrashDetector.classify(
+              previous: _session(SessionState.foreground, build: build),
+              exit: exit,
+              hasJavaCrash: false,
+              currentBuild: _build,
+            ),
+            isNull,
+            reason: '$build / ${exit?.reason}',
+          );
+        }
+      }
+    });
+
+    test('a crash the system named is reported across an update', () {
+      for (final reason in ['CRASH_NATIVE', 'ANR', 'LOW_MEMORY']) {
+        expect(
+          CrashDetector.classify(
+            previous: _session(SessionState.foreground, build: '26.9.4+old+'),
+            exit: _exit(reason),
+            hasJavaCrash: false,
+            currentBuild: _build,
+          ),
+          reason,
+        );
+      }
     });
   });
 
@@ -156,6 +203,7 @@ void main() {
       );
       expect(previous?.state, SessionState.background);
       expect(previous?.logFile, first.logFile);
+      expect(previous?.build, _build);
     });
 
     test('a torn marker is ignored', () {

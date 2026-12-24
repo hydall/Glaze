@@ -24,6 +24,11 @@ class DetectedCrash {
 /// names the cause, and also clears runs that only *look* unclean (the app was
 /// updated or force-stopped while visible). iOS and desktop have the marker
 /// alone.
+///
+/// Installing an update ends a running app with its marker still saying
+/// `foreground`, and not every system leaves a record of why. So when this
+/// launch is a different build from the previous run, the marker alone is not
+/// taken for a crash; only a cause the system named is.
 abstract final class CrashDetector {
   /// How far an Android exit record may predate the previous run's start and
   /// still be counted as its end (clock skew between the two stamps).
@@ -33,6 +38,7 @@ abstract final class CrashDetector {
     required SessionRecord? previous,
     required String logsRoot,
     required String environment,
+    required String currentBuild,
     DateTime? now,
     Future<AndroidExitInfo?> Function() lastExit = NativeDiagnostics.lastExit,
     Future<String?> Function() takeJavaCrash = NativeDiagnostics.takeJavaCrash,
@@ -49,6 +55,7 @@ abstract final class CrashDetector {
       previous: previous,
       exit: exit,
       hasJavaCrash: javaCrash != null,
+      currentBuild: currentBuild,
     );
     if (kind == null) return null;
 
@@ -80,6 +87,7 @@ abstract final class CrashDetector {
     required SessionRecord? previous,
     required AndroidExitInfo? exit,
     required bool hasJavaCrash,
+    required String currentBuild,
   }) {
     if (hasJavaCrash) return 'CRASH';
     if (exit != null) {
@@ -87,9 +95,10 @@ abstract final class CrashDetector {
       if (exit.isDeliberate) return null;
     }
     if (previous?.state == SessionState.foreground) {
-      return exit != null && exit.reason == 'LOW_MEMORY'
-          ? 'LOW_MEMORY'
-          : 'UNCLEAN_EXIT';
+      if (exit?.reason == 'LOW_MEMORY') return 'LOW_MEMORY';
+      // A marker with no build is from before builds were recorded, so this
+      // launch follows an update too.
+      return previous?.build == currentBuild ? 'UNCLEAN_EXIT' : null;
     }
     return null;
   }
