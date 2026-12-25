@@ -8,8 +8,9 @@ import '../../../core/state/lorebook_provider.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../lorebooks/widgets/lorebook_search_type.dart';
 
-/// How lorebook entries are found by meaning: the search type and the knobs
-/// of the vector pass.
+/// How lorebook entries are found by meaning: the search type and how much of
+/// the chat each pass reads. The keyword scan and the semantic query have a
+/// window of their own each.
 ///
 /// The same global lorebook settings the lorebook list edits, written and
 /// persisted the same way, so the two screens can never disagree.
@@ -21,21 +22,21 @@ class VectorSearchGroup extends ConsumerStatefulWidget {
 }
 
 class _VectorSearchGroupState extends ConsumerState<VectorSearchGroup> {
-  late final TextEditingController _topKCtrl;
   late final TextEditingController _scanDepthCtrl;
+  late final TextEditingController _vectorDepthCtrl;
 
   @override
   void initState() {
     super.initState();
     final s = ref.read(lorebookSettingsProvider);
-    _topKCtrl = TextEditingController(text: s.vectorTopK.toString());
-    _scanDepthCtrl = TextEditingController(text: s.scanDepth.toString());
+    _scanDepthCtrl = TextEditingController(text: '${s.scanDepth}');
+    _vectorDepthCtrl = TextEditingController(text: '${s.vectorScanDepth}');
   }
 
   @override
   void dispose() {
-    _topKCtrl.dispose();
     _scanDepthCtrl.dispose();
+    _vectorDepthCtrl.dispose();
     super.dispose();
   }
 
@@ -58,6 +59,55 @@ class _VectorSearchGroupState extends ConsumerState<VectorSearchGroup> {
           onTap: () =>
               showLorebookSearchTypeSheet(context, ref, current: searchType),
         ),
+        _NumberField(
+          label: 'label_scan_depth_lore'.tr(),
+          description: 'hint_scan_depth_keys'.tr(),
+          controller: _scanDepthCtrl,
+          max: 100,
+          onChanged: (n) =>
+              updateLorebookSettings(ref, s.copyWith(scanDepth: n)),
+        ),
+        _NumberField(
+          label: 'label_vector_scan_depth'.tr(),
+          description: 'hint_vector_scan_depth'.tr(),
+          controller: _vectorDepthCtrl,
+          max: 100,
+          onChanged: (n) =>
+              updateLorebookSettings(ref, s.copyWith(vectorScanDepth: n)),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the semantic pass keeps of its matches: the similarity threshold and
+/// the result cap. Advanced — the defaults suit most models.
+class VectorSearchLimitsGroup extends ConsumerStatefulWidget {
+  const VectorSearchLimitsGroup({super.key});
+
+  @override
+  ConsumerState<VectorSearchLimitsGroup> createState() =>
+      _VectorSearchLimitsGroupState();
+}
+
+class _VectorSearchLimitsGroupState
+    extends ConsumerState<VectorSearchLimitsGroup> {
+  late final TextEditingController _topKCtrl = TextEditingController(
+    text: '${ref.read(lorebookSettingsProvider).vectorTopK}',
+  );
+
+  @override
+  void dispose() {
+    _topKCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(lorebookSettingsProvider);
+    return MenuGroup(
+      header: 'embeddings_lorebook_search'.tr(),
+      items: [
         MenuRangeItem(
           label: 'label_similarity_threshold'.tr(),
           value: s.vectorThreshold,
@@ -72,36 +122,28 @@ class _VectorSearchGroupState extends ConsumerState<VectorSearchGroup> {
         _NumberField(
           label: 'label_top_k'.tr(),
           controller: _topKCtrl,
-          onChanged: (v) {
-            final n = int.tryParse(v);
-            if (n != null && n >= 1 && n <= 50) {
-              updateLorebookSettings(ref, s.copyWith(vectorTopK: n));
-            }
-          },
-        ),
-        _NumberField(
-          label: 'label_vector_scan_depth'.tr(),
-          controller: _scanDepthCtrl,
-          onChanged: (v) {
-            final n = int.tryParse(v);
-            if (n != null && n >= 1 && n <= 100) {
-              updateLorebookSettings(ref, s.copyWith(scanDepth: n));
-            }
-          },
+          max: 50,
+          onChanged: (n) =>
+              updateLorebookSettings(ref, s.copyWith(vectorTopK: n)),
         ),
       ],
     );
   }
 }
 
+/// A whole number from 1 to [max]; anything else is left unsaved.
 class _NumberField extends StatelessWidget {
   final String label;
+  final String? description;
   final TextEditingController controller;
-  final ValueChanged<String> onChanged;
+  final int max;
+  final ValueChanged<int> onChanged;
 
   const _NumberField({
     required this.label,
+    this.description,
     required this.controller,
+    required this.max,
     required this.onChanged,
   });
 
@@ -109,10 +151,14 @@ class _NumberField extends StatelessWidget {
   Widget build(BuildContext context) {
     return MenuFieldItem(
       label: label,
+      description: description,
       controller: controller,
       keyboardType: TextInputType.number,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      onChanged: onChanged,
+      onChanged: (v) {
+        final n = int.tryParse(v);
+        if (n != null && n >= 1 && n <= max) onChanged(n);
+      },
     );
   }
 }

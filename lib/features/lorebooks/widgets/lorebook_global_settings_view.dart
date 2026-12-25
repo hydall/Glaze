@@ -31,6 +31,7 @@ class _LorebookGlobalSettingsViewState
   late final TextEditingController _maxEntriesCtrl;
   late final TextEditingController _reserveCtrl;
   late final TextEditingController _topKCtrl;
+  late final TextEditingController _vectorDepthCtrl;
 
   @override
   void initState() {
@@ -42,6 +43,9 @@ class _LorebookGlobalSettingsViewState
     );
     _reserveCtrl = TextEditingController(text: s.reserveValue.toString());
     _topKCtrl = TextEditingController(text: s.vectorTopK.toString());
+    _vectorDepthCtrl = TextEditingController(
+      text: s.vectorScanDepth.toString(),
+    );
   }
 
   @override
@@ -50,6 +54,7 @@ class _LorebookGlobalSettingsViewState
     _maxEntriesCtrl.dispose();
     _reserveCtrl.dispose();
     _topKCtrl.dispose();
+    _vectorDepthCtrl.dispose();
     super.dispose();
   }
 
@@ -120,9 +125,7 @@ class _LorebookGlobalSettingsViewState
             ),
           ),
           _NumberItem(
-            label: isVector
-                ? 'label_vector_scan_depth'.tr()
-                : 'label_scan_depth_lore'.tr(),
+            label: 'label_scan_depth_lore'.tr(),
             controller: _scanDepthCtrl,
             onChanged: (v) {
               final n = int.tryParse(v);
@@ -161,6 +164,16 @@ class _LorebookGlobalSettingsViewState
             onChanged: (v) => _update(
               s.copyWith(vectorThreshold: double.parse(v.toStringAsFixed(2))),
             ),
+          ),
+          _NumberItem(
+            label: 'label_vector_scan_depth'.tr(),
+            controller: _vectorDepthCtrl,
+            onChanged: (v) {
+              final n = int.tryParse(v);
+              if (n != null && n >= 1 && n <= 100) {
+                _update(s.copyWith(vectorScanDepth: n));
+              }
+            },
           ),
           _NumberItem(
             label: 'label_top_k'.tr(),

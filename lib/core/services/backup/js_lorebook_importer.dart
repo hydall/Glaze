@@ -221,6 +221,9 @@ class JsLorebookImporter extends BackupHelpers {
     if (embScanDepth != null && settings['scanDepth'] == null) {
       settings['scanDepth'] = toInt(embScanDepth) ?? 10;
     }
+    if (embScanDepth != null && settings['vectorScanDepth'] == null) {
+      settings['vectorScanDepth'] = toInt(embScanDepth) ?? 5;
+    }
 
     if (settings.isNotEmpty) {
       await prefs.setString('lorebookSettings', jsonEncode(settings));

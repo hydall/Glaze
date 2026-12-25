@@ -40,6 +40,9 @@ bool menuGroupsFlat(BuildContext context) =>
 class MenuCollapsibleSection extends StatefulWidget {
   final String label;
   final String? helpTerm;
+
+  /// A line under the label, shown open or closed — who the section is for.
+  final String? description;
   final List<Widget> children;
 
   /// Opens the section on mount — for one whose rows are already in use, so
@@ -50,6 +53,7 @@ class MenuCollapsibleSection extends StatefulWidget {
     super.key,
     required this.label,
     this.helpTerm,
+    this.description,
     required this.children,
     this.initiallyExpanded = false,
   });
@@ -137,17 +141,34 @@ class _MenuCollapsibleSectionState extends State<MenuCollapsibleSection> {
           // itself rather than leaving it to a Spacer, which would compete
           // with it and ellipsise a label that had room.
           Expanded(
-            child: Text(
-              widget.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: _expanded
-                    ? context.cs.onSurface
-                    : context.cs.onSurfaceVariant,
-                fontSize: 16,
-                fontWeight: _expanded ? FontWeight.w600 : FontWeight.normal,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _expanded
+                        ? context.cs.onSurface
+                        : context.cs.onSurfaceVariant,
+                    fontSize: 16,
+                    fontWeight: _expanded
+                        ? FontWeight.w600
+                        : FontWeight.normal,
+                  ),
+                ),
+                if (widget.description != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.description!,
+                    style: TextStyle(
+                      color: context.cs.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           if (widget.helpTerm != null) HelpTip(term: widget.helpTerm!),

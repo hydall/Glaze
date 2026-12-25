@@ -1,102 +1,47 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/db/repositories/embedding_repo.dart';
-import '../../../core/llm/vector_rebuild_service.dart';
 import '../../../core/state/vector_rebuild_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
-import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/menu_group.dart';
+import 'vector_rebuild_options.dart';
+
+/// Starts a rebuild with the options the screen holds. [clearExisting] makes
+/// it a reindex: the selected sources' vectors are deleted first.
+Future<void> startVectorRebuild(
+  BuildContext context,
+  WidgetRef ref, {
+  bool clearExisting = false,
+}) async {
+  final options = ref.read(vectorRebuildOptionsProvider);
+  if (options.sources.isEmpty) {
+    GlazeToast.show(context, 'vector_error_select_source'.tr());
+    return;
+  }
+  await ref
+      .read(vectorRebuildControllerProvider.notifier)
+      .start(options.toRequest(clearExisting: clearExisting));
+}
 
 /// Re-embeds stored vectors after the embedding model or its dimensions
-/// changed: what is stale, which sources to rebuild, how fast, and the run's
-/// progress with its pause and cancel controls.
-class VectorRebuildGroup extends ConsumerStatefulWidget {
+/// changed: what is stale, one button to rebuild it, and the run's progress
+/// with its pause and cancel controls. What the run covers and how fast it
+/// goes is `VectorRebuildOptionsGroup`, in the Advanced section.
+class VectorRebuildGroup extends ConsumerWidget {
   const VectorRebuildGroup({super.key});
 
   @override
-  ConsumerState<VectorRebuildGroup> createState() => _VectorRebuildGroupState();
-}
-
-class _VectorRebuildGroupState extends ConsumerState<VectorRebuildGroup> {
-  final _vectorsPerMinuteCtrl = TextEditingController(text: '30');
-  final _batchSizeCtrl = TextEditingController(text: '10');
-  bool _memoryBooks = true;
-  bool _lorebooks = true;
-  bool _rawChat = true;
-  bool _force = false;
-
-  @override
-  void dispose() {
-    _vectorsPerMinuteCtrl.dispose();
-    _batchSizeCtrl.dispose();
-    super.dispose();
-  }
-
-  /// [clearExisting] turns the run into a reindex: the selected sources'
-  /// vectors are deleted first, so it asks before starting.
-  Future<void> _start({bool clearExisting = false}) async {
-    final sources = <VectorRebuildSource>{
-      if (_memoryBooks) VectorRebuildSource.memoryBooks,
-      if (_lorebooks) VectorRebuildSource.lorebooks,
-      if (_rawChat) VectorRebuildSource.rawChat,
-    };
-    if (sources.isEmpty) {
-      GlazeToast.show(context, 'vector_error_select_source'.tr());
-      return;
-    }
-    if (clearExisting && !await _confirmReindex()) return;
-    if (!mounted) return;
-    await ref
-        .read(vectorRebuildControllerProvider.notifier)
-        .start(
-          VectorRebuildRequest(
-            sources: sources,
-            vectorsPerMinute: int.tryParse(_vectorsPerMinuteCtrl.text) ?? 30,
-            batchSize: int.tryParse(_batchSizeCtrl.text) ?? 10,
-            forceReindex: _force,
-            clearExisting: clearExisting,
-          ),
-        );
-  }
-
-  Future<bool> _confirmReindex() async {
-    final confirmed = await GlazeBottomSheet.show<bool>(
-      context,
-      title: 'vector_reindex_start'.tr(),
-      bigInfo: BottomSheetBigInfo(
-        icon: Icons.delete_sweep_outlined,
-        description: 'vector_reindex_confirm'.tr(),
-      ),
-      items: [
-        BottomSheetItem(
-          label: 'vector_reindex_start'.tr(),
-          isDestructive: true,
-          centered: true,
-          onTap: () => Navigator.of(context, rootNavigator: true).pop(true),
-        ),
-        BottomSheetItem(
-          label: 'btn_cancel'.tr(),
-          centered: true,
-          onTap: () => Navigator.of(context, rootNavigator: true).pop(false),
-        ),
-      ],
-    );
-    return confirmed == true;
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(vectorRebuildControllerProvider);
     final stats = ref.watch(embeddingStaleStatsProvider);
+    // Holds the options for as long as the screen is open: the Advanced
+    // section that edits them is unmounted whenever it is folded.
+    ref.watch(vectorRebuildOptionsProvider);
     final running = state.isRunning || state.isPaused;
-    // Settings are locked while a run uses them.
-    ValueChanged<bool> toggle(void Function(bool) apply) =>
-        running ? (_) {} : (v) => setState(() => apply(v));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -105,40 +50,7 @@ class _VectorRebuildGroupState extends ConsumerState<VectorRebuildGroup> {
           compact: true,
           header: 'vector_rebuild_title'.tr(),
           description: 'vector_rebuild_desc'.tr(),
-          items: [
-            _buildStatsItem(stats),
-            MenuSwitchItem(
-              label: 'vector_rebuild_memory_books'.tr(),
-              value: _memoryBooks,
-              onChanged: toggle((v) => _memoryBooks = v),
-            ),
-            MenuSwitchItem(
-              label: 'vector_rebuild_lorebooks'.tr(),
-              value: _lorebooks,
-              onChanged: toggle((v) => _lorebooks = v),
-            ),
-            MenuSwitchItem(
-              label: 'vector_rebuild_raw_chat'.tr(),
-              value: _rawChat,
-              onChanged: toggle((v) => _rawChat = v),
-            ),
-            MenuSwitchItem(
-              label: 'vector_rebuild_force'.tr(),
-              description: 'vector_rebuild_force_desc'.tr(),
-              value: _force,
-              onChanged: toggle((v) => _force = v),
-            ),
-            _NumberField(
-              label: 'vector_rebuild_per_minute'.tr(),
-              controller: _vectorsPerMinuteCtrl,
-              placeholder: '30',
-            ),
-            _NumberField(
-              label: 'vector_rebuild_batch_size'.tr(),
-              controller: _batchSizeCtrl,
-              placeholder: '10',
-            ),
-          ],
+          items: [_buildStatsItem(context, ref, stats)],
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -148,8 +60,17 @@ class _VectorRebuildGroupState extends ConsumerState<VectorRebuildGroup> {
               if (running ||
                   state.status == VectorRebuildStatus.completed ||
                   state.status == VectorRebuildStatus.error)
-                _buildProgress(state),
-              _buildActions(state, running),
+                _buildProgress(context, state),
+              if (running)
+                _buildRunControls(ref, state)
+              else
+                GlazeActionButton(
+                  icon: Icons.sync_rounded,
+                  label: 'vector_rebuild_start'.tr(),
+                  tone: GlazeActionTone.primary,
+                  expand: true,
+                  onTap: () => startVectorRebuild(context, ref),
+                ),
             ],
           ),
         ),
@@ -159,7 +80,11 @@ class _VectorRebuildGroupState extends ConsumerState<VectorRebuildGroup> {
 
   /// How many stored vectors no longer match the current embedding config.
   /// Tapping re-checks.
-  Widget _buildStatsItem(AsyncValue<EmbeddingStaleStats> stats) {
+  Widget _buildStatsItem(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<EmbeddingStaleStats> stats,
+  ) {
     final value = stats.value;
     final stale = value?.stale ?? 0;
     final total = value?.total ?? 0;
@@ -192,7 +117,7 @@ class _VectorRebuildGroupState extends ConsumerState<VectorRebuildGroup> {
     );
   }
 
-  Widget _buildProgress(VectorRebuildState state) {
+  Widget _buildProgress(BuildContext context, VectorRebuildState state) {
     final style = TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -232,35 +157,8 @@ class _VectorRebuildGroupState extends ConsumerState<VectorRebuildGroup> {
     );
   }
 
-  Widget _buildActions(VectorRebuildState state, bool running) {
+  Widget _buildRunControls(WidgetRef ref, VectorRebuildState state) {
     final controller = ref.read(vectorRebuildControllerProvider.notifier);
-    if (!running) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GlazeActionButton(
-            icon: Icons.sync_rounded,
-            label: 'vector_rebuild_start'.tr(),
-            tone: GlazeActionTone.primary,
-            expand: true,
-            onTap: _start,
-          ),
-          const SizedBox(height: 8),
-          GlazeActionButton(
-            icon: Icons.delete_sweep_outlined,
-            label: 'vector_reindex_start'.tr(),
-            tone: GlazeActionTone.neutral,
-            expand: true,
-            onTap: () => _start(clearExisting: true),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'vector_reindex_desc'.tr(),
-            style: TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant),
-          ),
-        ],
-      );
-    }
     return Row(
       children: [
         Expanded(
@@ -287,29 +185,6 @@ class _VectorRebuildGroupState extends ConsumerState<VectorRebuildGroup> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _NumberField extends StatelessWidget {
-  final String label;
-  final TextEditingController controller;
-  final String placeholder;
-
-  const _NumberField({
-    required this.label,
-    required this.controller,
-    required this.placeholder,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return MenuFieldItem(
-      label: label,
-      controller: controller,
-      placeholder: placeholder,
-      keyboardType: TextInputType.number,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
     );
   }
 }
