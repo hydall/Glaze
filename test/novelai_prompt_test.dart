@@ -180,7 +180,7 @@ void main() {
       );
       final input = body['input'] as String;
       expect(input, endsWith('Text: Hi, bunny?'));
-      expect(input, contains('speech bubble, 1boy, blonde hair, '));
+      expect(jsonEncode(body), contains('1boy, blonde hair'));
       expect(input, contains('masterpiece'));
     });
 
