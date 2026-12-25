@@ -643,6 +643,10 @@ class NovelAIConstants {
   static bool _skipsNsfwGuard(String? model) =>
       normalizeModel(model).toLowerCase().contains('curated');
 
+  /// Character prompts [model] takes next to the scene.
+  static int maxCharacters(String? model) =>
+      isV5(normalizeModel(model)) ? 22 : 6;
+
   /// Precise Reference (Director Tools) images accepted per request, as on
   /// NovelAI's site.
   static const int maxReferences = 16;

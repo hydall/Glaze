@@ -20,6 +20,7 @@ import '../novelai_prompt.dart';
 import 'image_gen_dispatcher.dart';
 import 'image_prompt_builder.dart';
 import 'image_reference_collector.dart';
+import 'novelai_characters.dart';
 import 'image_tag_markup.dart';
 import 'reference_matcher.dart';
 
@@ -331,11 +332,18 @@ class ImageGenService {
     // character, so the text is sent even if the stored source still says
     // "image" (the UI only ever offers the text option for those models).
     final noReferences = providerMaxReferences(settings) == 0;
-    final sendAppearanceText =
+    // NovelAI V4 and later take every person apart from the scene.
+    final separatePeople =
+        settings.apiType == ImageGenApiType.novelai &&
+        NovelAIConstants.isV4(
+          NovelAIConstants.normalizeModel(settings.novelai.model),
+        );
+    final wantsAppearanceText =
         settings.sendCharAvatar &&
         (settings.charAppearanceSource ==
                 CharacterAppearanceSource.description ||
             noReferences);
+    final sendAppearanceText = wantsAppearanceText && !separatePeople;
     // The persona travels along with the character's text. Without reference
     // support its avatar has no other way in; with it, only when the user
     // asked for the persona — the builder skips it if its avatar went as an
@@ -395,6 +403,21 @@ class ImageGenService {
       charName: character?.name,
       userName: persona?.name,
     );
+    if (separatePeople && wantsAppearanceText) {
+      // Someone whose picture is sent is already described by it.
+      final pictured = {for (final ref in references) ref['source']};
+      String named(String text) => withParticipantNames(
+        text,
+        charName: character?.name,
+        userName: persona?.name,
+      );
+      finalPrompt = addNovelAIPeople(finalPrompt, [
+        if (!pictured.contains('char'))
+          (name: character?.name ?? '', appearance: named(charDescription)),
+        if (!pictured.contains('user'))
+          (name: persona?.name ?? '', appearance: named(userAppearanceText)),
+      ]);
+    }
 
     return _dispatcher.generate(
       settings: settings,

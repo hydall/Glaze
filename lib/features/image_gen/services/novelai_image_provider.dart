@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 
 import '../image_gen_models.dart';
 import 'image_gen_http.dart';
+import 'novelai_characters.dart';
 
 /// NovelAI Image Generation (`POST {base}/ai/generate-image`).
 ///
@@ -30,9 +31,21 @@ class NovelAIImageProvider {
     final isV4 = NovelAIConstants.isV4(model);
     final quality = settings.qualityToggle;
 
-    final positive = quality
-        ? NovelAIConstants.applyQualityTags(prompt, model)
-        : prompt.trim();
+    // V4 and later take the characters apart from the scene; to V3 a `|` is
+    // prompt mixing and stays as written.
+    final (:scene, :characters) = isV4
+        ? splitNovelAICharacters(
+            prompt,
+            max: NovelAIConstants.maxCharacters(model),
+          )
+        : (scene: prompt.trim(), characters: const <String>[]);
+    var positive = quality
+        ? NovelAIConstants.applyQualityTags(scene, model)
+        : scene;
+    // The tag would fight a line one of the characters says.
+    if (quality && characters.any(asksForDrawnText)) {
+      positive = positive.replaceFirst(RegExp(r',\s*no text\b'), '');
+    }
     final negative = NovelAIConstants.resolveNegativePrompt(
       model: model,
       presetId: settings.ucPreset,
@@ -65,13 +78,26 @@ class NovelAIImageProvider {
       'controlnet_strength': 1,
       'normalize_reference_strength_multiple': false,
       'use_coords': false,
-      'characterPrompts': <dynamic>[],
+      'characterPrompts': [
+        for (final character in characters)
+          {
+            'prompt': character,
+            'uc': '',
+            'center': _anywhere,
+            'enabled': true,
+          },
+      ],
       if (settings.varietyBoost) 'skip_cfg_above_sigma': 58,
     };
 
     if (isV4) {
-      parameters['v4_prompt'] = _v4Condition(positive);
-      parameters['v4_negative_prompt'] = _v4Condition(negative, legacyUc: true);
+      parameters['v4_prompt'] = _v4Condition(positive, characters);
+      // One entry per character, in the same order, even when it is empty.
+      parameters['v4_negative_prompt'] = _v4Condition(
+        negative,
+        List.filled(characters.length, ''),
+        legacyUc: true,
+      );
     } else {
       parameters['prompt'] = positive;
     }
@@ -95,12 +121,26 @@ class NovelAIImageProvider {
     return _extractImage(bytes);
   }
 
+  /// The middle of the picture. With `use_coords` off NovelAI places the
+  /// characters itself.
+  static const _anywhere = {'x': 0.5, 'y': 0.5};
+
   static Map<String, dynamic> _v4Condition(
-    String caption, {
+    String caption,
+    List<String> characters, {
     bool legacyUc = false,
   }) {
     final condition = <String, dynamic>{
-      'caption': {'base_caption': caption, 'char_captions': <dynamic>[]},
+      'caption': {
+        'base_caption': caption,
+        'char_captions': [
+          for (final character in characters)
+            {
+              'char_caption': character,
+              'centers': [_anywhere],
+            },
+        ],
+      },
     };
     if (legacyUc) {
       condition['legacy_uc'] = false;
