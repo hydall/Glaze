@@ -131,6 +131,7 @@ abstract final class AppLog {
           logFile: p.relative(path, from: root).replaceAll('\\', '/'),
           startedAt: startedAt,
           state: _initialState(WidgetsBinding.instance.lifecycleState),
+          build: buildId,
         ),
       );
       _tracker = tracker;
@@ -151,6 +152,7 @@ abstract final class AppLog {
           previous: previous,
           logsRoot: root,
           environment: environment,
+          currentBuild: buildId,
         );
         if (_pendingCrash case final crash?) {
           _append(
