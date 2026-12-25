@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/shared/theme/theme_preset.dart';
 import 'package:glaze_flutter/shared/theme/theme_preset_storage.dart';
+import 'package:glaze_flutter/shared/theme/theme_settings_schema.dart';
 
 /// A theme file's own layout: templates and stylesheets, inline or as files
 /// in the theme archive (docs/THEME_LAYOUTS.md).
@@ -132,6 +133,55 @@ void main() {
     expect(preset.layoutDrawerCard, '<u>{{label}}</u>');
     expect(preset.layoutDrawerTab, '<s>{{label}}</s>');
     expect(preset.layoutChromeCss, '.gc-input { font-size: 20px }');
+  });
+
+  test('reads elements and widget source from the archive', () async {
+    final archive = Archive();
+    void part(String path, String text) {
+      final bytes = utf8.encode(text);
+      archive.addFile(ArchiveFile(path, bytes.length, bytes));
+    }
+
+    part(
+      'theme.json',
+      jsonEncode({
+        'name': 'Parts',
+        'accentColor': '#C42A4A',
+        'layout': {
+          'message': '<g-use element="chip"></g-use>',
+          'elements': {
+            'chip': 'layout/chip.html',
+            'dot': '<i>.</i>',
+            'gone': 'layout/gone.html',
+            'bad name': '<b></b>',
+          },
+          'app': {
+            'widgets': ['layout/a.rfwtxt', 'widget B = SizedBox();'],
+            'elements': {'row': 'A'},
+          },
+        },
+      }),
+    );
+    part('layout/chip.html', '<b>{{label}}</b>');
+    part('layout/a.rfwtxt', 'import core.widgets;\nwidget A = SizedBox();');
+
+    final preset = await importFile(
+      Uint8List.fromList(ZipEncoder().encode(archive)),
+    );
+    const elements = {'chip': '<b>{{label}}</b>', 'dot': '<i>.</i>'};
+    expect(preset.layoutElements, elements);
+    expect(preset.messageLayoutPayload!['elements'], elements);
+    expect(preset.chromeLayoutPayload, isNull);
+    expect(
+      preset.appLayoutValue.widgets.source,
+      'import core.widgets;\nwidget A = SizedBox();\nwidget B = SizedBox();',
+    );
+    expect(preset.appLayoutValue.elements, {'row': 'A'});
+
+    // What export writes comes back the same.
+    final again = await storage.importFromJson(jsonEncode(preset.toJson()));
+    expect(again.layoutElements, elements);
+    expect(again.appLayoutValue, preset.appLayoutValue);
   });
 
   test('a missing layout file leaves the part empty, not the path', () async {

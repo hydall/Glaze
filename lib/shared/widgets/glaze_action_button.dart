@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/theme_widgets/theme_element.dart';
 import 'glass_surface.dart';
 import 'glaze_spinner.dart';
 
@@ -56,7 +57,25 @@ class GlazeActionButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ThemeElement(
+    name: 'button',
+    classic: _classic,
+    data: () => {
+      'label': label,
+      'tone': tone.name,
+      'busy': busy,
+      'expand': expand,
+      'enabled': onTap != null && !busy,
+    },
+    parts: () => {
+      'icon': busy
+          ? const SizedBox.square(dimension: 16, child: GlazeSpinner())
+          : Icon(icon),
+    },
+    on: () => {'tap': onTap == null || busy ? null : (_) => onTap!()},
+  );
+
+  Widget _classic(BuildContext context) {
     final enabled = onTap != null && !busy;
     final accent = switch (tone) {
       GlazeActionTone.primary => context.cs.primary,

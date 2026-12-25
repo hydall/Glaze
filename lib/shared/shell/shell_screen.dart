@@ -307,7 +307,7 @@ class _PersistentHeader extends ConsumerWidget {
     // glass element nested *inside* either of them (the active pill in a tab
     // strip) keeps its own blur: [GlassSurface] closes the group around its
     // own children.
-    final flat = GlazeAppBar.isFlat(context);
+    final flat = GlazeAppBar.ownsGutter(context);
     final shown = entry != null && !entry.config.hidden;
     Widget content = GlassBackdropGroup(
       child: SafeArea(

@@ -13,6 +13,11 @@ of things the kit already solved — battery-saver degradation, backdrop-blur
 interaction with the Android overscroll stretch, safe-area and nav-bar insets,
 haptics on tap.
 
+It is also what lets a theme redraw an element everywhere at once: the
+widgets that wrap their build in `ThemeElement` (`docs/THEME_LAYOUTS.md`
+§ Elements) follow the theme's own row, group, button or header. A hand-rolled
+one does not.
+
 Until this file existed the rule was unwritten, and it showed: the memory books
 sheet shipped on `DefaultTabController` + `TabBar` + `OutlinedButton` +
 `FilterChip` without breaking any documented convention. If you find yourself

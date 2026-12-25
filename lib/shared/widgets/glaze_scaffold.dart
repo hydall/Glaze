@@ -9,6 +9,7 @@ import '../shell/shell_header_provider.dart';
 import '../shell/title_bar_header.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_layout.dart';
+import '../theme/theme_widgets/theme_element.dart';
 import '../theme/screen_style.dart';
 import '../theme/ui_scale.dart';
 import 'glass_surface.dart';
@@ -424,12 +425,18 @@ class GlazeAppBar extends ConsumerWidget {
   /// whoever places it drops theirs; one floating over content puts it in
   /// [GlazeFlatBarFrame] for a background.
   static bool isFlat(BuildContext context) =>
-      GlazeAppLayout.of(context).appBar == AppBarStyle.flat;
+      GlazeAppLayout.of(context).appBar == AppBarStyle.flat &&
+      !ThemeElement.isThemed(context, 'appBar');
 
-  /// The padding around a header row: the floating bar's inset, none for a
-  /// flat one or a [flush] one.
+  /// Whether the bar fills its row edge to edge and keeps its own gutters: a
+  /// flat one, or one the theme draws (element `appBar`).
+  static bool ownsGutter(BuildContext context) =>
+      isFlat(context) || ThemeElement.isThemed(context, 'appBar');
+
+  /// The padding around a header row: the floating bar's inset, none for one
+  /// that [ownsGutter] or a [flush] one.
   static EdgeInsets padding(BuildContext context, {bool flush = false}) =>
-      flush || isFlat(context)
+      flush || ownsGutter(context)
       ? EdgeInsets.zero
       : const EdgeInsets.fromLTRB(16, 10, 16, 0);
 
@@ -478,6 +485,24 @@ class GlazeAppBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final back = showLeading && showBack;
+    return ThemeElement(
+      name: 'appBar',
+      classic: _classic,
+      data: () => {'title': title ?? '', 'back': back},
+      parts: () => {
+        'leading': showLeading && !showBack ? leading : null,
+        'title': titleWidget,
+        'actions': actions,
+      },
+      on: () => {
+        'back': (_) => (onBack ?? () => Navigator.of(context).maybePop())(),
+        'title': onTitleTap == null ? null : (_) => onTitleTap!(),
+      },
+    );
+  }
+
+  Widget _classic(BuildContext context) {
     if (isFlat(context)) return _flat(context);
     return GlassSurface(
       enableRipple: true,

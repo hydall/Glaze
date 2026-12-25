@@ -264,7 +264,7 @@ export function refreshMessageLayout(section, msg) {
  */
 export function setMessageLayout(layout, sections) {
   const src = layout && typeof layout.message === 'string' ? layout.message : '';
-  const compiled = src ? compile(src) : null;
+  const compiled = src ? compile(src, layout.elements) : null;
   const next = compiled && !compiled.empty ? compiled : null;
 
   let style = document.getElementById(STYLE_ID);

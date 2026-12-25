@@ -12,6 +12,9 @@
 //   <g-part name="…">       where one of the app's own pieces goes
 //   <g-icon name="send">    a named glyph; value="{{icon}}" draws a data icon
 //   g-action="…"            a tap on it does one of the surface's actions
+//   <g-use element="card" title="{{name}}">…</g-use>
+//                           one of the theme's own elements: its markup with
+//                           the attributes as data and <g-slot> for the inside
 //
 // Expressions are paths (`swipe.total`), string and number literals, `!`,
 // `== != < <= > >=`, `&& ||` and `a ? b : c`.
@@ -31,6 +34,12 @@ import { drawIcon } from './ui.js';
 const MAX_SOURCE = 128 * 1024;
 const MAX_DEPTH = 64;
 const MAX_ITEMS = 500;
+// The theme's own elements: how many a theme may have, and how many nodes a
+// template may come to once every g-use in it is drawn.
+const MAX_ELEMENTS = 64;
+const MAX_NODES = 5000;
+const ELEMENT_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+const ARG_NAME = /^[A-Za-z_$][\w$]{0,39}$/;
 
 const own = (o, k) => o != null && typeof o === 'object' && S.hasOwn(o, k);
 
@@ -40,7 +49,7 @@ const HTML_TAGS = setOf(
   'div span p b i em strong u s small sup sub br hr ul ol li img button label ' +
   'h1 h2 h3 h4 h5 h6 header footer section article aside nav main figure figcaption ' +
   'blockquote pre code mark time abbr q cite del ins table thead tbody tr td th caption ' +
-  'g-part g-icon',
+  'g-part g-icon g-use g-slot',
 );
 const SVG_TAGS = setOf(
   'svg g path circle ellipse rect line polyline polygon defs linearGradient radialGradient ' +
@@ -467,6 +476,27 @@ function lookup(scope, path) {
   return value;
 }
 
+/**
+ * [path] for a URL: only what the app itself handed over. What a g-use passes
+ * down counts when it is a bare path to such a value; text the theme wrote or
+ * put together (a link with the message in it) does not, however many
+ * elements it goes through.
+ */
+function lookupUrl(scope, path) {
+  let s = scope;
+  while (s && !own(s.vars, path[0])) s = s.parent;
+  if (!s) return undefined;
+  if (!s.args) return lookup(s, path);
+  let arg = null;
+  for (let i = 0; i < s.args.length; i++) if (s.args[i].name === path[0]) arg = s.args[i];
+  const from = arg && own(arg, 'expr') ? arg.expr.path : null;
+  if (!from) return undefined;
+  const full = [];
+  for (let i = 0; i < from.length; i++) S.put(full, from[i]);
+  for (let i = 1; i < path.length; i++) S.put(full, path[i]);
+  return lookupUrl(s.parent, full);
+}
+
 /** Splits `a {{x}} b` into ['a ', expr, ' b']; null when there is nothing to bind. */
 function splitMustache(s) {
   if (s.indexOf('{{') < 0) return null;
@@ -543,18 +573,81 @@ export function themeValueEntries(vars, flags) {
 
 /**
  * Compiles a template. Returns `{ nodes, errors }`; what could not be used is
- * dropped and named in [errors], the rest still renders.
+ * dropped and named in [errors], the rest still renders. [elements] (name →
+ * source) are the theme's own elements, for `<g-use>`.
  */
-export function compile(src) {
+export function compile(src, elements) {
   const errors = [];
   const warn = (m) => { if (errors.length < 20) errors.push(m); };
+  warn.use = elementLibrary(elements, warn);
   if (typeof src !== 'string' || !src.trim()) return { nodes: [], errors, empty: true };
   if (src.length > MAX_SOURCE) {
     warn('template too large');
     return { nodes: [], errors, empty: true };
   }
-  const tree = parseHtml(src, warn);
-  return { nodes: compileKids(tree, warn), errors, empty: false };
+  const nodes = compileKids(parseHtml(src, warn), warn);
+  if (weigh(nodes) > MAX_NODES) {
+    warn('template too large');
+    return { nodes: [], errors, empty: true };
+  }
+  return { nodes, errors, empty: false };
+}
+
+/**
+ * Looks the theme's elements up by name, each compiled once and only when
+ * used. An element that would draw itself, directly or through others, or
+ * that grows past MAX_NODES, is refused: null.
+ */
+function elementLibrary(elements, warn) {
+  const done = S.dict();
+  const open = S.dict();
+  const known = S.dict();
+  if (elements && typeof elements === 'object' && !S.isArray(elements)) {
+    let n = 0;
+    for (const name in elements) {
+      if (!S.hasOwn(elements, name) || !ELEMENT_NAME.test(name)) continue;
+      if (typeof elements[name] !== 'string' || ++n > MAX_ELEMENTS) continue;
+      known[name] = elements[name];
+    }
+  }
+  return (name) => {
+    if (done[name] !== undefined) return done[name];
+    if (typeof known[name] !== 'string') {
+      warn(`no element "${name}"`);
+      return null;
+    }
+    if (open[name]) {
+      warn(`element "${name}" uses itself`);
+      return null;
+    }
+    if (known[name].length > MAX_SOURCE) {
+      warn(`element "${name}" is too large`);
+      return null;
+    }
+    open[name] = true;
+    const nodes = compileKids(parseHtml(known[name], warn), warn);
+    open[name] = false;
+    const weight = weigh(nodes);
+    if (weight > MAX_NODES) warn(`element "${name}" is too large`);
+    done[name] = weight > MAX_NODES ? null : { nodes, weight };
+    return done[name];
+  };
+}
+
+/** How many nodes [nodes] draw, the elements they use included. */
+function weigh(nodes) {
+  let total = 0;
+  if (!nodes) return total;
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    total += 1;
+    if (n.each) total += weigh([n.body]);
+    else if (n.branches) for (let b = 0; b < n.branches.length; b++) total += weigh([n.branches[b].el]);
+    else if (n.use) total += n.weight + weigh(n.kids);
+    else if (n.slot) total += weigh(n.kids);
+    else if (n.el) total += n.el.kids ? weigh(n.el.kids) : 0;
+  }
+  return total;
 }
 
 function compileKids(kids, warn) {
@@ -603,10 +696,23 @@ function compileElement(k, warn) {
   let elseOf = null;
   let each = null;
   let as = 'item';
+  const isUse = lower === 'g-use';
+  let use = null;
+  const args = [];
   for (let i = 0; i < k.attrs.length; i++) {
     const name = k.attrs[i][0];
     const value = k.attrs[i][1];
     const lname = k.svg ? name : name.toLowerCase();
+    if (isUse && !DIRECTIVES[lname]) {
+      try {
+        if (lname === 'element') use = value.trim();
+        else if (ARG_NAME.test(name)) args.push(compileArg(name, value));
+        else warn(`${name} is not a name an element can read`);
+      } catch (e) {
+        warn(S.stringFn(e.message));
+      }
+      continue;
+    }
     if (!attrAllowed(lower, k.svg, lname)) {
       warn(`${lname} is not allowed on <${k.tag}>`);
       continue;
@@ -634,12 +740,36 @@ function compileElement(k, warn) {
     warn('<g-part> needs a name');
     return null;
   }
-  el.kids = el.part || el.icon ? [] : compileKids(k.kids, warn);
   let node = { el };
+  if (isUse) {
+    if (el.action) warn('g-action goes on an element inside, not on <g-use>');
+    const made = use ? warn.use(use) : null;
+    if (!made) {
+      if (!use) warn('<g-use> needs an element');
+      return null;
+    }
+    node = { use: made.nodes, weight: made.weight, args, kids: compileKids(k.kids, warn) };
+  } else if (lower === 'g-slot') {
+    node = { slot: true, kids: compileKids(k.kids, warn) };
+  } else {
+    el.kids = el.part || el.icon ? [] : compileKids(k.kids, warn);
+  }
   if (elseOf) return { elseOf, el: node };
   if (ifExpr) node = { branches: [{ cond: ifExpr, el: node }], closed: false };
   if (each) node = { each, as, body: node };
   return node;
+}
+
+/**
+ * What a g-use hands its element under [name]: one `{{expr}}` alone keeps the
+ * value as it is (a list, a yes/no), anything else is text.
+ */
+function compileArg(name, value) {
+  const parts = splitMustache(value.trim());
+  if (!parts) return { name, value };
+  return parts.length === 1 && typeof parts[0] !== 'string'
+    ? { name, expr: parts[0] }
+    : { name, parts };
 }
 
 function compileAttr(name, value, tag, warn) {
@@ -806,8 +936,41 @@ function renderNode(node, scope, parent, before, hooks) {
   if (S.hasOwn(node, 'text')) return renderText(node, scope, parent, before);
   if (field(node, 'each')) return renderEach(node, scope, parent, before, hooks);
   if (field(node, 'branches')) return renderIf(node, scope, parent, before, hooks);
+  if (field(node, 'use')) return renderUse(node, scope, parent, before, hooks);
+  if (field(node, 'slot')) return renderSlot(node, scope, parent, before, hooks);
   if (field(node, 'el')) return renderElement(node.el, scope, parent, before, hooks);
   return NOOP_BLOCK;
+}
+
+// One of the theme's own elements: its nodes, reading what the g-use passes
+// first and what the template around it reads after that.
+function renderUse(node, scope, parent, before, hooks) {
+  const args = S.isArray(field(node, 'args')) ? node.args : [];
+  const inner = scopeOf(S.dict(), scope);
+  inner.args = args;
+  inner.slot = field(node, 'kids');
+  const pass = () => {
+    const vars = S.dict();
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (field(a, 'expr')) vars[a.name] = a.expr.fn(scope);
+      else if (field(a, 'parts')) vars[a.name] = evalParts(a.parts, scope);
+      else vars[a.name] = S.stringFn(field(a, 'value') || '');
+    }
+    inner.vars = vars;
+  };
+  pass();
+  const body = renderList(node.use, inner, parent, before, hooks);
+  return block(() => { pass(); body.update(); }, body.collect, body.destroy);
+}
+
+// What was written inside the g-use, in its own scope; the slot's own content
+// when there was nothing.
+function renderSlot(node, scope, parent, before, hooks) {
+  let s = scope;
+  while (s && !s.args) s = s.parent;
+  if (s && S.isArray(s.slot) && s.slot.length) return renderList(s.slot, s.parent, parent, before, hooks);
+  return renderList(field(node, 'kids'), scope, parent, before, hooks);
 }
 
 function renderText(node, scope, parent, before) {
@@ -855,8 +1018,9 @@ function renderElement(el, scope, parent, before, hooks) {
     for (let i = 0; i < nb; i++) {
       const a = bound[i];
       const name = a.name;
-      let v = evalParts(a.parts, scope);
-      if (field(a, 'url') && !isAppUrl(v)) v = '';
+      const url = field(a, 'url');
+      let v = url ? show(lookupUrl(scope, a.parts[0].path)) : evalParts(a.parts, scope);
+      if (url && !isAppUrl(v)) v = '';
       if (field(a, 'style') && !styleOk(v, true)) v = '';
       if (lastValues[name] === v) continue;
       lastValues[name] = v;

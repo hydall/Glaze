@@ -1,16 +1,19 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'theme_widgets/theme_element.dart';
 import 'theme_widgets/theme_widgets_spec.dart';
 
 /// The app's own layout — how the Flutter screens around the chat are drawn —
 /// as a theme preset chooses it (`ThemePreset.appLayout`).
 ///
-/// Two levels. The light one is a set of named switches Glaze's own widgets
+/// Three levels. The light one is a set of named switches Glaze's own widgets
 /// read (tab bar, app bar, settings groups, captions, sheet edge, errors, transitions); a theme sets
-/// any of them, the rest keep the classic look. The heavy one is screens of
-/// the theme's own ([widgets]): a theme cannot ship Dart code, so it ships
+/// any of them, the rest keep the classic look. The middle one is parts of the
+/// UI kit the theme draws itself wherever they appear ([elements]). The heavy
+/// one is screens of the theme's own ([widgets]): a theme cannot ship Dart code, so it ships
 /// Remote Flutter Widgets source that Glaze draws in place of a screen, on a
 /// page of its own or in a slot of the chrome. Glaze names no theme and no
 /// layout: whatever a theme looks like comes from its file. Unknown names
@@ -27,6 +30,7 @@ import 'theme_widgets/theme_widgets_spec.dart';
 ///       "/chat/:charId": { "app": { "errors": "strip" } },
 ///       "/": { "widget": "Home" }
 ///     },
+///     "elements": { "row": "MyRow", "group": "MyGroup" },
 ///     "widgets": "import core.widgets; import glaze; widget Home = ...;"
 ///   }
 /// }
@@ -34,7 +38,7 @@ import 'theme_widgets/theme_widgets_spec.dart';
 ///
 /// `screens` restyles single screens, keyed by their route pattern: `preset`
 /// overrides the theme's own look values there ([kScreenPresetKeys]), `app`
-/// overrides the switches, `widget` draws one of the theme's widgets in its
+/// overrides the switches, `elements` the kit elements, `widget` draws one of the theme's widgets in its
 /// place. See `screen_style.dart` and `theme_widgets/`.
 ///
 /// Read it in a widget with [GlazeAppLayout.of]; it rides on the [ThemeData]
@@ -137,17 +141,24 @@ class GlazeScreenStyle {
   /// screen, or null to keep Glaze's.
   final String? widget;
 
+  /// Kit elements drawn differently here ([GlazeAppLayout.elements]);
+  /// [kGlazeElement] puts Glaze's own back.
+  final Map<String, String> elements;
+
   const GlazeScreenStyle({
     this.preset = const {},
     this.app = const {},
+    this.elements = const {},
     this.widget,
   });
 
-  bool get isEmpty => preset.isEmpty && app.isEmpty && widget == null;
+  bool get isEmpty =>
+      preset.isEmpty && app.isEmpty && elements.isEmpty && widget == null;
 
   Map<String, dynamic> toJson() => {
     if (preset.isNotEmpty) 'preset': preset,
     if (app.isNotEmpty) 'app': app,
+    if (elements.isNotEmpty) 'elements': elements,
     if (widget != null) 'widget': widget,
   };
 }
@@ -165,6 +176,10 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
   /// Per-screen overrides by route pattern (`/characters`, `/chat/:charId`).
   final Map<String, GlazeScreenStyle> screens;
 
+  /// UI-kit elements ([kThemeElements]) the theme draws with its [widgets]
+  /// wherever they appear: element name to widget name.
+  final Map<String, String> elements;
+
   /// The theme's own widgets, pages and chrome slots.
   final ThemeWidgetsSpec widgets;
 
@@ -177,6 +192,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     this.errors = AppErrorStyle.strip,
     this.transitions = AppTransitions.platform,
     this.screens = const {},
+    this.elements = const {},
     this.widgets = ThemeWidgetsSpec.empty,
   });
 
@@ -206,6 +222,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
       errors: pick(AppErrorStyle.values, 'errors', base.errors),
       transitions: pick(AppTransitions.values, 'transitions', base.transitions),
       screens: _parseScreens(json['screens']),
+      elements: _sanitizeElements(json['elements']),
       widgets: ThemeWidgetsSpec.fromJson(json),
     );
   }
@@ -217,17 +234,21 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
         e.key: GlazeScreenStyle(
           preset: (e.value['preset'] as Map<String, dynamic>?) ?? const {},
           app: (e.value['app'] as Map<String, dynamic>?) ?? const {},
+          elements: _sanitizeElements(e.value['elements']),
           widget: e.value['widget'] as String?,
         ),
     };
   }
 
-  /// This layout with one screen's [GlazeScreenStyle.app] switches laid over
-  /// it. The screen map itself is kept, so nested lookups still work.
+  /// This layout with one screen's switches and elements laid over it. The screen map itself is kept, so nested lookups still work.
   GlazeAppLayout forScreen(GlazeScreenStyle style) {
-    if (style.app.isEmpty) return this;
+    if (style.app.isEmpty && style.elements.isEmpty) return this;
     final over = GlazeAppLayout.fromJson({..._switchesJson(), ...style.app});
-    return over.copyWith(screens: screens, widgets: widgets);
+    return over.copyWith(
+      screens: screens,
+      elements: {...elements, ...style.elements},
+      widgets: widgets,
+    );
   }
 
   Map<String, dynamic> _switchesJson() => {
@@ -259,12 +280,22 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     final out = <String, dynamic>{..._sanitizeSwitches(raw)};
     final screens = _sanitizeScreens(raw['screens']);
     if (screens.isNotEmpty) out['screens'] = screens;
+    final elements = _sanitizeElements(raw['elements']);
+    if (elements.isNotEmpty) out['elements'] = elements;
     out.addAll(ThemeWidgetsSpec.sanitize(raw));
     return out;
   }
 
   /// A widget name in `screens[route].widget`.
   static final _widgetName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$');
+
+  static Map<String, String> _sanitizeElements(Object? raw) => {
+    if (raw is Map)
+      for (final name in kThemeElements)
+        if (raw[name] case final String widget
+            when _widgetName.hasMatch(widget))
+          name: widget,
+  };
 
   static Map<String, dynamic> _sanitizeSwitches(Map<dynamic, dynamic> raw) {
     final out = <String, dynamic>{};
@@ -310,10 +341,17 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
       final widget = rawWidget is String && _widgetName.hasMatch(rawWidget)
           ? rawWidget
           : null;
-      if (preset.isEmpty && app.isEmpty && widget == null) continue;
+      final elements = _sanitizeElements(value['elements']);
+      if (preset.isEmpty &&
+          app.isEmpty &&
+          elements.isEmpty &&
+          widget == null) {
+        continue;
+      }
       out[key] = {
         if (preset.isNotEmpty) 'preset': preset,
         if (app.isNotEmpty) 'app': app,
+        if (elements.isNotEmpty) 'elements': elements,
         'widget': ?widget,
       };
     }
@@ -350,6 +388,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     AppErrorStyle? errors,
     AppTransitions? transitions,
     Map<String, GlazeScreenStyle>? screens,
+    Map<String, String>? elements,
     ThemeWidgetsSpec? widgets,
   }) => GlazeAppLayout(
     navBar: navBar ?? this.navBar,
@@ -360,6 +399,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     errors: errors ?? this.errors,
     transitions: transitions ?? this.transitions,
     screens: screens ?? this.screens,
+    elements: elements ?? this.elements,
     widgets: widgets ?? this.widgets,
   );
 
@@ -378,6 +418,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
       other.sheetEdge == sheetEdge &&
       other.errors == errors &&
       other.transitions == transitions &&
+      mapEquals(other.elements, elements) &&
       other.widgets == widgets &&
       _screensJson(other.screens) == _screensJson(screens);
 
@@ -391,6 +432,7 @@ class GlazeAppLayout extends ThemeExtension<GlazeAppLayout> {
     errors,
     transitions,
     _screensJson(screens),
+    jsonEncode(elements),
     widgets,
   );
 

@@ -128,6 +128,9 @@ abstract class ThemePreset with _$ThemePreset {
     @Default('') String layoutDrawerCard,
     @Default('') String layoutDrawerTab,
     @Default('') String layoutChromeCss,
+    // The theme's own elements for the templates above: name → markup, drawn
+    // with `<g-use element="name">`.
+    @Default(<String, dynamic>{}) Map<String, dynamic> layoutElements,
     // The theme's own settings for the editor's Chat screen, as the JSON the
     // theme file declares under `layout.settings` (theme_settings_schema.dart).
     // Empty means the built-in Chat screen.

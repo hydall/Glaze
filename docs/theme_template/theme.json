@@ -5,6 +5,9 @@
   "layout": {
     "message": "layout/message.html",
     "css": "layout/chat.css",
+    "elements": {
+      "chip": "layout/chip.html"
+    },
     "chrome": {
       "css": "layout/chrome.css"
     },

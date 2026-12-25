@@ -432,7 +432,7 @@ function applySkin(skin) {
   const s = skin && typeof skin === 'object' ? skin : {};
   const str = (k) => (S.hasOwn(s, k) && typeof s[k] === 'string' ? s[k] : '');
   const key = S.jsonStringify([str('css'), str('header'), str('composer'), str('drawerCard'), str('drawerTab'),
-    S.hasOwn(s, 'vars') ? s.vars : null, S.hasOwn(s, 'flags') ? s.flags : null]);
+    S.hasOwn(s, 'elements') ? s.elements : null, S.hasOwn(s, 'vars') ? s.vars : null, S.hasOwn(s, 'flags') ? s.flags : null]);
 
   if (key === skinKey) return;
   skinKey = key;
@@ -440,7 +440,7 @@ function applySkin(skin) {
   const css = sanitizeCss(str('css'));
   S.setTextContent(skinStyleEl, str('header') || str('composer') || str('drawerCard') || str('drawerTab') || css
     ? SKIN_BASE + css : '');
-  const tpl = (k) => (str(k) ? compile(str(k)) : null);
+  const tpl = (k) => (str(k) ? compile(str(k), S.hasOwn(s, 'elements') ? s.elements : null) : null);
   header.setSkin(tpl('header'));
   composer.setSkin(tpl('composer'));
   drawer.setSkin(tpl('drawerCard'), tpl('drawerTab'));

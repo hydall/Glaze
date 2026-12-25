@@ -785,7 +785,7 @@ class _SheetViewState extends ConsumerState<SheetView>
 
   /// The header rows under the app bar carry their own side gutter: the
   /// outer one is dropped when the header is flush or the bar is flat.
-  bool get _gutter => _flushHeader || GlazeAppBar.isFlat(context);
+  bool get _gutter => _flushHeader || GlazeAppBar.ownsGutter(context);
 
   bool get _hasHeader =>
       _hasAppBarRow ||

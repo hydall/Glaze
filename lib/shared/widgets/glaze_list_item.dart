@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../shell/desktop/sidebar_sheet_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/theme_widgets/theme_element.dart';
 import '../theme/ui_scale.dart';
 import 'menu_group.dart';
 
@@ -70,7 +71,28 @@ class GlazeListItem extends StatelessWidget implements GlazeFullBleed {
   }) : assert(title != null || child != null, 'A row needs a title or a child');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ThemeElement(
+    name: 'listItem',
+    classic: _classic,
+    data: () => {
+      'title': title ?? '',
+      'subtitle': subtitle ?? '',
+      'selected': selected || isActive,
+      'framed': inSidebarPanel(context),
+    },
+    parts: () => {
+      'leading': leading,
+      'content': child,
+      'badge': badge,
+      'trailing': trailing,
+    },
+    on: () => {
+      'tap': onTap == null ? null : (_) => onTap!(),
+      'longPress': onLongPress == null ? null : (_) => onLongPress!(),
+    },
+  );
+
+  Widget _classic(BuildContext context) {
     final highlighted = selected || isActive;
     final idleBorder = accent ?? context.cs.outlineVariant;
 

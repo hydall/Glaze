@@ -605,7 +605,12 @@ extension ThemePresetSettings on ThemePreset {
     final values = settingValues;
     final layout = messageLayout;
     if (layout == null && values.isEmpty) return null;
-    return {...?layout, if (!values.isEmpty) ...values.toJson()};
+    return {
+      ...?layout,
+      if (layout != null && layoutElements.isNotEmpty)
+        'elements': layoutElements,
+      if (!values.isEmpty) ...values.toJson(),
+    };
   }
 
   /// [chromeLayout] with the theme's setting variables and flags added, as
@@ -616,6 +621,8 @@ extension ThemePresetSettings on ThemePreset {
     if (layout == null && values.isEmpty) return null;
     return {
       ...?layout,
+      if (layout != null && layoutElements.isNotEmpty)
+        'elements': layoutElements,
       if (!values.isEmpty) ...{'vars': values.vars, 'flags': values.flags},
     };
   }

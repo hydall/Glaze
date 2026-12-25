@@ -4,10 +4,12 @@ A [chat layout](#info/themes-layouts) rearranges the chat page with HTML
 templates. The app layout covers everything around the chat: the tab bar,
 section captions, bottom sheets, error cards, the way screens change, and
 whole screens. These screens are native Flutter, not HTML, so a theme works
-with them on two levels:
+with them on three levels:
 
 - **Switches** pick how Glaze's own parts look: a floating or a solid tab
   bar, captions in capitals or as written, and so on.
+- **Elements** redraw single parts, such as a settings row or a button,
+  everywhere at once.
 - **Theme widgets** are screens of the theme's own. The theme describes them
   in a small widget language, and Glaze draws them natively, with the
   reader's characters and chats.
@@ -55,6 +57,79 @@ next to the other fields. Both spellings import.
 In the editor, **General → Accent Color → Tab bar** switches `navBar`. The
 other keys are set in the theme file.
 
+## Redraw single elements
+
+`elements` replaces parts of Glaze's interface with widgets of your own,
+wherever they appear. Draw a row once and every settings screen and sheet has
+it, with no need to redraw the screens. The widgets are written in the
+language from "Theme widgets" below.
+
+```json
+"layout": { "app": {
+  "widgets": "layout/widgets.rfwtxt",
+  "elements": { "group": "Group", "row": "Row1" },
+  "screens": { "/menu/settings": { "elements": { "row": "glaze" } } }
+} }
+```
+
+| Element | What it is | `data.element` | Parts | Events |
+|---|---|---|---|---|
+| `appBar` | Every screen's header | `title`, `back` | `leading`, `title`, `actions` (list) | `back`, `title` |
+| `group` | A settings group | `header`, `description`, `caption`, `nested`, `framed` | `icon`, `help`, `trailing`, `items` (list) | — |
+| `subheader` | A caption inside a group | `label` | — | — |
+| `row` | A row of a settings group | `label`, `subtitle`, `value` | `icon`, `badge`, `trailing` | `tap` |
+| `switchRow` | A row with a switch | `label`, `description`, `value`, `enabled` | `include`, `help`, `switch` | `change` |
+| `switch` | The switch itself | `value`, `enabled` | — | `change` |
+| `listItem` | A row of a preset, API or memory list | `title`, `subtitle`, `selected`, `framed` | `leading`, `content`, `badge`, `trailing` | `tap`, `longPress` |
+| `button` | A button | `label`, `tone` (`primary`, `neutral`, `destructive`), `busy`, `expand`, `enabled` | `icon` | `tap` |
+| `tabs` | The tab strip inside a screen | `style` (`pill`, `underline`), `current`, `tabs` (`index`, `label`, `active`) | `icons` (list) | `select {index}` |
+| `error` | An error card | `label`, `message` | — | `copy` |
+
+```
+widget Row1 = Tap(
+  onTap: event "tap" {},
+  child: Padding(padding: [16.0, 12.0], child: Row(children: [
+    Part(name: "icon", size: 20.0, color: data.theme.accent),
+    SizedBox(width: 12.0),
+    Expanded(child: Text(text: data.element.label)),
+    Text(text: data.element.value),
+    Part(name: "trailing"),
+  ])),
+);
+
+widget Group = Column(crossAxisAlignment: "stretch", children: [
+  Text(text: data.element.header),
+  ...for i in data.element.items:
+    Container(
+      margin: [0.0, 4.0],
+      color: data.theme.surfaceHigh,
+      child: Part(name: "items", index: i.index),
+    ),
+]);
+```
+
+- `Part` places a piece Glaze handed the element: its icon, a switch, the
+  rows of a group. A list without `index` is a column; to place the pieces
+  one by one, go through `data.element.<list>` (`index`, `first`, `last`).
+  `size` and `color` restyle an icon. `data.element.has.<part>` is true for
+  parts that are there.
+- `nested` marks a group inside another card, `framed` one inside a desktop
+  window or side panel: neither needs a background of its own. `caption` marks
+  a small accent heading.
+- Besides the events in the table, an element can fire any event from
+  "Events" below.
+- An element reads `theme`, `strings`, `vars` and `screen`, not the library
+  lists.
+- `Original` draws Glaze's own look, so you can wrap an element instead of
+  redrawing it.
+- `appBar` is 56 high and fills its row edge to edge. Give it a background:
+  content scrolls under it.
+- `screens[route].elements` changes elements on one screen; `"glaze"` puts
+  Glaze's own back.
+
+An element Glaze does not know is dropped, and one that names a widget your
+source does not have keeps Glaze's look.
+
 ## Style single screens
 
 `screens` restyles single screens apart from the rest of the app. Each key is
@@ -83,6 +158,7 @@ a screen's route, each value says what changes there:
   `borderOpacity`, `cornerScale`, `noiseOpacity`, `noiseIntensity`,
   `bgNoiseOpacity`, `bgNoiseIntensity`, `bgDim`.
 - `app` takes the switches from the table above.
+- `elements` redraws elements there (see above).
 - `widget` draws one of the theme's widgets in place of the screen (see
   below).
 
@@ -155,7 +231,7 @@ widgets, feeds them the reader's data and does what their buttons ask.
 
 | Key | What it does |
 |-----|--------------|
-| `widgets` | The widget source: one string, or a list of lines. At most 512 KB. |
+| `widgets` | The widget source: one string, a list of lines, or in a theme archive the path of a `.rfwtxt` file (or a list of them). At most 512 KB. |
 | `screens[route].widget` | Draws that widget in place of the screen at `route`. |
 | `pages` | Pages of the theme's own, by name: `{"setup": "SetupPage"}` is opened at `/t/setup`. |
 | `slots` | Parts of Glaze the theme draws itself: `navBar` (the phone's tab bar) and `characterPage` (a character's page). |

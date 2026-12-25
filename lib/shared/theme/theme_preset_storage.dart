@@ -244,6 +244,7 @@ class ThemePresetStorage implements SyncThemePresetStore, ThemePresetStore {
     if (stripped['layoutSettings'] is! String) {
       stripped.remove('layoutSettings');
     }
+    stripped['layoutElements'] = _elementsPart(stripped['layoutElements'], null);
     // What export writes; only known switches survive (app_layout.dart).
     stripped['appLayout'] = GlazeAppLayout.sanitize(stripped['appLayout']);
 
@@ -311,11 +312,61 @@ class ThemePresetStorage implements SyncThemePresetStore, ThemePresetStore {
       ], preset.layoutChromeCss),
       layoutSettings:
           _settingsPart(raw['settings'], archive) ?? preset.layoutSettings,
+      layoutElements: raw['elements'] is Map
+          ? _elementsPart(raw['elements'], archive)
+          : preset.layoutElements,
       appLayout: raw['app'] is Map
-          ? GlazeAppLayout.sanitize(raw['app'])
+          ? GlazeAppLayout.sanitize(_withWidgetFiles(raw['app'] as Map, archive))
           : preset.appLayout,
     );
   }
+
+  static final _elementName = RegExp(r'^[A-Za-z][A-Za-z0-9_-]{0,39}$');
+
+  /// The theme's own template elements, name to markup: each inline or the
+  /// path of a file in the archive, as the layout's other parts.
+  Map<String, dynamic> _elementsPart(Object? raw, Archive? archive) {
+    final out = <String, dynamic>{};
+    if (raw is! Map) return out;
+    for (final e in raw.entries) {
+      if (out.length >= 64) break;
+      final name = e.key;
+      final value = e.value;
+      if (name is! String || value is! String) continue;
+      if (!_elementName.hasMatch(name)) continue;
+      final text = _resolveLayoutText(value, archive);
+      if (text == null || text.length > _maxLayoutPart) continue;
+      out[name] = text;
+    }
+    return out;
+  }
+
+  /// [app] with `widgets` read from the archive: a path there, or a list
+  /// whose entries are paths or lines of source.
+  Map<dynamic, dynamic> _withWidgetFiles(
+    Map<dynamic, dynamic> app,
+    Archive? archive,
+  ) {
+    if (archive == null) return app;
+    Object? read(Object? value) {
+      if (value is! String || !_widgetFile.hasMatch(value.trim())) return value;
+      final entry = _findArchiveFile(archive, value.trim());
+      if (entry == null || !entry.isFile) return '';
+      return utf8.decode(entry.content as List<int>);
+    }
+
+    final widgets = app['widgets'];
+    return {
+      ...app,
+      if (widgets != null)
+        'widgets': widgets is List
+            ? [for (final w in widgets) read(w)]
+            : read(widgets),
+    };
+  }
+
+  /// A widget source file: `layout/widgets.rfwtxt`.
+  static final _widgetFile = RegExp(r'^[\w.\- /]+\.(rfwtxt|rfw|txt)$');
 
   /// The theme's own Chat-screen settings (theme_settings_schema.dart): the
   /// declaration itself, or the path of a JSON file in the archive. Null

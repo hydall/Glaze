@@ -17,15 +17,12 @@ bool shouldKeepWordWhole(String word) =>
 ///
 /// - When [growFontSize] is set above `style.fontSize`, a short name that sits
 ///   on one line at the base size grows up to [growFontSize] while it stays on
-///   one line. When omitted (the Glaze-R K3 cover grid default), short names
+///   one line. When omitted, short names
 ///   keep their base size.
 /// - A long or unbroken name shrinks, down to [minFontSize], until it fits in
 ///   [maxLines] lines of [maxWidth] without any space-delimited word being
 ///   split mid-word. Past that floor it stays at [minFontSize] and the caller
 ///   ellipsizes.
-///
-/// Adapted from upstream `hydall/Glaze` #919 (`65652ab9`) for Glaze-R's K3
-/// cover grid.
 double fitCardNameFontSize({
   required String name,
   required TextStyle style,

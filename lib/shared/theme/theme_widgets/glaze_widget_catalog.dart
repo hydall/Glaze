@@ -23,6 +23,7 @@ import 'glaze_history_widgets.dart';
 import 'glaze_library_widgets.dart';
 import 'glaze_more_widgets.dart';
 import 'glaze_screen_widgets.dart';
+import 'theme_element.dart';
 
 /// The `glaze` library a theme's widgets import: Glaze's own building blocks,
 /// bound to the app's data by id, plus the screen the theme draws over.
@@ -30,6 +31,7 @@ import 'glaze_screen_widgets.dart';
 /// | Widget | Arguments |
 /// |--------|-----------|
 /// | `Original` | — : Glaze's own screen (or chrome part) this widget replaces |
+/// | `Part` | `name`, `index`, `size`, `color` : in an element, a piece it was handed (theme_element.dart) |
 /// | `Tr` | `key`, `args` (list), `count` (picks the plural form), `style`, `textAlign`, `maxLines` : a Glaze string |
 /// | `GlazeScaffold` | `title`, `titleWidget`, `body`, `showBack`, `onBack`, `actions` (list), `flush`, `hideHeader` |
 /// | `GlassSurface` | `child`, `radius`, `padding`, `onTap`, `onLongPress` |
@@ -71,6 +73,12 @@ LocalWidgetLibrary createGlazeWidgets() => LocalWidgetLibrary({
 
 final Map<String, LocalWidgetBuilder> _widgets = {
   'Original': (context, source) => ThemeOriginal.of(context),
+  'Part': (context, source) => ThemePart(
+    name: source.v<String>(['name']) ?? '',
+    index: source.v<int>(['index']),
+    size: source.v<double>(['size']),
+    color: ArgumentDecoders.color(source, ['color']),
+  ),
   'Tr': (context, source) {
     final key = source.v<String>(['key']) ?? '';
     final args = <String>[

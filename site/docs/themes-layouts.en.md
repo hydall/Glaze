@@ -55,6 +55,7 @@ preset, so it imports without an archive.
 | `card` | The inside of every card in the chat drawer. |
 | `tab` | The inside of every drawer tab. |
 | `chromeCss` | The chrome: header, composer and drawer. |
+| `elements` | Your own reusable pieces, by name (see below). |
 | `settings` | The theme's own Chat screen in the editor. |
 
 ## Template syntax
@@ -69,6 +70,8 @@ preset, so it imports without an archive.
 | `<g-icon name="search">` | A named glyph from the built-in icon set. |
 | `<g-icon value="{{icon}}">` | A glyph whose name comes from the data. |
 | `g-action="regenerate"` | A tap does that chat action. |
+| `<g-use element="chip" label="{{name}}">` | Draw one of your own elements here. |
+| `<g-slot></g-slot>` | Inside an element: what was written inside `g-use`. |
 
 Expressions are paths (`swipe.total`), literals, `!`, `==`, `!=`, `<`, `<=`,
 `>`, `>=`, `&&`, `||` and `a ? b : c`. Inside `g-each`, an item's fields are
@@ -79,6 +82,39 @@ Markup is limited to text and layout elements: `div`, `span`, `p`, headings,
 lists, `table`, `button`, `img`, `svg` and its shapes. A `script`, `style`,
 `iframe`, `a`, event handler or `id` is dropped together with its contents.
 Inline `style` may only load `data:` images.
+
+## Your own elements
+
+A piece you need more than once goes under `elements`, next to the
+templates, inline or as a file of the archive:
+
+```json
+"elements": {
+  "panel": "<section class=\"panel {{tone}}\"><h4>{{title}}</h4><g-slot></g-slot></section>",
+  "chip": "layout/chip.html"
+}
+```
+
+Any template of the theme can then draw it:
+
+```html
+<g-use element="panel" title="{{name}}" tone="hot">
+  <g-use element="chip" label="#{{index}}" g-if="index"></g-use>
+  <g-part name="content"></g-part>
+</g-use>
+```
+
+- Attributes of `g-use` are data inside the element. A single `{{…}}` keeps
+  its value (a list, a yes/no, an icon); anything else is text. Write names
+  without a dash: `iconSize`.
+- An element also sees the data of the template it is drawn in.
+- `<g-slot>` is replaced with what is inside `g-use`; its own content shows
+  when there is nothing.
+- `g-if`, `g-else` and `g-each` work on `g-use`. Put `g-action` on an element
+  inside.
+- Elements may use each other, but not themselves. At most 64 per theme.
+- To show an avatar, pass its path alone: `pic="{{avatarUrl}}"`. An address
+  put together from text loads nothing.
 
 ## Messages
 

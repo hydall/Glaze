@@ -101,8 +101,6 @@ double heroMarqueeOffset({
 /// A character's hero name that stays static when it fits and runs as a
 /// horizontal ticker tape when it overflows.
 ///
-/// Adapted from upstream `hydall/Glaze` #919 (`65652ab9`) for Glaze-R's K4
-/// single-page profile:
 /// - Names that fit within [staticMaxLines] without awkward mid-word splits
 ///   stay calm and static.
 /// - Longer or unbroken names run as a looping horizontal ticker tape (respects

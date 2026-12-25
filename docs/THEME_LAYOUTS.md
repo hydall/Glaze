@@ -35,7 +35,8 @@ The engine is `assets/chat_webview/chrome/template.js`; the message side is
 
 Every value is either the path of a file inside the theme archive (`.zip` /
 `.gtheme`) or the markup/CSS itself. A path that is not in the archive is
-ignored, not treated as inline text. The flat spelling also works when a
+ignored, not treated as inline text. `elements` holds the theme's own reusable
+pieces — see [Own elements](#own-elements). The flat spelling also works when a
 `chrome` object is inconvenient:
 
 ```json
@@ -61,6 +62,8 @@ g-each="pins" g-as="pin"       repeat the element for each item
 <g-icon name="search">         a named glyph from chrome/icons.js
 <g-icon value="{{icon}}">      a glyph the data carries
 g-action="regenerate"          a tap on it does that action
+<g-use element="chip" …>       one of the theme's own elements
+<g-slot>                       in an element: what was written inside g-use
 ```
 
 Expressions are paths (`swipe.total`), string and number literals, `!`,
@@ -75,6 +78,39 @@ Allowed markup: common text and layout elements (`div`, `span`, `p`, headings,
 lists, `table`, `button`, `img`, `svg` and its shapes, …). A `script`,
 `style`, `iframe`, `a`, event handler or `id` is dropped, and so is anything
 inside it. Inline `style` may only load `data:` images.
+
+### Own elements
+
+`layout.elements` names pieces of markup of the theme's own (inline or a path
+in the archive, like any part), for every template of the theme to draw:
+
+```json
+"elements": {
+  "panel": "<section class=\"panel {{tone}}\"><h4>{{title}}</h4><g-slot></g-slot></section>",
+  "chip": "layout/chip.html"
+}
+```
+
+```html
+<g-use element="panel" title="{{name}}" tone="hot">
+  <g-use element="chip" g-each="pins" g-as="pin" icon="{{pin.icon}}"></g-use>
+  <g-part name="content"></g-part>
+</g-use>
+```
+
+- Every attribute of `g-use` but `element` is data inside the element. A
+  single `{{expr}}` keeps its value (a list, a yes/no, an icon); anything else
+  is text. Write names without a dash (`iconSize`). An element also reads the data of the template around it.
+- `<g-slot>` draws what is inside the `g-use`, which reads the data where it
+  was written; the slot's own content shows when there is nothing.
+- `g-if`, `g-else` and `g-each` work on `g-use`; `g-action` goes on an element
+  inside. Pieces and actions work inside elements as anywhere else.
+- Elements may use each other. One that uses itself, or a template that comes
+  to more than 5000 nodes, is dropped. A theme has at most 64; names are
+  letters, digits, `-` and `_`.
+- An image `src` accepts an attribute only when it was handed down as a bare
+  path to the app's own URL (`lookupUrl` in `template.js`), so an element
+  cannot put a message into an address.
 
 ## Data and pieces
 
@@ -269,7 +305,7 @@ a value can never carry a `url()` into a stylesheet.
 ## Template
 
 `docs/theme_template/` is a theme to start from: `theme.json`, a message
-template and stylesheets in `layout/`, and `settings.json` — the built-in Chat
+template with an element of its own (`chip`) and stylesheets in `layout/`, and `settings.json` — the built-in Chat
 screen's declaration (the Font, Colors and General tabs) with one more tab of
 the theme's own settings, used by its stylesheets. Zip the folder's contents
 (so `theme.json` is at the root of the archive) and import it.
@@ -347,7 +383,7 @@ preset: it can be edited, exported and shared like any other.
 Everything around the chat — the tab bar, section captions, sheets, error
 cards, page transitions, whole screens — is native Flutter, so a theme cannot
 template it with HTML. `layout.app` (exported as the preset's top-level
-`appLayout`) works on two levels instead. Glaze itself names no layout and no
+`appLayout`) works on three levels instead: switches, elements and screens. Glaze itself names no layout and no
 theme: whatever a theme looks like comes from its own file.
 
 ### Switches
@@ -376,12 +412,88 @@ and needs no provider. Import keeps only known keys with allowed values
 it in the kit widget, and document it here and in
 `site/docs/themes-app-layout.*.md`.
 
+### Elements
+
+`layout.app.elements` replaces parts of the UI kit with the theme's widgets
+(see [Theme screens](#theme-screens-remote-flutter-widgets) for the language)
+wherever Glaze draws them: draw a row once, and every settings screen, sheet
+and theme screen has it. Prefer this over a new switch: a switch is a look
+Glaze has to know, an element is the theme's own.
+
+```json
+"layout": { "app": {
+  "widgets": "layout/widgets.rfwtxt",
+  "elements": { "group": "Group", "row": "Row1" },
+  "screens": { "/menu/settings": { "elements": { "row": "glaze" } } }
+} }
+```
+
+| Element | Kit widget | `data.element` | Parts | Events |
+|---|---|---|---|---|
+| `appBar` | `GlazeAppBar` | `title`, `back` | `leading`, `title`, `actions` (list) | `back`, `title` |
+| `group` | `MenuGroup` | `header`, `description`, `caption`, `nested`, `framed` | `icon`, `help`, `trailing`, `items` (list) | — |
+| `subheader` | `MenuSubHeader` | `label` | — | — |
+| `row` | `MenuItem` | `label`, `subtitle`, `value` | `icon`, `badge`, `trailing` | `tap` |
+| `switchRow` | `MenuSwitchItem` | `label`, `description`, `value`, `enabled` | `include`, `help`, `switch` | `change` |
+| `switch` | `GlazeSwitch` | `value`, `enabled` | — | `change` |
+| `listItem` | `GlazeListItem` | `title`, `subtitle`, `selected`, `framed` | `leading`, `content`, `badge`, `trailing` | `tap`, `longPress` |
+| `button` | `GlazeActionButton` | `label`, `tone` (`primary`, `neutral`, `destructive`), `busy`, `expand`, `enabled` | `icon` | `tap` |
+| `tabs` | `GlazeTabBar` | `style` (`pill`, `underline`), `current`, `tabs` (`index`, `label`, `active`) | `icons` (list) | `select {index}` |
+| `error` | `GlazeErrorBlock` | `label`, `message` | — | `copy` |
+
+```
+widget Row1 = Tap(
+  onTap: event "tap" {},
+  child: Padding(padding: [16.0, 12.0], child: Row(children: [
+    Part(name: "icon", size: 20.0, color: data.theme.accent),
+    SizedBox(width: 12.0),
+    Expanded(child: Text(text: data.element.label)),
+    Text(text: data.element.value),
+    Part(name: "trailing"),
+  ])),
+);
+
+widget Group = Column(crossAxisAlignment: "stretch", children: [
+  Text(text: data.element.header),
+  ...for i in data.element.items:
+    Container(
+      margin: [0.0, 4.0],
+      color: data.theme.surfaceHigh,
+      child: Part(name: "items", index: i.index),
+    ),
+]);
+```
+
+- `Part {name, index, size, color}` places a piece the kit widget was handed.
+  A list without `index` is a column; `data.element.<list>` has an entry
+  (`index`, `first`, `last`) per piece. `size` and `color` are for icons. A
+  part that is not there draws nothing, and `data.element.has.<part>` is true
+  for those that are.
+- `nested` is a group inside another card and `framed` one inside a desktop
+  window or side panel: neither needs a surface of its own. `caption` is a
+  group whose header is a small accent caption.
+- Events not in the table are the common ones (`push`, `set`, `menu`…).
+- Besides `element`, the widget reads `theme`, `strings`, `vars` and `screen`;
+  the library lists are for screens.
+- `Original` is Glaze's own look of that very widget. A kit widget used inside
+  its own element is Glaze's (a `row` built from `MenuItem` does not loop),
+  while what comes in through `Part` is themed as usual.
+- `appBar` is 56 high and fills its row, gutters included; over scrolling
+  content it needs a background of its own.
+- `screens[route].elements` changes them on one screen; `"glaze"` puts
+  Glaze's own back.
+
+Code: `ThemeElement` (`theme_widgets/theme_element.dart`). A kit widget wraps
+its build in one, with its usual look as `classic`, and lists the element in
+`kThemeElements`. A theme without elements costs it a map lookup and no
+provider.
+
 ### Per-screen styling
 
 `layout.app.screens` maps a route pattern (GoRouter `fullPath`:
 `/characters`, `/menu/settings`, `/chat/:charId`) to overrides for that screen:
-`preset` (theme values from `kScreenPresetKeys`), `app` (switches) and
-`widget` (below). `GlazeAppLayout.sanitize` keeps only those keys;
+`preset` (theme values from `kScreenPresetKeys`), `app` (switches),
+`elements` (above) and `widget` (below). `GlazeAppLayout.sanitize` keeps only those keys;
 `GlazeAppLayout` carries them as `screens`.
 
 `ScreenStyleScope` (`lib/shared/theme/screen_style.dart`) applies them: it
@@ -415,7 +527,7 @@ draws them natively. Code: `lib/shared/theme/theme_widgets/`.
 
 | Key | What it does |
 |-----|--------------|
-| `widgets` | The rfw library (`widget Name = ...;`). At most 512 KiB; source that names a URL scheme (`https:`, `file:`…) is dropped whole. |
+| `widgets` | The rfw library (`widget Name = ...;`): inline, a list of lines, or in an archive the path of a `.rfwtxt` file or a list of them. At most 512 KiB; source that names a URL scheme (`https:`, `file:`…) is dropped whole. |
 | `screens[route].widget` | Draws that widget in place of the screen at `route`. |
 | `pages` | The theme's own pages, opened at `/t/<name>` (`kThemePageRoute`). |
 | `slots` | Parts of Glaze the theme draws itself (`kThemeSlots`): `navBar`, `characterPage`. |
@@ -557,7 +669,7 @@ How it is wired:
   (`compact`, `medium`, `expanded`), `top` and `bottom`. rfw has no arithmetic, string joins or list indexing, so
   these cover what a screen needs of them.
 
-To give themes more: add a widget to `glaze_widget_catalog.dart`, a value to
+To give themes more: make a kit widget an element (above), add a widget to `glaze_widget_catalog.dart`, a value to
 `theme_widget_data.dart`, an event to `ThemeWidgetActions`, or a slot to
 `kThemeSlots` and the widget that draws it. Keep data plain (ids, names,
 numbers) and actions behind events, and document it here and in

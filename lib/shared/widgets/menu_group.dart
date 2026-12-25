@@ -12,6 +12,7 @@ import 'help_tip.dart';
 import 'glaze_slider.dart';
 import 'glaze_switch.dart';
 import '../theme/app_layout.dart';
+import '../theme/theme_widgets/theme_element.dart';
 import '../theme/ui_scale.dart';
 
 enum MenuGroupHeaderVariant { standard, accentCaps }
@@ -300,7 +301,29 @@ class MenuGroup extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ThemeElement(
+    name: 'group',
+    classic: _classic,
+    data: () => {
+      'header': header ?? '',
+      'description': description ?? '',
+      'caption': headerVariant == MenuGroupHeaderVariant.accentCaps,
+      // Inside another card, and inside a frame the desktop draws: no
+      // surface of its own there.
+      'nested': MenuGroupNesting.of(context) != null,
+      'framed':
+          DetachedShellHost.drawsChrome(context) || inSidebarPanel(context),
+    },
+    parts: () => {
+      'icon':
+          headerIconWidget ?? (headerIcon == null ? null : Icon(headerIcon)),
+      'help': helpTerm == null ? null : HelpTip(term: helpTerm!),
+      'trailing': headerTrailing,
+      'items': items,
+    },
+  );
+
+  Widget _classic(BuildContext context) {
     final hasItems = items.isNotEmpty;
     final quiet = menuGroupsQuiet(context);
     final separator = Border(
@@ -467,7 +490,13 @@ class MenuSubHeader extends StatelessWidget {
   const MenuSubHeader(this.label, {super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ThemeElement(
+    name: 'subheader',
+    classic: _classic,
+    data: () => {'label': label},
+  );
+
+  Widget _classic(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
       child: Text(
@@ -518,7 +547,30 @@ class _MenuItemState extends State<MenuItem> {
   bool _pressed = false;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ThemeElement(
+    name: 'row',
+    classic: _classic,
+    data: () => {
+      'label': widget.label,
+      'subtitle': widget.subtitle ?? '',
+      'value': widget.value ?? '',
+    },
+    parts: () => {
+      'icon':
+          widget.iconWidget ??
+          (widget.icon == null ? null : Icon(widget.icon)),
+      'badge': widget.badge,
+      'trailing': widget.trailing,
+    },
+    on: () => {
+      'tap': (_) {
+        Haptics.selectionClick();
+        widget.onTap();
+      },
+    },
+  );
+
+  Widget _classic(BuildContext context) {
     final quiet = menuGroupsQuiet(context);
     final row = _row(context, quiet: quiet);
     if (quiet) {
@@ -645,6 +697,42 @@ class MenuSwitchItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final enabled = included ?? true;
+    return ThemeElement(
+      name: 'switchRow',
+      classic: _classic,
+      data: () => {
+        'label': label,
+        'description': description ?? '',
+        'value': value,
+        'enabled': enabled,
+      },
+      parts: () => {
+        'include': included == null
+            ? null
+            : _ParameterIncludeSwitch(
+                value: included!,
+                onChanged: onIncludedChanged!,
+              ),
+        'help': helpTerm == null ? null : HelpTip(term: helpTerm!),
+        'switch': GlazeSwitch(
+          value: value,
+          onChanged: enabled ? onChanged : null,
+          activeColor: activeColor,
+        ),
+      },
+      on: () => {
+        'change': !enabled
+            ? null
+            : (_) {
+                Haptics.selectionClick();
+                onChanged(!value);
+              },
+      },
+    );
+  }
+
+  Widget _classic(BuildContext context) {
     final quiet = menuGroupsQuiet(context);
     return InkWell(
       mouseCursor: SystemMouseCursors.click,

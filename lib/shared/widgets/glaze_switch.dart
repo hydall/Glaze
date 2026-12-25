@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/theme_widgets/theme_element.dart';
 import '../../core/platform/haptics.dart';
 
 /// The app's switch, tinted with the active theme's accent.
@@ -24,7 +25,21 @@ class GlazeSwitch extends StatelessWidget {
   final Color? activeColor;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ThemeElement(
+    name: 'switch',
+    classic: _classic,
+    data: () => {'value': value, 'enabled': onChanged != null},
+    on: () => {
+      'change': onChanged == null
+          ? null
+          : (_) {
+              Haptics.selectionClick();
+              onChanged!(!value);
+            },
+    },
+  );
+
+  Widget _classic(BuildContext context) {
     final active = activeColor ?? context.cs.primary;
     return Switch(
       value: value,

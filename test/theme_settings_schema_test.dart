@@ -286,6 +286,7 @@ void main() {
       expect(preset.settingsSchema!.tabs.length, 4);
       final payload = preset.messageLayoutPayload!;
       expect(payload['message'], contains('theme.compact'));
+      expect((payload['elements'] as Map)['chip'], contains('g-slot'));
       expect((payload['vars'] as Map)['card-edge'], '#C42A4A');
       expect(payload['flags'], contains('edge-left'));
 

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/utils/error_format.dart';
 import '../theme/app_layout.dart';
+import '../theme/theme_widgets/theme_element.dart';
 import '../theme/ui_scale.dart';
 
 /// Inline error box mirroring the chat's `.error-window` (see
@@ -31,7 +32,19 @@ class GlazeErrorBlock extends StatelessWidget {
   static const _text = Color(0xFFFFB3B3);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ThemeElement(
+    name: 'error',
+    classic: _classic,
+    data: () => {
+      'label': label ?? 'error_source_generic'.tr(),
+      'message': message,
+    },
+    on: () => {
+      'copy': (_) => Clipboard.setData(ClipboardData(text: message)),
+    },
+  );
+
+  Widget _classic(BuildContext context) {
     if (GlazeAppLayout.of(context).errors == AppErrorStyle.calm) {
       return _buildCalm(context);
     }
