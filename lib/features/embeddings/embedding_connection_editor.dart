@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/llm/embedding_model_order.dart';
 import '../../core/llm/model_fetcher.dart';
 import '../../core/llm/transport/endpoint_normalizer.dart';
 import '../../core/llm/transport/endpoint_preview.dart';
@@ -14,6 +15,7 @@ import '../../core/services/api_connection_tester.dart';
 import '../../core/state/lorebook_embedding_provider.dart';
 import '../../core/utils/error_format.dart';
 import '../../shared/theme/app_colors.dart';
+import '../../shared/widgets/glaze_action_button.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_error_dialog.dart';
 import '../../shared/widgets/glaze_spinner.dart';
@@ -24,6 +26,7 @@ import '../settings/api_config_draft.dart';
 import '../settings/api_list_provider.dart';
 import '../settings/widgets/connection_status.dart';
 import 'embedding_preset_sheet.dart';
+import 'widgets/embedding_defaults.dart';
 
 /// The embedding connection of the active embedding preset: the preset pill
 /// with its connection badge, and the fields the preset holds.
@@ -31,7 +34,17 @@ import 'embedding_preset_sheet.dart';
 /// Edits are saved on a debounce and flushed on every way out, onto the
 /// embedding preset only — the chat presets are never written from here.
 class EmbeddingConnectionEditor extends ConsumerStatefulWidget {
-  const EmbeddingConnectionEditor({super.key});
+  /// Groups shown between the connection and the Advanced section.
+  final List<Widget> groups;
+
+  /// Groups folded into the Advanced section, after the preset's own limits.
+  final List<Widget> advancedGroups;
+
+  const EmbeddingConnectionEditor({
+    super.key,
+    this.groups = const [],
+    this.advancedGroups = const [],
+  });
 
   @override
   ConsumerState<EmbeddingConnectionEditor> createState() =>
@@ -62,6 +75,10 @@ class _EmbeddingConnectionEditorState
   /// The LLM preset "Use LLM API" borrows its endpoint from. Empty means
   /// "whichever connection the chat is on".
   String _llmPresetId = '';
+
+  /// Remounts the advanced groups after a reset, so their fields show the
+  /// values they were reset to.
+  int _resetCount = 0;
 
   bool _showApiKey = false;
   bool _isLoadingModels = false;
@@ -245,8 +262,8 @@ class _EmbeddingConnectionEditorState
               placeholder: 'My embeddings',
             ),
             MenuSwitchItem(
-              label: 'search_type_vector'.tr(),
-              description: 'settings_enable_vector_desc'.tr(),
+              label: 'embeddings_enable'.tr(),
+              description: 'embeddings_enable_desc'.tr(),
               value: _enabled,
               onChanged: (v) {
                 setState(() => _enabled = v);
@@ -261,8 +278,58 @@ class _EmbeddingConnectionEditorState
             if (_enabled) ..._buildConnectionItems(chatPresets),
           ],
         ),
+        ...widget.groups,
+        if (_enabled) _buildAdvancedSection(),
       ],
     );
+  }
+
+  /// Limits and thresholds whose defaults suit most models.
+  Widget _buildAdvancedSection() {
+    return MenuCollapsibleSection(
+      label: 'section_advanced'.tr(),
+      description: 'embeddings_advanced_desc'.tr(),
+      children: [
+        MenuGroup(
+          header: 'embeddings_connection'.tr(),
+          items: [
+            MenuFieldItem(
+              label: 'settings_max_tokens_chunk'.tr(),
+              controller: _chunkTokensCtrl,
+              placeholder: '512',
+              keyboardType: TextInputType.number,
+            ),
+            MenuFieldItem(
+              label: 'settings_embedding_requests_per_minute'.tr(),
+              controller: _requestsPerMinuteCtrl,
+              placeholder: '50',
+              keyboardType: TextInputType.number,
+            ),
+          ],
+        ),
+        for (final (i, group) in widget.advancedGroups.indexed)
+          KeyedSubtree(key: ValueKey((_resetCount, i)), child: group),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: GlazeActionButton(
+            icon: Icons.restart_alt_rounded,
+            label: 'action_reset'.tr(),
+            tone: GlazeActionTone.neutral,
+            expand: true,
+            onTap: _resetAdvanced,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _resetAdvanced() async {
+    if (!await confirmEmbeddingDefaults(context) || !mounted) return;
+    const defaults = ApiConfig(id: '');
+    _chunkTokensCtrl.text = '${defaults.embeddingMaxChunkTokens}';
+    _requestsPerMinuteCtrl.text = '${defaults.embeddingRequestsPerMinute}';
+    resetAdvancedVectorSettings(ref);
+    setState(() => _resetCount++);
   }
 
   Widget _buildTopControls(List<ApiConfig> presets, ApiConfig? config) {
@@ -335,18 +402,6 @@ class _EmbeddingConnectionEditorState
         ),
       ],
       _buildModelField(),
-      MenuFieldItem(
-        label: 'settings_max_tokens_chunk'.tr(),
-        controller: _chunkTokensCtrl,
-        placeholder: '512',
-        keyboardType: TextInputType.number,
-      ),
-      MenuFieldItem(
-        label: 'settings_embedding_requests_per_minute'.tr(),
-        controller: _requestsPerMinuteCtrl,
-        placeholder: '50',
-        keyboardType: TextInputType.number,
-      ),
     ];
   }
 
@@ -503,7 +558,7 @@ class _EmbeddingConnectionEditorState
       if (_fetchedModels.isEmpty) return;
     }
     if (!mounted) return;
-    final models = List<String>.from(_fetchedModels);
+    final models = embeddingModelsFirst(_fetchedModels);
     final current = _modelCtrl.text.trim();
     // A model typed by hand stays selectable.
     if (current.isNotEmpty && !models.contains(current)) {

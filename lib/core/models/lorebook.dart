@@ -113,6 +113,11 @@ abstract class LorebookGlobalSettings with _$LorebookGlobalSettings {
     @Default(0.45) double vectorThreshold,
     @Default(10) int vectorTopK,
 
+    /// How many of the latest chat messages the semantic pass builds its
+    /// query from. Separate from [scanDepth], which only bounds the keyword
+    /// scan: a long query dilutes the vector, a long key scan does not.
+    @Default(5) int vectorScanDepth,
+
     /// Semantic fallback for keyless entries (Marinara analog). Entries
     /// with no `keys` and no `secondaryKeys` cannot activate via keyword
     /// scan; this fallback activates them via cosine similarity against
@@ -178,6 +183,10 @@ abstract class LorebookSettings with _$LorebookSettings {
     /// sync payload written by an older build still round-trips; its editor
     /// was removed.
     @Default(65) int keywordVectorSplit,
+
+    /// Not read by anything: the query is shared by every active book, so its
+    /// window is [LorebookGlobalSettings.vectorScanDepth]. This field never had
+    /// an editor and stays so stored books still round-trip.
     @Default(5) int vectorScanDepth,
     @Default(true) bool vectorSearchEnabled,
     @Default(true) bool keySearchEnabled,

@@ -13,6 +13,7 @@ import '../settings/api_list_provider.dart';
 import 'embedding_connection_editor.dart';
 import 'embedding_preset_sheet.dart';
 import 'widgets/vector_rebuild_group.dart';
+import 'widgets/vector_rebuild_options_group.dart';
 import 'widgets/vector_search_group.dart';
 
 /// Everything about embeddings in one place: the embedding connection (a
@@ -85,8 +86,14 @@ class _EmbeddingsScreenState extends ConsumerState<EmbeddingsScreen> {
           bottom: MediaQuery.paddingOf(context).bottom + 16,
         ),
         children: [
-          const EmbeddingConnectionEditor(),
-          if (available) ...const [VectorSearchGroup(), VectorRebuildGroup()],
+          EmbeddingConnectionEditor(
+            groups: available
+                ? const [VectorSearchGroup(), VectorRebuildGroup()]
+                : const [],
+            advancedGroups: available
+                ? const [VectorSearchLimitsGroup(), VectorRebuildOptionsGroup()]
+                : const [],
+          ),
         ],
       ),
     );

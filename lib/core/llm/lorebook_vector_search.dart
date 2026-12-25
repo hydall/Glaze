@@ -63,7 +63,6 @@ class LorebookVectorSearch {
 
     var effectiveThreshold = settings.vectorThreshold;
     var effectiveTopK = overrideTopK ?? settings.vectorTopK;
-    int? configuredScanDepth;
     for (final lb in activeLorebooks) {
       final lbSettings = lb.settings;
       if (lbSettings != null) {
@@ -73,13 +72,9 @@ class LorebookVectorSearch {
         if (lbSettings.vectorTopK > effectiveTopK) {
           effectiveTopK = lbSettings.vectorTopK;
         }
-        if (configuredScanDepth == null ||
-            lbSettings.vectorScanDepth > configuredScanDepth) {
-          configuredScanDepth = lbSettings.vectorScanDepth;
-        }
       }
     }
-    final effectiveScanDepth = configuredScanDepth ?? 5;
+    final effectiveScanDepth = settings.vectorScanDepth;
 
     final vectorEntries = <(LorebookEntry, String)>[];
     // Semantic fallback pool for keyless entries (Marinara analog). Entries

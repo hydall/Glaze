@@ -246,10 +246,15 @@ void main() {
           id: 'lb',
           name: 'Book',
           entries: [entry],
-          settings: LorebookSettings(vectorScanDepth: 2),
+          // A stored book value has no editor and must not widen the window.
+          settings: LorebookSettings(vectorScanDepth: 5),
         ),
       ],
-      const LorebookGlobalSettings(searchType: 'vector', vectorThreshold: 0),
+      const LorebookGlobalSettings(
+        searchType: 'vector',
+        vectorThreshold: 0,
+        vectorScanDepth: 2,
+      ),
       const EmbeddingConfig(endpoint: 'test', model: 'test'),
     );
 

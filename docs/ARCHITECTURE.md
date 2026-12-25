@@ -986,7 +986,8 @@ with no error to show for it.
   entries are in no pool, and the indexer purges any embedding an excluded
   entry still carries.
 - **Query.** The chat text, never the keys: a focused query (current text plus
-  the recent *user* messages within `vectorScanDepth`) and a wider one (the
+  the recent *user* messages within the global `vectorScanDepth` — not
+  `scanDepth`, which bounds the keyword scan only) and a wider one (the
   same window, both roles), each stripped of HTML tags, `(OOC: …)` and base64
   images. Keys re-enter only as the hybrid boost on top of the cosine score —
   entry title in the query, key overlap, retrieval-hint token overlap.
