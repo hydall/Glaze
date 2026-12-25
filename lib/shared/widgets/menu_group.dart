@@ -11,6 +11,7 @@ import 'glow_ripple.dart';
 import 'help_tip.dart';
 import 'glaze_slider.dart';
 import 'glaze_switch.dart';
+import '../theme/app_layout.dart';
 import '../theme/ui_scale.dart';
 
 enum MenuGroupHeaderVariant { standard, accentCaps }
@@ -20,7 +21,19 @@ enum MenuGroupHeaderVariant { standard, accentCaps }
 /// chrome) or a right-sidebar panel. A card there reads as a card inside a
 /// card, so groups render as plain runs of rows with a rule under each.
 bool menuGroupsFlat(BuildContext context) =>
-    DetachedShellHost.drawsChrome(context) || inSidebarPanel(context);
+    menuGroupsQuiet(context) ||
+    DetachedShellHost.drawsChrome(context) ||
+    inSidebarPanel(context);
+
+/// Whether the theme runs settings groups quiet ([GlazeAppLayout.groups]):
+/// no cards, a faint hairline between rows, labels in the text colour and
+/// icons in the accent.
+bool menuGroupsQuiet(BuildContext context) =>
+    GlazeAppLayout.of(context).groups == AppGroupStyle.quiet;
+
+/// The rule between rows of a quiet group.
+Color quietMenuHairline(BuildContext context) =>
+    context.cs.onSurface.withValues(alpha: 0.07);
 
 // ── Collapsible section ────────────────────────────────────────────────────────
 
@@ -289,16 +302,32 @@ class MenuGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasItems = items.isNotEmpty;
+    final quiet = menuGroupsQuiet(context);
+    final separator = Border(
+      bottom: BorderSide(color: quietMenuHairline(context)),
+    );
     final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: quiet
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.start,
       children: [
         if (header != null) _buildHeader(context, hasItems: hasItems),
-        ...items,
+        if (quiet)
+          for (final (index, item) in items.indexed)
+            index < items.length - 1
+                ? DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(border: separator),
+                    child: item,
+                  )
+                : item
+        else
+          ...items,
         // The trailing gap only separates the last row from the card's bottom
         // edge. An items-less group (the Catalog master switch, say) has no
         // row to separate from, and its header already carries the matching
         // bottom padding — the gap would only pad the hint's own line twice.
-        if (hasItems) const SizedBox(height: 6),
+        if (hasItems && !quiet) const SizedBox(height: 6),
       ],
     );
 
@@ -309,9 +338,11 @@ class MenuGroup extends StatelessWidget {
     if (nesting != null) {
       return DecoratedBox(
         decoration: BoxDecoration(
-          border: nesting.showDivider
-              ? Border(bottom: BorderSide(color: context.cs.outlineVariant))
-              : null,
+          border: !nesting.showDivider
+              ? null
+              : quiet
+              ? separator
+              : Border(bottom: BorderSide(color: context.cs.outlineVariant)),
         ),
         child: body,
       );
@@ -321,6 +352,9 @@ class MenuGroup extends StatelessWidget {
     // group that keeps its own card reads as a card inside a card. There it
     // runs edge to edge — no side gutters, no left/right edges, no rounding —
     // and only the rule under it separates one group from the next.
+    // Quiet, a group is its rows and nothing else: the space under its
+    // header is what parts it from the next.
+    if (quiet) return Material(type: MaterialType.transparency, child: body);
     if (menuGroupsFlat(context)) {
       return FlatGroupSurface(child: body);
     }
@@ -342,6 +376,11 @@ class MenuGroup extends StatelessWidget {
 
   Widget _buildHeader(BuildContext context, {required bool hasItems}) {
     final isAccentCaps = headerVariant == MenuGroupHeaderVariant.accentCaps;
+    // A sentence-case layout keeps the accent caption but not the capitals.
+    final quietHeading = !isAccentCaps && menuGroupsQuiet(context);
+    final caps =
+        isAccentCaps &&
+        GlazeAppLayout.of(context).headers == AppHeaderCase.upper;
     // With rows below, the header only needs a hairline gap before them, and
     // the hint sits tight under the title. Without rows the header *is* the
     // group, so it takes a full bottom pad to mirror the 16pt top — otherwise
@@ -375,14 +414,21 @@ class MenuGroup extends StatelessWidget {
                     ],
                     Flexible(
                       child: Text(
-                        isAccentCaps ? header!.toUpperCase() : header!,
+                        caps ? header!.toUpperCase() : header!,
                         style: TextStyle(
                           color: isAccentCaps
                               ? context.cs.primary
                               : context.cs.onSurface,
-                          fontWeight: FontWeight.w700,
-                          fontSize: isAccentCaps ? 13 : 18,
-                          letterSpacing: isAccentCaps ? 0.3 : null,
+                          // Quiet, a plain heading is lighter and set tight.
+                          fontWeight: quietHeading
+                              ? FontWeight.w500
+                              : FontWeight.w700,
+                          fontSize: isAccentCaps ? (caps ? 13 : 14) : 18,
+                          letterSpacing: caps
+                              ? 0.3
+                              : quietHeading
+                              ? -0.45
+                              : null,
                         ),
                       ),
                     ),
@@ -473,6 +519,18 @@ class _MenuItemState extends State<MenuItem> {
 
   @override
   Widget build(BuildContext context) {
+    final quiet = menuGroupsQuiet(context);
+    final row = _row(context, quiet: quiet);
+    if (quiet) {
+      return InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        onTap: () {
+          Haptics.selectionClick();
+          widget.onTap();
+        },
+        child: row,
+      );
+    }
     return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) {
@@ -481,7 +539,12 @@ class _MenuItemState extends State<MenuItem> {
         widget.onTap();
       },
       onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedContainer(
+      child: row,
+    ));
+  }
+
+  Widget _row(BuildContext context, {required bool quiet}) {
+    return AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         color: _pressed
             ? context.cs.primary.withValues(alpha: 0.08)
@@ -492,7 +555,11 @@ class _MenuItemState extends State<MenuItem> {
             if (widget.iconWidget != null)
               SizedBox(width: 22, height: 22, child: widget.iconWidget)
             else if (widget.icon != null)
-              Icon(widget.icon, size: 22, color: const Color(0xFF99A2AD)),
+              Icon(
+                widget.icon,
+                size: 22,
+                color: quiet ? context.cs.primary : const Color(0xFF99A2AD),
+              ),
             if (widget.icon != null || widget.iconWidget != null)
               const SizedBox(width: 16),
             Expanded(
@@ -502,9 +569,11 @@ class _MenuItemState extends State<MenuItem> {
                   Text(
                     widget.label,
                     style: TextStyle(
-                      color: context.cs.onSurfaceVariant,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
+                      color: quiet
+                          ? context.cs.onSurface
+                          : context.cs.onSurfaceVariant,
+                      fontSize: quiet ? 15 : 16,
+                      fontWeight: quiet ? FontWeight.w500 : FontWeight.w400,
                     ),
                   ),
                   if (widget.badge != null) ...[
@@ -541,8 +610,7 @@ class _MenuItemState extends State<MenuItem> {
               const SizedBox(width: 4),
           ],
         ),
-      ),
-    ));
+      );
   }
 }
 
@@ -577,6 +645,7 @@ class MenuSwitchItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final quiet = menuGroupsQuiet(context);
     return InkWell(
       mouseCursor: SystemMouseCursors.click,
       onTap: included ?? true
@@ -607,9 +676,13 @@ class MenuSwitchItem extends StatelessWidget {
                         child: Text(
                           label,
                           style: TextStyle(
-                            color: context.cs.onSurfaceVariant,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w400,
+                            color: quiet
+                                ? context.cs.onSurface
+                                : context.cs.onSurfaceVariant,
+                            fontSize: quiet ? 13 : 16,
+                            fontWeight: quiet
+                                ? FontWeight.w500
+                                : FontWeight.w400,
                           ),
                         ),
                       ),
@@ -712,6 +785,13 @@ class MenuFieldItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final quiet = menuGroupsQuiet(context);
+    final radius = quiet
+        ? const BorderRadius.all(Radius.circular(10))
+        : context.glazeBorderRadius(12);
+    final outline = quiet
+        ? context.cs.onSurface.withValues(alpha: 0.10)
+        : context.cs.outlineVariant;
     final input = Row(
       crossAxisAlignment: expands
           ? CrossAxisAlignment.stretch
@@ -743,15 +823,15 @@ class MenuFieldItem extends StatelessWidget {
               fillColor: context.inputFill,
               suffixIcon: suffix,
               border: OutlineInputBorder(
-                borderRadius: context.glazeBorderRadius(12),
-                borderSide: BorderSide(color: context.cs.outlineVariant),
+                borderRadius: radius,
+                borderSide: BorderSide(color: outline),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: context.glazeBorderRadius(12),
-                borderSide: BorderSide(color: context.cs.outlineVariant),
+                borderRadius: radius,
+                borderSide: BorderSide(color: outline),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: context.glazeBorderRadius(12),
+                borderRadius: radius,
                 borderSide: BorderSide(
                   color: context.cs.primary.withValues(alpha: 0.5),
                   width: 1.5,

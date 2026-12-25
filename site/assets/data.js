@@ -590,6 +590,12 @@ window.GLAZE = {
           lead: { ru: 'Шаблоны сообщений, шапки и поля ввода, стили и собственные настройки темы.', en: 'Message, header and composer templates, styles, and the theme\'s own settings.' },
         },
         {
+          slug: 'themes-app-layout',
+          icon: 'space_dashboard',
+          title: { ru: 'Раскладка приложения', en: 'App layout' },
+          lead: { ru: 'Вид экранов вокруг чата и собственные экраны темы: переключатели, стиль отдельных экранов и виджеты темы.', en: 'How the screens around the chat look, and a theme's own screens: switches, per-screen styling and theme widgets.' },
+        },
+        {
           slug: 'themes-tavo',
           icon: 'swap_horiz',
           title: { ru: 'Темы Tavo', en: 'Tavo themes' },

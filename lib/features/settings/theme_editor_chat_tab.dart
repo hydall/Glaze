@@ -319,10 +319,11 @@ class _ChatRows {
           _FontModeRow(
             label: label ?? 'tab_font'.tr(),
             mode: preset.chatFontMode,
-            modes: const ['ui', 'glaze', 'system', 'custom', 'google'],
+            modes: const ['ui', 'glaze', 'geist', 'system', 'custom', 'google'],
             modeLabels: [
               'theme_font_same_as_ui'.tr(),
               'theme_font_glaze'.tr(),
+              'theme_font_geist'.tr(),
               'theme_font_system'.tr(),
               'theme_font_custom'.tr(),
               'theme_font_google'.tr(),

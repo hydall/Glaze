@@ -33,6 +33,7 @@ import '../../extensions/providers/extension_presets_provider.dart';
 import '../../extensions/providers/extensions_settings_provider.dart';
 import '../../plugins/providers/plugin_library_provider.dart';
 import '../../plugins/widgets/plugin_action_cards.dart';
+import '../../settings/app_features_provider.dart';
 
 class MagicDrawerPanel extends ConsumerStatefulWidget {
   final String charId;
@@ -99,9 +100,15 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
   /// The catalog minus whatever the current layout hides. Composer pins still
   /// resolve against the full [_allItems], so a hidden card can stay pinned.
   List<MagicDrawerItemDef> _visibleItems(BuildContext context) {
-    if (!isDesktopLayout(context)) return _allItems;
+    // Switched off in Settings → Features.
+    final hiddenIds = ref.read(hiddenToolIdsProvider);
+    final desktop = isDesktopLayout(context);
     return _allItems
-        .where((item) => !_desktopHiddenIds.contains(item.id))
+        .where(
+          (item) =>
+              !hiddenIds.contains(item.id) &&
+              !(desktop && _desktopHiddenIds.contains(item.id)),
+        )
         .toList();
   }
 
@@ -440,6 +447,7 @@ class _MagicDrawerPanelState extends ConsumerState<MagicDrawerPanel> {
           in ref.watch(composerPinsProvider).value ?? const <ComposerPin>[])
         if (pin.kind == ComposerPinKind.tool) pin.refId,
     };
+    ref.watch(hiddenToolIdsProvider);
     final defs = _visibleItems(context);
     final items = _displayItems(defs, extSettings, extPresets, pinnedIds);
     final canAdd = _canAddMore(defs);

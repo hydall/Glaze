@@ -15,6 +15,7 @@ import 'sidebar_drag_handle.dart';
 import 'sidebar_resizer.dart';
 import 'sidebar_sheet_provider.dart';
 import 'sidebar_tool_panels.dart';
+import '../../../features/settings/app_features_provider.dart';
 
 /// Width of the icon strip that sits beside an open panel — Vue's
 /// `.magic-drawer-sidebar.icon-only.left-icon-strip`.
@@ -323,12 +324,13 @@ class _DesktopRightSidebarState extends ConsumerState<DesktopRightSidebar>
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final tool in sidebarTools)
-              MagicDrawerStripIcon(
-                icon: tool.icon,
-                label: tool.label(),
-                active: activeId == tool.id,
-                onTap: () => togglePanelInRightSidebar(ref, tool.panel),
-              ),
+              if (!ref.watch(hiddenToolIdsProvider).contains(tool.id))
+                MagicDrawerStripIcon(
+                  icon: tool.icon,
+                  label: tool.label(),
+                  active: activeId == tool.id,
+                  onTap: () => togglePanelInRightSidebar(ref, tool.panel),
+                ),
           ],
         ),
       ),

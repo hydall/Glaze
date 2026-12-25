@@ -28,6 +28,7 @@ import 'desktop_active_surface_provider.dart';
 import 'desktop_floating_provider.dart';
 import 'desktop_window_chrome.dart';
 import 'desktop_window_geometry.dart';
+import '../../../features/settings/features_screen.dart';
 
 /// Size a floating window opens at — Vue's `WindowView`: 620px wide, 82% of
 /// the window tall (capped by [defaultWindowRect]).
@@ -357,6 +358,7 @@ String desktopWindowTitle(String viewId) => switch (desktopViewName(viewId)) {
   'theme-settings' => 'theme_presets'.tr(),
   'theme-editor' => 'theme_edit_theme'.tr(),
   'third-party-providers' => 'third_party_providers_title'.tr(),
+  'features' => 'features_title'.tr(),
   'plugins' || 'plugin-detail' => 'plugins_title'.tr(),
   'plugin-history' => 'plugins_history_title'.tr(),
   'character-editor' => 'action_edit_character'.tr(),
@@ -378,6 +380,7 @@ IconData _windowIcon(String viewId) => switch (desktopViewName(viewId)) {
   'theme-settings' => Icons.palette_rounded,
   'theme-editor' => Icons.format_paint_rounded,
   'third-party-providers' => Icons.extension_rounded,
+  'features' => Icons.tune_rounded,
   'plugins' || 'plugin-detail' => Icons.widgets_rounded,
   'plugin-history' => Icons.history_rounded,
   'character-editor' => Icons.person_rounded,
@@ -405,6 +408,7 @@ Widget desktopWindowContent(String viewId) {
     'theme-settings' => const ThemePresetScreen(),
     'theme-editor' => const ThemeEditorScreen(),
     'third-party-providers' => const ThirdPartyProvidersScreen(),
+    'features' => const FeaturesScreen(),
     'plugins' => const PluginsScreen(),
     'plugin-detail' => PluginDetailScreen(
       pluginId: view.queryParameters['id'] ?? '',

@@ -12,6 +12,7 @@ enum OnboardingSlideType {
   dataImport,
   layout,
   notifications,
+  setup,
   guides,
   allSet,
 }
@@ -96,6 +97,14 @@ const _allOnboardingSlides = <OnboardingSlideData>[
     title: 'onboarding_notifications_title',
     desc: 'onboarding_notifications_slide_desc',
     icon: Icons.notifications_active_outlined,
+  ),
+  // How experienced the reader is and which features they want, next to the
+  // guides question: both shape what the app shows on the first launch.
+  OnboardingSlideData(
+    type: OnboardingSlideType.setup,
+    title: 'onboarding_setup_title',
+    desc: 'onboarding_setup_desc',
+    icon: Icons.tune_rounded,
   ),
   // Last before the finish: the guides it offers start right after it, on the
   // tabs the reader is about to land on.

@@ -3,6 +3,9 @@
 
 # Header
 arrow_back_ios_new_rounded
+arrow_back_rounded
+description_outlined
+cloud_outlined
 search
 search_rounded
 close

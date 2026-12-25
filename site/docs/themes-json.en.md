@@ -94,6 +94,7 @@ those for you when you pick a file.
 |-------|---------|
 | `layout` | Templates, stylesheets and the Chat-screen declaration. Covered in [Chat layout](#info/themes-layouts). |
 | `themeValues` | The reader's values for the theme's own settings. Export writes them; there is rarely a reason to author them by hand. |
+| `appLayout` | The app layout around the chat: tab bar, captions, sheets, errors, transitions, per-screen styling and the theme's own screens. A theme file may also write it as `layout.app`. Covered in [App layout](#info/themes-app-layout). |
 
 ## A theme with a background
 

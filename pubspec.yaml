@@ -53,6 +53,7 @@ dependencies:
   window_manager: ^0.5.2
   unorm_dart: ^0.3.2
   ffi: ^2.1.0
+  rfw: ^2.0.0
 
 dev_dependencies:
   flutter_test:
@@ -85,6 +86,9 @@ flutter:
     - family: Inter
       fonts:
         - asset: assets/fonts/InterVariable.ttf
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/geist/GeistVariable.ttf
 
 
 dependency_overrides:

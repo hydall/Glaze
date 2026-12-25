@@ -301,11 +301,11 @@ jobs:
             "--dart-define=DATACAT_CLIENT_ID=${{ vars.DATACAT_CLIENT_ID }}"
           )
           # Universal: one file that runs on every ARM phone, 32- and 64-bit.
-          flutter build apk --release --no-pub \
+          flutter build apk --release --no-pub --no-tree-shake-icons \
             --target-platform android-arm,android-arm64 "${DEFINES[@]}"
           # Per-ABI: same coverage, roughly half the download, for people who
           # pick their ABI (or use an updater that picks it for them).
-          flutter build apk --release --no-pub --split-per-abi \
+          flutter build apk --release --no-pub --no-tree-shake-icons --split-per-abi \
             --target-platform android-arm,android-arm64 "${DEFINES[@]}"
 
       - name: Rename APKs
@@ -538,7 +538,7 @@ jobs:
 
       - name: Build iOS (release, no signing)
         run: |
-          flutter build ios --release --no-codesign --no-pub \
+          flutter build ios --release --no-codesign --no-pub --no-tree-shake-icons \
             "--dart-define=APP_VERSION=${{ needs.metadata.outputs.version }}" \
             "--dart-define=BUILD_DATE=${{ needs.metadata.outputs.build_date }}" \
             "--dart-define=BUILD_BRANCH=${{ needs.metadata.outputs.build_branch }}" \

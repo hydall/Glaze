@@ -14,6 +14,7 @@ import 'glaze_sheet.dart';
 import 'glaze_text_field.dart';
 import 'menu_group.dart';
 import 'top_edge_blur.dart';
+import '../theme/app_layout.dart';
 import '../theme/ui_scale.dart';
 
 // ── Data models ───────────────────────────────────────────────────────────────
@@ -1496,15 +1497,16 @@ class _SheetSectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final caps = GlazeAppLayout.of(context).headers == AppHeaderCase.upper;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Text(
-        label.toUpperCase(),
+        caps ? label.toUpperCase() : label,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: caps ? 12 : 13,
           fontWeight: FontWeight.w600,
-          color: context.cs.onSurfaceVariant,
-          letterSpacing: 0.6,
+          color: caps ? context.cs.onSurfaceVariant : context.cs.primary,
+          letterSpacing: caps ? 0.6 : null,
         ),
       ),
     );

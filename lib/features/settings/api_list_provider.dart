@@ -24,6 +24,18 @@ const kEmbeddingPresetMode = 'embedding';
 
 final activeApiPresetIdProvider = StateProvider<String?>((ref) => null);
 
+/// Makes the API connection [id] the active one and remembers it, as the API
+/// screen does; null clears it.
+Future<void> setActiveApiConfig(WidgetRef ref, String? id) async {
+  ref.read(activeApiPresetIdProvider.notifier).state = id;
+  final prefs = await ref.read(sharedPreferencesProvider.future);
+  if (id != null) {
+    await prefs.setString('activeApiConfigId', id);
+  } else {
+    await prefs.remove('activeApiConfigId');
+  }
+}
+
 /// The embedding preset the vector side runs on — picked on the API screen's
 /// Embeddings screen and stored apart from [activeApiPresetIdProvider].
 ///

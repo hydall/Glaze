@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/debug/perf_debug.dart';
 import '../../features/settings/app_settings_provider.dart';
 import '../theme/app_colors.dart';
+import '../theme/screen_style.dart';
 import '../theme/theme_preset.dart';
 import '../theme/theme_provider.dart';
 import '../theme/ui_scale.dart';
@@ -100,7 +101,10 @@ class GlassSurface extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // select() so the (many) glass surfaces on screen only rebuild when the
     // values they actually paint with change, not on every settings write.
-    final preset = ref.watch(themeProvider.select((t) => t.activePreset));
+    // A screen its theme styles apart draws its panels with its own values.
+    final ThemePreset preset =
+        ScreenPreset.maybeOf(context) ??
+        ref.watch(themeProvider.select((t) => t.activePreset));
     final batterySaver = ref.watch(
       appSettingsProvider.select((s) => s.value?.batterySaver ?? false),
     );

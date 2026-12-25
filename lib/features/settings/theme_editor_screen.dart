@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/shell/nav_height_provider.dart';
 import '../../shared/shell/shell_header_provider.dart';
+import '../../shared/theme/app_layout.dart';
 import '../../shared/theme/default_chat_settings.dart';
 import '../../shared/theme/theme_preset.dart';
 import '../../shared/theme/theme_provider.dart';
@@ -377,6 +378,22 @@ class _GeneralTab extends StatelessWidget {
                 ],
                 onChanged: (v) => onUpdate((p) => p.copyWith(themeMode: v)),
               ),
+            // The tab bar switch of the app layout (app_layout.dart); the
+            // other switches and the theme's own screens come from its file.
+            _FontModeRow(
+              label: 'theme_nav_bar'.tr(),
+              mode: preset.appLayoutValue.navBar.name,
+              modes: [for (final v in AppNavBarStyle.values) v.name],
+              modeLabels: [
+                'theme_nav_bar_floating'.tr(),
+                'theme_nav_bar_bar'.tr(),
+              ],
+              onChanged: (v) => onUpdate(
+                (p) => p.copyWith(
+                  appLayout: <String, dynamic>{...p.appLayout, 'navBar': v},
+                ),
+              ),
+            ),
           ],
         ),
         MenuGroup(
@@ -385,8 +402,8 @@ class _GeneralTab extends StatelessWidget {
             _FontModeRow(
               label: 'tab_font'.tr(),
               mode: preset.uiFontMode,
-              modes: const ['glaze', 'system', 'custom', 'google'],
-              modeLabels: ['theme_font_glaze'.tr(), 'theme_font_system'.tr(), 'theme_font_custom'.tr(), 'theme_font_google'.tr()],
+              modes: const ['glaze', 'geist', 'system', 'custom', 'google'],
+              modeLabels: ['theme_font_glaze'.tr(), 'theme_font_geist'.tr(), 'theme_font_system'.tr(), 'theme_font_custom'.tr(), 'theme_font_google'.tr()],
               onChanged: (v) async {
                 if (v == 'custom') {
                   await _pickCustomFont(context, onUpdate, isUi: true, preset: preset);

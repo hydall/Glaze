@@ -113,6 +113,10 @@ Map<String, Object?> chromeTheme(
     // surface, nearly opaque, as the Flutter widgets they replaced did.
     'surface': chromeColor(cs.surface),
     'error': chromeColor(cs.error),
+    'accentContainer': chromeColor(cs.primaryContainer),
+    'onAccentContainer': chromeColor(cs.onPrimaryContainer),
+    'errorContainer': chromeColor(cs.errorContainer),
+    'onErrorContainer': chromeColor(cs.onErrorContainer),
     'text': chromeColor(preset.uiTextParsed ?? cs.onSurface),
     'text2': chromeColor(preset.uiTextGrayParsed ?? cs.onSurfaceVariant),
     'uiBorder': {

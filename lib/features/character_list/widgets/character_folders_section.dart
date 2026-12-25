@@ -11,7 +11,7 @@ import '../../../core/state/character_provider.dart';
 import '../../../core/utils/platform_paths.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
-import '../../../shared/widgets/folder_name_dialog.dart';
+import '../library_actions.dart';
 
 /// Folders strip for the My Characters root view: a horizontal row of circular
 /// folder covers. Tapping opens a folder; long-pressing exposes rename/delete.
@@ -73,8 +73,7 @@ class CharacterFoldersSection extends ConsumerWidget {
           onTap: () => onOpenPicks?.call(),
           onLongPress: () => _picksActions(context),
         ),
-      if (showFavorites)
-        _FavoritesCircle(onTap: () => onOpenFavorites?.call()),
+      if (showFavorites) _FavoritesCircle(onTap: () => onOpenFavorites?.call()),
       for (final folder in folders)
         _FolderCircle(
           folder: folder,
@@ -130,7 +129,7 @@ class CharacterFoldersSection extends ConsumerWidget {
           label: 'folder_rename_title'.tr(),
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();
-            _renameFolder(context, ref, folder);
+            promptRenameCharacterFolder(context, ref, folder.id, folder.name);
           },
         ),
         BottomSheetItem(
@@ -139,56 +138,8 @@ class CharacterFoldersSection extends ConsumerWidget {
           isDestructive: true,
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();
-            _confirmDelete(context, ref, folder);
+            confirmDeleteCharacterFolder(context, ref, folder.id);
           },
-        ),
-      ],
-    );
-  }
-
-  void _renameFolder(
-    BuildContext context,
-    WidgetRef ref,
-    CharacterFolder folder,
-  ) {
-    GlazeBottomSheet.show<void>(
-      context,
-      title: 'folder_rename_title'.tr(),
-      child: FolderNameDialog(
-        initialName: folder.name,
-        confirmLabel: 'btn_save'.tr(),
-        onSubmit: (name) =>
-            ref.read(characterFolderRepoProvider).rename(folder.id, name),
-      ),
-    );
-  }
-
-  void _confirmDelete(
-    BuildContext context,
-    WidgetRef ref,
-    CharacterFolder folder,
-  ) {
-    GlazeBottomSheet.show<void>(
-      context,
-      title: 'folder_delete_title'.tr(),
-      bigInfo: BottomSheetBigInfo(
-        icon: Icons.delete_outline,
-        description: 'folder_delete_confirm'.tr(),
-      ),
-      items: [
-        BottomSheetItem(
-          label: 'btn_delete'.tr(),
-          isDestructive: true,
-          centered: true,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            ref.read(characterFolderRepoProvider).delete(folder.id);
-          },
-        ),
-        BottomSheetItem(
-          label: 'btn_cancel'.tr(),
-          centered: true,
-          onTap: () => Navigator.of(context, rootNavigator: true).pop(),
         ),
       ],
     );
@@ -213,49 +164,52 @@ class _FolderCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: SizedBox(
-        width: 72,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: _diameter,
-              height: _diameter,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: context.cs.primary.withValues(alpha: 0.25),
-                  width: 2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    blurRadius: 6,
-                    offset: const Offset(0, 3),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: _diameter,
+                height: _diameter,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: context.cs.primary.withValues(alpha: 0.25),
+                    width: 2,
                   ),
-                ],
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.2),
+                      blurRadius: 6,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: ClipOval(child: _cover(context)),
               ),
-              child: ClipOval(child: _cover(context)),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              folder.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: context.cs.onSurface,
+              const SizedBox(height: 6),
+              Text(
+                folder.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: context.cs.onSurface,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ));
+    );
   }
 
   Widget _cover(BuildContext context) {
@@ -310,60 +264,63 @@ class _OurPicksCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: SizedBox(
-        width: 72,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: _diameter,
-              height: _diameter,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [context.cs.primary, context.cs.secondary],
-                ),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  width: 2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    blurRadius: 6,
-                    offset: const Offset(0, 3),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: _diameter,
+                height: _diameter,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [context.cs.primary, context.cs.secondary],
                   ),
-                ],
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.star_rounded,
-                  size: 30,
-                  color: Colors.white.withValues(alpha: 0.95),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.25),
+                    width: 2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.2),
+                      blurRadius: 6,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Center(
+                  child: Icon(
+                    Icons.star_rounded,
+                    size: 30,
+                    color: Colors.white.withValues(alpha: 0.95),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Our Picks',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: context.cs.onSurface,
+              const SizedBox(height: 6),
+              Text(
+                'Our Picks',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: context.cs.onSurface,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ));
+    );
   }
 }
 
@@ -381,58 +338,61 @@ class _FavoritesCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 72,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: _diameter,
-              height: _diameter,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [_favColor, Color(0xFFB23A6B)],
-                ),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  width: 2,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    blurRadius: 6,
-                    offset: const Offset(0, 3),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: _diameter,
+                height: _diameter,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [_favColor, Color(0xFFB23A6B)],
                   ),
-                ],
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.favorite_rounded,
-                  size: 28,
-                  color: Colors.white.withValues(alpha: 0.95),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.25),
+                    width: 2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.2),
+                      blurRadius: 6,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Center(
+                  child: Icon(
+                    Icons.favorite_rounded,
+                    size: 28,
+                    color: Colors.white.withValues(alpha: 0.95),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'folder_favorites'.tr(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: context.cs.onSurface,
+              const SizedBox(height: 6),
+              Text(
+                'folder_favorites'.tr(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: context.cs.onSurface,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ));
+    );
   }
 }

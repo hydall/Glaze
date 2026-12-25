@@ -5,6 +5,7 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 
 import '../utils/color_utils.dart';
 import 'app_colors.dart';
+import 'app_layout.dart';
 import 'theme_preset.dart';
 import 'ui_scale.dart';
 
@@ -250,6 +251,16 @@ ThemeData _withPointerCursors(ThemeData theme) {
   );
 }
 
+/// Adds the preset's app layout (app_layout.dart): the switches kit widgets
+/// read through [GlazeAppLayout.of], and the page transitions it asks for.
+ThemeData _withAppLayout(ThemeData theme, ThemePreset preset) {
+  final layout = preset.appLayoutValue;
+  return theme.copyWith(
+    pageTransitionsTheme: layout.pageTransitionsTheme,
+    extensions: [...theme.extensions.values, layout],
+  );
+}
+
 class AppTheme {
   /// Pure [ColorScheme] derived directly from [preset] without waiting on
   /// [MaterialApp]'s animated theme transition.
@@ -460,7 +471,7 @@ class AppTheme {
       ],
     );
 
-    return _withPointerCursors(theme);
+    return _withAppLayout(_withPointerCursors(theme), preset);
   }
 
   static ThemeData light(
@@ -665,6 +676,6 @@ class AppTheme {
       ],
     );
 
-    return _withPointerCursors(theme);
+    return _withAppLayout(_withPointerCursors(theme), preset);
   }
 }

@@ -34,6 +34,7 @@ import '../state/chat_drawer_editing_provider.dart';
 import '../widgets/magic_drawer_catalog.dart';
 import 'chat_chrome_channel.dart';
 import 'chrome_json.dart';
+import '../../settings/app_features_provider.dart';
 
 /// The composer of a chat: what [ChatInputBar] was, with the drawing moved
 /// into the chat WebView (see `assets/chat_webview/chrome/composer.js`).
@@ -359,8 +360,7 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
     }
   }
 
-  bool get _translationEnabled =>
-      ref.read(pipelineSettingsProvider).translation.enabled;
+  bool get _translationEnabled => ref.read(translationActiveProvider);
 
   void _onDraftTranslatorChanged() {
     if (mounted) setState(() {});
@@ -806,6 +806,8 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
       case ComposerPinKind.tool:
         final def = magicDrawerItemById(pin.refId);
         if (def == null) return null;
+        // A pin to a feature switched off in Settings → Features.
+        if (_get(hiddenToolIdsProvider).contains(def.id)) return null;
         return _ResolvedPin(
           icon: def.icon,
           onTap: () => DrawerItemLauncher(
@@ -852,9 +854,7 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
           onTap: () => _insertSurround(token),
         );
       case ComposerAction.translate:
-        if (!_get(
-          pipelineSettingsProvider.select((p) => p.translation.enabled),
-        )) {
+        if (!_get(translationActiveProvider)) {
           return null;
         }
         return _ResolvedPin(
@@ -942,6 +942,14 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
         : (emptyAction?.icon ?? Icons.account_circle_rounded);
     return {
       'icon': chromeIcon(icon, glyph: idle ? emptyAction?.glyph : null),
+      // What the button is doing, for a theme's stylesheet: `.gc-send-<kind>`.
+      'kind': isGenerating
+          ? 'stop'
+          : guidanceOnly
+          ? 'confirm'
+          : hasContent
+          ? 'send'
+          : 'idle',
       // Mirrors the null branch of [_sendButtonTap].
       'tap': !(editing && !isGenerating && !hasContent),
       'insert': idle ? emptyAction?.insert : null,

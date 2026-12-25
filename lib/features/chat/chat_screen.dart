@@ -32,6 +32,7 @@ import '../../shared/shell/desktop/desktop_layout_provider.dart'
     show isDesktopLayout;
 import '../../shared/shell/shell_header_provider.dart' show DetachedShellHost;
 import '../../shared/shell/title_bar_header.dart';
+import 'widgets/chat_quick_switchers.dart';
 import 'widgets/chat_column_width.dart';
 import 'widgets/chat_strip.dart';
 import 'widgets/chat_header_search.dart';
@@ -104,6 +105,7 @@ import '../plugins/runtime/plugin_chat_host.dart';
 import '../plugins/providers/plugin_library_provider.dart';
 import '../plugins/widgets/plugin_holes.dart';
 import '../plugins/widgets/plugin_layer.dart';
+import '../settings/app_features_provider.dart';
 
 void _showImageViewerWithOptionalBannerCrop(
   BuildContext context,
@@ -298,6 +300,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (!_search.showSearch) _search.openSearch();
       },
       'searchInlineOpen': (_) => _search.openInline(),
+      // A theme's header can carry quick switchers and the tools drawer
+      // (header.js: the `presets`, `api` and `drawer` actions).
+      'quickPresets': (_) => unawaited(
+        showChatPresetSwitcher(
+          context,
+          ref,
+          charId: widget.charId,
+          sessionId: ref.read(chatProvider(widget.charId)).value?.session?.id,
+        ),
+      ),
+      'quickApi': (_) =>
+          unawaited(showChatApiSwitcher(context, ref, charId: widget.charId)),
+      'toggleDrawer': (_) {
+        if (!_drawerCtrl.drawerOpen) {
+          ref.read(chatDrawerEditingProvider.notifier).state = false;
+        }
+        _drawerCtrl.toggleDrawer(context);
+      },
       'searchClose': (_) => _search.closeSearch(),
       'searchQuery': (d) {
         final q = d['q'];
@@ -796,7 +816,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _sentFontData = fontData;
       _chrome.set(
         'font',
-        chromeFont(fontData, variable: preset.uiFontMode == 'glaze'),
+        chromeFont(
+          fontData,
+          variable: const {'glaze', 'geist'}.contains(preset.uiFontMode),
+        ),
       );
     }
 
@@ -1096,7 +1119,10 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
       return;
     }
     final settings = ref.read(pipelineSettingsProvider).translation;
-    if (!settings.enabled || !settings.autoTranslateCharacter) return;
+    if (!ref.read(translationActiveProvider) ||
+        !settings.autoTranslateCharacter) {
+      return;
+    }
     final messages = state.messages;
     if (messages.isEmpty) return;
     final last = messages.last;
@@ -2198,9 +2224,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                                 .value ??
                             false,
                         translationEnabled: ref.watch(
-                          pipelineSettingsProvider.select(
-                            (p) => p.translation.enabled,
-                          ),
+                          translationActiveProvider,
                         ),
                         messageActions: MessageActionsCallbacks(
                           onMessageContext:

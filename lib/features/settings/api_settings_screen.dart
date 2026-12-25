@@ -50,6 +50,7 @@ import '../../shared/widgets/extra_request_parameters_editor.dart';
 import '../../shared/widgets/glaze_sheet.dart';
 import '../guides/guide_anchor.dart';
 import '../guides/guide_service.dart';
+import 'app_features_provider.dart';
 
 /// The factory values every reset affordance on this screen restores.
 ///
@@ -1478,6 +1479,10 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
   /// protocols whose transport cannot report a call back.
   Widget _buildToolsGroup() {
     if (!_supportsToolCalling) return const SizedBox.shrink();
+    // Switched off in Settings → Features: the switches stay as they were.
+    if (!ref.watch(featureEnabledProvider(AppFeature.modelTools))) {
+      return const SizedBox.shrink();
+    }
     return MenuGroup(
       compact: true,
       header: 'section_model_tools'.tr(),

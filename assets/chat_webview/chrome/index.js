@@ -372,6 +372,10 @@ function applyTheme(t) {
   v('--gc-accent-35', rgba(theme.accent, 0.35));
   v('--gc-accent-38', rgba(theme.accent, 0.38));
   v('--gc-accent-55', rgba(theme.accent, 0.55));
+  v('--gc-accent-container', rgba(theme.accentContainer || theme.accent));
+  v('--gc-on-accent-container', rgba(theme.onAccentContainer || theme.onSurface));
+  v('--gc-error-container', rgba(theme.errorContainer || theme.error));
+  v('--gc-on-error-container', rgba(theme.onErrorContainer || theme.onSurface));
   v('--gc-on', rgba(theme.onSurface));
   v('--gc-on-06', rgba(theme.onSurface, 0.06));
   v('--gc-on-45', rgba(theme.onSurface, 0.45));

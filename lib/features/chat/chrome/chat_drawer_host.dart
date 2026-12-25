@@ -35,6 +35,7 @@ import '../widgets/magic_drawer_widgets.dart';
 import '../widgets/quick_replies_panel.dart';
 import 'chat_chrome_channel.dart';
 import 'chrome_json.dart';
+import '../../settings/app_features_provider.dart';
 
 /// The chat drawer on a phone — what [ChatDrawerPanel] with its two tabs
 /// ([MagicDrawerPanel], [QuickRepliesPanel]) was, drawn by the chat page
@@ -347,8 +348,12 @@ class _ChatDrawerHostState extends ConsumerState<ChatDrawerHost> {
   }
 
   Future<void> _showAddItemSheet() async {
+    final hiddenIds = ref.read(hiddenToolIdsProvider);
     final available = _allItems
-        .where((item) => !_itemIds.contains(item.id))
+        .where(
+          (item) =>
+              !_itemIds.contains(item.id) && !hiddenIds.contains(item.id),
+        )
         .toList();
     if (available.isEmpty) return;
     final selected = await GlazeBottomSheet.show<MagicDrawerItemDef>(
@@ -466,9 +471,10 @@ class _ChatDrawerHostState extends ConsumerState<ChatDrawerHost> {
           ?.map((x) => (enabled: x.enabled))
           .toList(),
     );
+    final hiddenIds = ref.watch(hiddenToolIdsProvider);
     final cards = <Map<String, Object?>>[
       for (final id in _itemIds)
-        if (!pinnedIds.contains(id))
+        if (!pinnedIds.contains(id) && !hiddenIds.contains(id))
           if (_allItems.where((item) => item.id == id).firstOrNull
               case final def?)
             {
@@ -497,7 +503,9 @@ class _ChatDrawerHostState extends ConsumerState<ChatDrawerHost> {
       ))
         _pluginCard(entry),
     ];
-    final canAdd = _allItems.any((item) => !_itemIds.contains(item.id));
+    final canAdd = _allItems.any(
+      (item) => !_itemIds.contains(item.id) && !hiddenIds.contains(item.id),
+    );
     return {
       'loading': _loading,
       'cards': cards,
@@ -511,9 +519,7 @@ class _ChatDrawerHostState extends ConsumerState<ChatDrawerHost> {
     final pins = ref.watch(composerPinsProvider).value ?? const <ComposerPin>[];
     final hiddenIds =
         ref.watch(hiddenComposerActionsProvider).value ?? const <String>{};
-    final translationEnabled = ref.watch(
-      pipelineSettingsProvider.select((p) => p.translation.enabled),
-    );
+    final translationEnabled = ref.watch(translationActiveProvider);
     final cards = <Map<String, Object?>>[
       for (final action in ComposerAction.demotable)
         if (!pins.contains(ComposerPin.action(action)) &&

@@ -32,6 +32,7 @@ import '../presets/preset_list_provider.dart';
 import 'tools_layout_service.dart';
 import 'tools_tile_models.dart';
 import '../../shared/widgets/glaze_sheet.dart';
+import '../settings/app_features_provider.dart';
 
 class PersonaInfo {
   final String name;
@@ -42,7 +43,8 @@ class PersonaInfo {
 /// The persona the chat the user is in (or was last in) speaks as — a chat or
 /// character binding overrides the global one there — and the global persona
 /// before any chat was opened.
-final _activePersonaInfoProvider = Provider<PersonaInfo?>((ref) {
+/// The persona in effect: the last open chat's, else the active one.
+final toolsActivePersonaProvider = Provider<PersonaInfo?>((ref) {
   final personas = ref.watch(personaListProvider).value ?? [];
   final activeId = ref.watch(activePersonaIdProvider);
   final connections = ref.watch(personaConnectionsProvider);
@@ -58,8 +60,9 @@ final _activePersonaInfoProvider = Provider<PersonaInfo?>((ref) {
   return PersonaInfo(name: persona.name, avatarPath: persona.avatarPath);
 });
 
-final _resolvedPersonaAvatarPathProvider = FutureProvider<String?>((ref) async {
-  final info = ref.watch(_activePersonaInfoProvider);
+/// The file of [toolsActivePersonaProvider]'s avatar, when it exists.
+final toolsPersonaAvatarProvider = FutureProvider<String?>((ref) async {
+  final info = ref.watch(toolsActivePersonaProvider);
   final raw = info?.avatarPath;
   if (raw == null || raw.isEmpty) return null;
   final storage = await ref.watch(imageStorageProvider.future);
@@ -71,7 +74,7 @@ final _resolvedPersonaAvatarPathProvider = FutureProvider<String?>((ref) async {
 
 /// The globally active preset. Watches the list (not just the id) so a rename
 /// or a new cover image is reflected on the card without leaving the screen.
-final _activePresetProvider = Provider<Preset?>((ref) {
+final toolsActivePresetProvider = Provider<Preset?>((ref) {
   final activeId = ref.watch(activePresetIdProvider);
   if (activeId == null) return null;
   final presets = ref.watch(presetListProvider).value ?? const <Preset>[];
@@ -81,7 +84,7 @@ final _activePresetProvider = Provider<Preset?>((ref) {
 /// Cover image of the active preset — a user-picked one, or the bundled art of
 /// a featured preset.
 final _activePresetImageProvider = Provider<ImageProvider?>((ref) {
-  final preset = ref.watch(_activePresetProvider);
+  final preset = ref.watch(toolsActivePresetProvider);
   return preset != null ? presetCoverImage(preset) : null;
 });
 
@@ -230,10 +233,19 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen>
         : size;
   }
 
-  List<ToolsTileDef> _visibleTiles() =>
-      _itemIds.map(_defFor).whereType<ToolsTileDef>().toList();
+  /// Tiles of features switched off in Settings → Features stay in the saved
+  /// layout, so they come back where they were when switched on again.
+  Set<String> get _hiddenIds => ref.read(hiddenToolIdsProvider);
 
-  bool _canAdd() => _allTiles.any((tile) => !_itemIds.contains(tile.id));
+  List<ToolsTileDef> _visibleTiles() => _itemIds
+      .where((id) => !_hiddenIds.contains(id))
+      .map(_defFor)
+      .whereType<ToolsTileDef>()
+      .toList();
+
+  bool _canAdd() => _allTiles.any(
+    (tile) => !_itemIds.contains(tile.id) && !_hiddenIds.contains(tile.id),
+  );
 
   Future<void> _removeTile(String id) async {
     setState(() {
@@ -263,8 +275,12 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen>
   }
 
   Future<void> _showAddSheet() async {
+    final hiddenIds = ref.read(hiddenToolIdsProvider);
     final hidden = _allTiles
-        .where((tile) => !_itemIds.contains(tile.id))
+        .where(
+          (tile) =>
+              !_itemIds.contains(tile.id) && !hiddenIds.contains(tile.id),
+        )
         .toList();
     if (hidden.isEmpty) return;
 
@@ -285,58 +301,8 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen>
     await _saveLayout();
   }
 
-  /// Opens the same External Blocks sheet as chat Quick Access.
-  Future<void> _openExtBlocks() => showGlazeSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    backgroundColor: Colors.transparent,
-    isScrollControlled: true,
-    builder: (_) => const ExtBlocksSettingsSheet(),
-  );
-
-  /// From the sidebar, a tool opens as a sidebar panel; from the route it
-  /// pushes `/tools/<id>` as before.
-  void _openTool(BuildContext context, WidgetRef ref, String id) {
-    if (widget.inSidebar) {
-      showPanelInRightSidebar(ref, sidebarToolPanel(id));
-      return;
-    }
-    context.push('/tools/$id');
-  }
-
-  /// Runs the tool a tile represents. Sheets stay over the screen; everything
-  /// else navigates or opens a sidebar panel.
-  void _launchTool(BuildContext context, WidgetRef ref, String id) {
-    switch (id) {
-      case 'personas':
-      case 'presets':
-      case 'api':
-      case 'embeddings':
-      case 'lorebooks':
-      case 'regex':
-        _openTool(context, ref, id);
-      case 'stats':
-        showGlazeSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          useRootNavigator: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => const ChatStatsSheet(initialCharId: ''),
-        );
-      case 'image-gen':
-        showGlazeSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          useRootNavigator: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => const ImageGenSheet(),
-        );
-      case 'ext-blocks':
-        _openExtBlocks();
-      case 'plugins':
-        openPluginsScreen(context);
-    }
-  }
+  void _launchTool(BuildContext context, WidgetRef ref, String id) =>
+      launchToolsTile(context, ref, id, inSidebar: widget.inSidebar);
 
   /// Animates the list back to the top (guarded against a detached / multiply
   /// attached controller).
@@ -384,10 +350,10 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen>
   @override
   Widget build(BuildContext context) {
     final bottomPad = ref.watch(navHeightProvider) + 20;
-    final personaInfo = ref.watch(_activePersonaInfoProvider);
-    final resolvedAvatar = ref.watch(_resolvedPersonaAvatarPathProvider).value;
+    final personaInfo = ref.watch(toolsActivePersonaProvider);
+    final resolvedAvatar = ref.watch(toolsPersonaAvatarProvider).value;
     final presetName =
-        ref.watch(_activePresetProvider)?.name ?? 'label_default'.tr();
+        ref.watch(toolsActivePresetProvider)?.name ?? 'label_default'.tr();
     final presetImage = ref.watch(_activePresetImageProvider);
     final topPad = widget.inSidebar
         ? 0.0
@@ -401,6 +367,8 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen>
       });
     }
 
+    // Rebuild when a feature is switched on or off.
+    ref.watch(hiddenToolIdsProvider);
     final tiles = _visibleTiles();
     _landscape = !widget.inSidebar && isPhoneLandscape(context);
 
@@ -1180,5 +1148,45 @@ class _ToolsAddList extends StatelessWidget {
           ),
       ],
     );
+  }
+}
+
+/// Runs the tool a Tools tile represents ([buildToolsTileCatalog]'s `id`).
+/// Sheets stay over the screen; everything else navigates — or, from the
+/// desktop sidebar ([inSidebar]), opens as a sidebar panel.
+void launchToolsTile(
+  BuildContext context,
+  WidgetRef ref,
+  String id, {
+  bool inSidebar = false,
+}) {
+  Future<void> sheet(Widget child) => showGlazeSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useRootNavigator: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => child,
+  );
+  switch (id) {
+    case 'personas':
+    case 'presets':
+    case 'api':
+    case 'embeddings':
+    case 'lorebooks':
+    case 'regex':
+      if (inSidebar) {
+        showPanelInRightSidebar(ref, sidebarToolPanel(id));
+      } else {
+        context.push('/tools/$id');
+      }
+    case 'stats':
+      sheet(const ChatStatsSheet(initialCharId: ''));
+    case 'image-gen':
+      sheet(const ImageGenSheet());
+    case 'ext-blocks':
+      // The same External Blocks sheet as chat Quick Access.
+      sheet(const ExtBlocksSettingsSheet());
+    case 'plugins':
+      openPluginsScreen(context);
   }
 }

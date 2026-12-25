@@ -148,6 +148,34 @@ class SheetView extends ConsumerStatefulWidget {
   }
 }
 
+/// Draws the [SheetView] under it as part of a host screen (a theme's own
+/// screen): while the sheet has nothing of its own to step back from (its
+/// `canPop`), it shows [title] and no back button; [below] goes under its
+/// header either way.
+class SheetViewEmbed extends InheritedWidget {
+  const SheetViewEmbed({
+    super.key,
+    this.title,
+    this.below,
+    required super.child,
+  }) : _clear = false;
+
+  const SheetViewEmbed.clear({super.key, required super.child})
+    : title = null,
+      below = null,
+      _clear = true;
+
+  final String? title;
+  final Widget? below;
+  final bool _clear;
+
+  @override
+  bool updateShouldNotify(SheetViewEmbed oldWidget) =>
+      title != oldWidget.title ||
+      below != oldWidget.below ||
+      _clear != oldWidget._clear;
+}
+
 class _SheetViewState extends ConsumerState<SheetView>
     with SingleTickerProviderStateMixin {
   bool _expanded = false;
@@ -403,7 +431,7 @@ class _SheetViewState extends ConsumerState<SheetView>
     if (widget.tabs.isNotEmpty) {
       h += 46;
     }
-    if (widget.headerBottom != null) {
+    if (_headerBottom != null) {
       h += 52;
     }
     return h;
@@ -536,12 +564,12 @@ class _SheetViewState extends ConsumerState<SheetView>
         this,
         branch,
         ShellHeaderConfig(
-          title: widget.title,
-          titleWidget: widget.titleWidget,
+          title: _title,
+          titleWidget: _titleWidget,
           // Offered to hosts that walk the sheet's own navigation from their
           // title bar (the glossary window); read live, like the actions.
-          showBack: widget.showBack,
-          onBack: widget.showBack ? _onChromeBack : null,
+          showBack: _showBack,
+          onBack: _showBack ? _onChromeBack : null,
           innerBack: widget.innerBack == null ? null : _onChromeInnerBack,
           actions: [
             for (var i = 0; i < widget.actions.length; i++)
@@ -556,9 +584,9 @@ class _SheetViewState extends ConsumerState<SheetView>
   /// republish; the callbacks themselves are read live by
   /// [_ChromeHeaderAction], so they never go stale between publishes.
   String _chromeSignature() {
-    final buffer = StringBuffer(widget.title ?? '')
+    final buffer = StringBuffer(_title ?? '')
       ..write(
-        '|${widget.titleWidget?.runtimeType}|${widget.showBack}'
+        '|${_titleWidget?.runtimeType}|$_showBack'
         '|${widget.innerBack != null}',
       );
     for (final action in widget.actions) {
@@ -744,9 +772,9 @@ class _SheetViewState extends ConsumerState<SheetView>
   /// chrome-drawing host renders it in its own title bar instead.
   bool get _hasAppBarRow =>
       _ownsAppBar &&
-      (widget.title != null ||
-          widget.titleWidget != null ||
-          widget.showBack ||
+      (_title != null ||
+          _titleWidget != null ||
+          _showBack ||
           widget.actions.isNotEmpty);
 
   /// Colour of the scrim the body fades under the pinned header. In a window
@@ -755,10 +783,14 @@ class _SheetViewState extends ConsumerState<SheetView>
   Color _headerScrimColor(BuildContext context) =>
       _inWindow ? context.cs.surfaceContainerHighest : context.cs.surface;
 
+  /// The header rows under the app bar carry their own side gutter: the
+  /// outer one is dropped when the header is flush or the bar is flat.
+  bool get _gutter => _flushHeader || GlazeAppBar.isFlat(context);
+
   bool get _hasHeader =>
       _hasAppBarRow ||
       widget.tabs.isNotEmpty ||
-      widget.headerBottom != null ||
+      _headerBottom != null ||
       _effectiveShowHandle;
 
   /// Whether the body should be centred in the frame it fills — a [fitContent]
@@ -766,8 +798,43 @@ class _SheetViewState extends ConsumerState<SheetView>
   bool get _centerBody =>
       widget.fitContent && _inWindow && widget.centerContent;
 
+  /// The [SheetViewEmbed] this sheet is drawn in, if any.
+  SheetViewEmbed? _embed;
+
+  /// Embedded with nothing of its own to step back from: the host's title
+  /// and no back button.
+  bool get _atEmbedRoot => _embed != null && widget.canPop;
+
+  String? get _title =>
+      _atEmbedRoot ? (_embed!.title ?? widget.title) : widget.title;
+
+  Widget? get _titleWidget =>
+      _atEmbedRoot && _embed!.title != null ? null : widget.titleWidget;
+
+  bool get _showBack => !_atEmbedRoot && widget.showBack;
+
+  Widget? get _headerBottom {
+    final below = _embed?.below;
+    final own = widget.headerBottom;
+    if (below == null) return own;
+    if (own == null) return below;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [below, const SizedBox(height: 12), own],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final embed = context.dependOnInheritedWidgetOfExactType<SheetViewEmbed>();
+    _embed = embed == null || embed._clear ? null : embed;
+    final sheet = _build(context);
+    // A sheet inside this one is not embedded.
+    return _embed == null ? sheet : SheetViewEmbed.clear(child: sheet);
+  }
+
+  Widget _build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final batterySaver = ref.watch(
       appSettingsProvider.select((s) => s.value?.batterySaver ?? false),
@@ -882,97 +949,103 @@ class _SheetViewState extends ConsumerState<SheetView>
                 top: 0,
                 left: 0,
                 right: 0,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: _flushHeader
-                        ? EdgeInsets.zero
-                        : const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                    child: KeyedSubtree(
-                      key: _headerKey,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_hasAppBarRow)
-                            GlazeAppBar(
-                              title: widget.title,
-                              titleWidget: widget.titleWidget,
-                              // A panel's back button is the strip's.
-                              showBack: widget.showBack && panel == null,
-                              showLeading: panel == null,
-                              onBack: widget.onBack,
-                              borderRadius: _flushHeader
-                                  ? BorderRadius.zero
-                                  : const BorderRadius.all(Radius.circular(20)),
-                              // Flush in a sidebar under the app's title bar,
-                              // the bar's edge, the sidebar's divider and the
-                              // window's edge already frame three sides.
-                              border: _flushHeader && usesCustomAppTitleBar
-                                  ? Border(
-                                      bottom: BorderSide(
-                                        color: context.cs.outlineVariant,
+                child: GlazeFlatBarFrame(
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: GlazeAppBar.padding(
+                        context,
+                        flush: _flushHeader,
+                      ),
+                      child: KeyedSubtree(
+                        key: _headerKey,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_hasAppBarRow)
+                              GlazeAppBar(
+                                title: _title,
+                                titleWidget: _titleWidget,
+                                // A panel's back button is the strip's.
+                                showBack: _showBack && panel == null,
+                                showLeading: panel == null,
+                                onBack: widget.onBack,
+                                borderRadius: _flushHeader
+                                    ? BorderRadius.zero
+                                    : const BorderRadius.all(
+                                        Radius.circular(20),
                                       ),
-                                    )
-                                  : null,
-                              actions: widget.actions.map((action) {
-                                return _HeaderIconButton(
-                                  onPressed: action.onPressed,
-                                  tooltip: action.tooltip,
-                                  foregroundColor:
-                                      action.color ?? context.cs.primary,
-                                  child: action.icon,
-                                );
-                              }).toList(),
-                            ),
-                          if (widget.tabs.isNotEmpty)
-                            Padding(
-                              // The outer gutter is dropped when flush, so the
-                              // rows below the app bar carry their own.
-                              padding: EdgeInsets.only(
-                                top: 12,
-                                left: _flushHeader ? 16 : 0,
-                                right: _flushHeader ? 16 : 0,
+                                // Flush in a sidebar under the app's title bar,
+                                // the bar's edge, the sidebar's divider and the
+                                // window's edge already frame three sides.
+                                border: _flushHeader && usesCustomAppTitleBar
+                                    ? Border(
+                                        bottom: BorderSide(
+                                          color: context.cs.outlineVariant,
+                                        ),
+                                      )
+                                    : null,
+                                actions: widget.actions.map((action) {
+                                  return _HeaderIconButton(
+                                    onPressed: action.onPressed,
+                                    tooltip: action.tooltip,
+                                    foregroundColor:
+                                        action.color ?? context.cs.primary,
+                                    child: action.icon,
+                                  );
+                                }).toList(),
                               ),
-                              child: Row(
-                                children: widget.tabs
-                                    .map(
-                                      (tab) => Expanded(
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 4,
-                                          ),
-                                          child: _SheetTabButton(
-                                            tab: tab,
-                                            active:
-                                                widget.activeTabId == tab.id,
-                                            onTap: widget.onTabSelected == null
-                                                ? null
-                                                : () => widget.onTabSelected!(
-                                                    tab.id,
-                                                  ),
+                            if (widget.tabs.isNotEmpty)
+                              Padding(
+                                // The outer gutter is dropped when flush, so the
+                                // rows below the app bar carry their own.
+                                padding: EdgeInsets.only(
+                                  top: 12,
+                                  left: _gutter ? 16 : 0,
+                                  right: _gutter ? 16 : 0,
+                                ),
+                                child: Row(
+                                  children: widget.tabs
+                                      .map(
+                                        (tab) => Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                            ),
+                                            child: _SheetTabButton(
+                                              tab: tab,
+                                              active:
+                                                  widget.activeTabId == tab.id,
+                                              onTap:
+                                                  widget.onTabSelected == null
+                                                  ? null
+                                                  : () => widget.onTabSelected!(
+                                                      tab.id,
+                                                    ),
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    )
-                                    .toList(),
+                                      )
+                                      .toList(),
+                                ),
                               ),
-                            ),
-                          if (widget.headerBottom != null)
-                            Padding(
-                              padding: EdgeInsets.only(
-                                top: 12,
-                                left: _flushHeader ? 16 : 0,
-                                right: _flushHeader ? 16 : 0,
+                            if (_headerBottom != null)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: 12,
+                                  left: _gutter ? 16 : 0,
+                                  right: _gutter ? 16 : 0,
+                                ),
+                                child: _headerBottom!,
                               ),
-                              child: widget.headerBottom!,
-                            ),
-                          // Flush, the body starts right under the header, so
-                          // the rows below the app bar keep their gap from it.
-                          if (_flushHeader &&
-                              (widget.tabs.isNotEmpty ||
-                                  widget.headerBottom != null))
-                            const SizedBox(height: 12),
-                        ],
+                            // Flush, the body starts right under the header, so
+                            // the rows below the app bar keep their gap from it.
+                            if (_gutter &&
+                                (widget.tabs.isNotEmpty ||
+                                    _headerBottom != null))
+                              const SizedBox(height: 12),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -1000,7 +1073,7 @@ class _SheetViewState extends ConsumerState<SheetView>
             )
           : routeScaffold;
       return PopScope(
-        canPop: !widget.showBack,
+        canPop: !_showBack,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
           backHandler();
@@ -1175,15 +1248,15 @@ class _SheetViewState extends ConsumerState<SheetView>
                       valueListenable: _heightN,
                       child: _SheetViewHeader(
                         showAppBar: _hasAppBarRow,
-                        title: widget.title,
-                        titleWidget: widget.titleWidget,
-                        showBack: widget.showBack,
+                        title: _title,
+                        titleWidget: _titleWidget,
+                        showBack: _showBack,
                         onBack: widget.onBack,
                         actions: widget.actions,
                         tabs: widget.tabs,
                         activeTabId: widget.activeTabId,
                         onTabSelected: widget.onTabSelected,
-                        headerBottom: widget.headerBottom,
+                        headerBottom: _headerBottom,
                         showHandle: _effectiveShowHandle,
                         expanded: _expanded,
                         onHandleTap: _toggle,

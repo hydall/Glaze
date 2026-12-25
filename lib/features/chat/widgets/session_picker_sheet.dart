@@ -9,10 +9,10 @@ import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import '../../chat_history/chat_history_provider.dart';
-import '../chat_actions_service.dart';
 import '../chat_provider.dart';
 import '../generating_sessions_provider.dart';
 import '../unread_sessions_provider.dart';
+import 'session_actions.dart';
 
 /// What the user picked in [showSessionPickerSheet]. Null means dismissed.
 enum SessionPickerAction { open, newSession, importChat }
@@ -178,13 +178,7 @@ class SessionPickerList extends ConsumerStatefulWidget {
 }
 
 class _SessionPickerListState extends ConsumerState<SessionPickerList> {
-  String _title(ChatSessionInfo session) {
-    final name = session.sessionName?.trim();
-    if (name != null && name.isNotEmpty) return name;
-    return 'session_name'.tr(
-      namedArgs: {'id': (session.sessionIndex + 1).toString()},
-    );
-  }
+  String _title(ChatSessionInfo session) => chatSessionTitle(session);
 
   @override
   Widget build(BuildContext context) {
@@ -268,100 +262,12 @@ class _SessionPickerListState extends ConsumerState<SessionPickerList> {
     );
   }
 
-  void _showSessionActions(ChatSessionInfo session) {
-    GlazeBottomSheet.show<String>(
-      context,
-      title: 'Session',
-      items: [
-        BottomSheetItem(
-          icon: Icons.upload_file,
-          label: 'action_export_chat'.tr(),
-          onTap: () => Navigator.of(context, rootNavigator: true).pop('export'),
-        ),
-        BottomSheetItem(
-          icon: Icons.drive_file_rename_outline,
-          label: 'action_rename'.tr(),
-          onTap: () => Navigator.of(context, rootNavigator: true).pop('rename'),
-        ),
-        BottomSheetItem(
-          icon: Icons.delete_outline,
-          label: 'action_delete'.tr(),
-          isDestructive: true,
-          onTap: () => Navigator.of(context, rootNavigator: true).pop('delete'),
-        ),
-      ],
-    ).then((result) async {
-      if (!mounted) return;
-      switch (result) {
-        case 'export':
-          await ref
-              .read(chatActionsServiceProvider)
-              .exportSessionUI(
-                context,
-                charId: widget.charId,
-                sessionId: session.sessionId,
-              );
-        case 'rename':
-          _showRenameDialog(session);
-        case 'delete':
-          _confirmDelete(session);
-      }
-    });
-  }
-
-  void _showRenameDialog(ChatSessionInfo session) {
-    GlazeBottomSheet.show<void>(
-      context,
-      title: 'Rename Session',
-      input: BottomSheetInput(
-        placeholder: 'Session name',
-        value: _title(session),
-        confirmLabel: 'action_rename'.tr(),
-        onConfirm: (val) {
-          Navigator.of(context, rootNavigator: true).pop();
-          if (val.trim().isEmpty) return;
-          ref
-              .read(chatHistoryProvider.notifier)
-              .renameSession(session.sessionId, val.trim());
-        },
-      ),
-    );
-  }
-
-  void _confirmDelete(ChatSessionInfo session) {
-    // Deleting a chat is not undoable, so it confirms — the same sheet the
-    // chat list uses. The drawer used to delete on the first tap.
-    GlazeBottomSheet.show<void>(
-      context,
-      title: 'action_delete_session'.tr(),
-      bigInfo: BottomSheetBigInfo(
-        icon: Icons.delete_outline,
-        description:
-            '${'action_delete_session'.tr()} — ${_title(session)}? '
-            '${'chat_clear_confirm'.tr()}',
-      ),
-      items: [
-        BottomSheetItem(
-          label: 'btn_delete'.tr(),
-          isDestructive: true,
-          centered: true,
-          onTap: () {
-            Navigator.of(context, rootNavigator: true).pop();
-            // `deleteSession` rebinds the chat provider itself, so the open
-            // chat can never be left pointing at the row that just went away.
-            ref
-                .read(chatHistoryProvider.notifier)
-                .deleteSession(session.sessionId);
-          },
-        ),
-        BottomSheetItem(
-          label: 'btn_cancel'.tr(),
-          centered: true,
-          onTap: () => Navigator.of(context, rootNavigator: true).pop(),
-        ),
-      ],
-    );
-  }
+  void _showSessionActions(ChatSessionInfo session) => showChatSessionActions(
+    context,
+    ref,
+    charId: widget.charId,
+    session: session,
+  );
 }
 
 /// Shown instead of the list when the character has no sessions yet: a centred

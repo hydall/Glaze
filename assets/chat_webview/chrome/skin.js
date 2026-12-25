@@ -27,7 +27,11 @@ export function createSkin(container, pieces, home, actions) {
   const hooks = {
     action(el, name, scope) {
       const fn = S.hasOwn(actions, name) ? actions[name] : null;
-      if (typeof fn === 'function') onTap(el, () => fn(scope));
+      if (typeof fn !== 'function') return;
+      // The chrome lets taps through to the page by default: an element the
+      // layout made actionable has to take them.
+      el.classList.add('gc-live');
+      onTap(el, () => fn(scope));
     },
   };
 

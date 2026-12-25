@@ -63,6 +63,10 @@ int? shellBranchForLocation(String location) {
       return 2;
     case 'menu':
       return 3;
+    case 'tab':
+      // A theme's page tab (shell_tabs.dart): `/tab/<n>`.
+      final n = segments.length > 1 ? int.tryParse(segments[1]) : null;
+      return n != null && n >= 0 && n < 4 ? 4 + n : null;
     default:
       return null;
   }

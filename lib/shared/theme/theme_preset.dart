@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'app_layout.dart';
+
 part 'theme_preset.freezed.dart';
 part 'theme_preset.g.dart';
 
@@ -133,6 +135,10 @@ abstract class ThemePreset with _$ThemePreset {
     // What the user set those settings to, by key. Settings bound to a preset
     // field (`field`) keep their value in that field instead.
     @Default(<String, dynamic>{}) Map<String, dynamic> themeValues,
+    // The app's own layout around the chat — the Flutter screens, nav bar,
+    // sheets and headers — as named switches (app_layout.dart). Empty means
+    // the classic Glaze layout. Imported from a theme file's `layout.app`.
+    @Default(<String, dynamic>{}) Map<String, dynamic> appLayout,
   }) = _ThemePreset;
 
   factory ThemePreset.fromJson(Map<String, dynamic> json) =>
@@ -176,7 +182,16 @@ extension ThemePresetLayout on ThemePreset {
   }
 
   bool get hasCustomLayout => messageLayout != null || chromeLayout != null;
+
+  /// The app layout this preset draws the Flutter screens with.
+  /// Parsed once per map: a theme's widget source can be large.
+  GlazeAppLayout get appLayoutValue {
+    if (appLayout.isEmpty) return GlazeAppLayout.glaze;
+    return _appLayoutCache[appLayout] ??= GlazeAppLayout.fromJson(appLayout);
+  }
 }
+
+final _appLayoutCache = Expando<GlazeAppLayout>('appLayout');
 
 /// Decode a preset stored/exported by an older build, migrating dropped
 /// fields to their current equivalents before handing the map to
