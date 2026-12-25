@@ -1437,6 +1437,8 @@ references go per request, 5 Anlas each on every plan. The NovelAI settings
 open with an Anlas hero card: the balance, plan and Opus V5 allowance read
 from `GET /user/subscription` on the image host, and what the next image will
 cost with the current settings (Opus is free within 1024x1024 and 28 steps).
+With "Never spend Anlas" on, `NovelAIAnlasGuard` reads the account before each
+picture and refuses one that would cost something, or that it cannot check.
 NovelAI gets none of the prose written about references for chat-style image
 models (reference and avatar captions, the "copy these appearances"
 instruction) and gets appearance text as bare lines: it reads the prompt as

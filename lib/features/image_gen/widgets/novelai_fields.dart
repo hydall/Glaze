@@ -208,6 +208,13 @@ List<Widget> buildNovelAiConnectionFields(
       onChanged: (v) =>
           onUpdate(s.copyWith(novelai: s.novelai.copyWith(apiKey: v))),
     ),
+    MenuSwitchItem(
+      label: 'imggen_nai_guard'.tr(),
+      description: 'imggen_nai_guard_desc'.tr(),
+      value: s.novelai.neverSpendAnlas,
+      onChanged: (v) =>
+          onUpdate(s.copyWith(novelai: s.novelai.copyWith(neverSpendAnlas: v))),
+    ),
     rows.ImageGenTextFieldItem(
       label: 'imggen_endpoint'.tr(),
       value: s.novelai.endpoint,

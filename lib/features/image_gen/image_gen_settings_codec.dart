@@ -500,6 +500,7 @@ class ImageGenSettingsCodec {
     'ucPreset': s.ucPreset,
     'qualityToggle': s.qualityToggle,
     'varietyBoost': s.varietyBoost,
+    'neverSpendAnlas': s.neverSpendAnlas,
     'referenceType': s.referenceType,
     'referenceSameOutfit': s.referenceSameOutfit,
     'referenceStrength': s.referenceStrength,
@@ -526,6 +527,7 @@ class ImageGenSettingsCodec {
       ucPreset: m['ucPreset'] as String? ?? 'light',
       qualityToggle: castBool(m['qualityToggle'], true),
       varietyBoost: castBool(m['varietyBoost'], false),
+      neverSpendAnlas: castBool(m['neverSpendAnlas'], false),
       referenceType: NovelAIConstants.normalizeReferenceType(
         m['referenceType'] as String?,
       ),
