@@ -236,7 +236,8 @@ class _DockMembers extends ConsumerWidget {
 
 /// Installed plugins that can have a button over the chat.
 List<InstalledPlugin> _dockable(WidgetRef ref) => [
-  for (final x in ref.watch(pluginLibraryProvider).value ?? const [])
+  for (final x
+      in ref.watch(pluginLibraryProvider).value ?? const <InstalledPlugin>[])
     if (x.hasChatPanels) x,
 ];
 
