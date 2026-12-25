@@ -35,8 +35,6 @@ class SyncService {
   final SyncInfoBlockStore _infoBlockStore;
   final SyncTrackerSnapshotStore _trackerSnapshotStore;
   final SyncTrackerValueStore _trackerValueStore;
-  final SyncStudioConfigStore _studioConfigStore;
-  final SyncStudioPresetStore? _studioPresetStore;
   final SyncChatSummaryStore? _chatSummaryStore;
   final SyncCharacterFolderStore? _characterFolderStore;
   final SyncFolderStore? _folderStore;
@@ -45,6 +43,7 @@ class SyncService {
   final SyncSessionLorebookOverlayStore? _sessionLorebookOverlayStore;
   final SyncReconciliationStateStore? _reconciliationStateStore;
   final SyncPluginStore? _pluginStore;
+  final SyncAgentStore? _agentStore;
   final SessionDeletionStore _sessionDeletionStore;
   final CharacterDeletionStore _characterDeletionStore;
   final Future<void> Function(LorebookActivations) _saveLorebookActivations;
@@ -112,8 +111,6 @@ class SyncService {
     required this._infoBlockStore,
     required this._trackerSnapshotStore,
     required this._trackerValueStore,
-    required this._studioConfigStore,
-    this._studioPresetStore,
     this._chatSummaryStore,
     this._characterFolderStore,
     this._folderStore,
@@ -122,6 +119,7 @@ class SyncService {
     this._sessionLorebookOverlayStore,
     this._reconciliationStateStore,
     this._pluginStore,
+    this._agentStore,
     required SessionDeletionStore sessionDeletionStore,
     required CharacterDeletionStore characterDeletionStore,
     required Future<void> Function(LorebookActivations) saveLorebookActivations,
@@ -154,8 +152,6 @@ class SyncService {
     infoBlockStore: _infoBlockStore,
     trackerSnapshotStore: _trackerSnapshotStore,
     trackerValueStore: _trackerValueStore,
-    studioConfigStore: _studioConfigStore,
-    studioPresetStore: _studioPresetStore,
     chatSummaryStore: _chatSummaryStore,
     characterFolderStore: _characterFolderStore,
     folderStore: _folderStore,
@@ -165,6 +161,7 @@ class SyncService {
     reconciliationStateStore: _reconciliationStateStore,
     imageStore: _imageStorage,
     pluginStore: _pluginStore,
+    agentStore: _agentStore,
   );
 
   SyncEngine get _engine => SyncEngine(
@@ -185,8 +182,6 @@ class SyncService {
     _infoBlockStore,
     _trackerSnapshotStore,
     _trackerValueStore,
-    _studioConfigStore,
-    _studioPresetStore,
     _chatSummaryStore,
     _characterFolderStore,
     _folderStore,
@@ -201,6 +196,7 @@ class SyncService {
     300,
     const Duration(seconds: 2),
     _pluginStore,
+    _agentStore,
   );
 
   Future<void> init() async {

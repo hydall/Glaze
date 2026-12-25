@@ -17,8 +17,6 @@ import '../../../core/models/chat_message.dart';
 import '../../../core/models/lorebook.dart';
 import '../../../core/models/api_config.dart';
 import '../../../core/models/preset.dart';
-import '../../../core/models/studio_agent_codec.dart';
-import '../../../core/models/studio_preset_codec.dart';
 import '../../../core/services/usage_stats_ledger.dart';
 import '../../../core/application/session_deletion_store.dart';
 import '../../../core/application/character_deletion_store.dart';
@@ -55,8 +53,6 @@ class SyncEngine {
   final SyncInfoBlockStore _infoBlockStore;
   final SyncTrackerSnapshotStore _trackerSnapshotStore;
   final SyncTrackerValueStore _trackerValueStore;
-  final SyncStudioConfigStore _studioConfigStore;
-  final SyncStudioPresetStore? _studioPresetStore;
   final SyncChatSummaryStore? _chatSummaryStore;
   final SyncCharacterFolderStore? _characterFolderStore;
   final SyncFolderStore? _folderStore;
@@ -71,6 +67,7 @@ class SyncEngine {
   final int _operationDelayMs;
   final Duration _wipePollInterval;
   final SyncPluginStore? _pluginStore;
+  final SyncAgentStore? _agentStore;
   final SyncQueue _queue = SyncQueue();
   late final SyncBinaryAssetSyncer _binarySyncer;
   bool _includeApiKeys = false;
@@ -93,8 +90,6 @@ class SyncEngine {
     this._infoBlockStore,
     this._trackerSnapshotStore,
     this._trackerValueStore,
-    this._studioConfigStore,
-    this._studioPresetStore,
     this._chatSummaryStore,
     this._characterFolderStore,
     this._folderStore,
@@ -109,6 +104,7 @@ class SyncEngine {
     this._operationDelayMs = 300,
     this._wipePollInterval = const Duration(seconds: 2),
     this._pluginStore,
+    this._agentStore,
   ]) {
     _binarySyncer = SyncBinaryAssetSyncer(
       _adapter,
@@ -137,8 +133,6 @@ class SyncEngine {
     await _adapter.ensureFolder('$cloudBase/info_blocks');
     await _adapter.ensureFolder('$cloudBase/tracker_snapshots');
     await _adapter.ensureFolder('$cloudBase/tracker_values');
-    await _adapter.ensureFolder('$cloudBase/studio_configs');
-    await _adapter.ensureFolder('$cloudBase/studio_presets');
     await _adapter.ensureFolder('$cloudBase/chat_summaries');
     await _adapter.ensureFolder('$cloudBase/memory_graphs');
     await _adapter.ensureFolder('$cloudBase/character_knowledge');
@@ -934,16 +928,6 @@ class SyncEngine {
         final cloudHash = SyncSerialization.computeMemoryBookHash(cloudData);
         final equal = localHash == cloudHash;
         return equal;
-      case 'studio_config':
-        final localConfig = await _studioConfigStore.getById(cloudEntry.id);
-        if (localConfig == null) return false;
-        final cloudData = await SyncSerialization.readCloudEntity(
-          _adapter,
-          cloudEntry,
-        );
-        if (cloudData == null) return false;
-        return SyncSerialization.computeStudioConfigHash(cloudData) ==
-            SyncSerialization.computeStudioConfigHash(localConfig.toJson());
       case 'api_presets':
         if (cloudManifest.apiKeysIncluded) return false;
         final localAll = await _apiRepo.getAll();
@@ -1035,6 +1019,9 @@ class SyncEngine {
           return UsageStatsLedger.payload(
             await SharedPreferences.getInstance(),
           );
+        case 'agents':
+          if (_agentStore == null) return null;
+          return {'__singleton': true, ...await _agentStore.read()};
         case 'info_block':
           // id == sessionId for info_block entries
           final blocks = await _infoBlockStore.getBySessionId(id);
@@ -1046,13 +1033,6 @@ class SyncEngine {
         case 'tracker_value':
           final trackers = await _trackerValueStore.getBySessionId(id);
           return {'__trackerValues': true, 'items': trackers};
-        case 'studio_config':
-          final config = await _studioConfigStore.getById(id);
-          return config?.toJson();
-        case 'studio_preset':
-          if (_studioPresetStore == null) return null;
-          final preset = await _studioPresetStore.getById(id);
-          return preset?.toJson();
         case 'chat_summary':
           if (_chatSummaryStore == null) return null;
           return _chatSummaryStore.getBySessionId(id);
@@ -1146,6 +1126,9 @@ class SyncEngine {
             );
           }
           break;
+        case 'agents':
+          if (_agentStore != null) await _agentStore.apply(data);
+          break;
         case 'info_block':
           await _applyCloudInfoBlocks(id, data);
           break;
@@ -1154,16 +1137,6 @@ class SyncEngine {
           break;
         case 'tracker_value':
           await _applyCloudTrackerValues(id, data);
-          break;
-        case 'studio_config':
-          await _studioConfigStore.put(StudioAgentCodec.decodeConfig(data));
-          break;
-        case 'studio_preset':
-          if (_studioPresetStore != null) {
-            await _studioPresetStore.put(
-              StudioPresetCodec.decodePreset(data).preset,
-            );
-          }
           break;
         case 'chat_summary':
           if (_chatSummaryStore != null) {
@@ -1206,6 +1179,7 @@ class SyncEngine {
           type == 'lorebooks' ||
           type == 'extension_preset' ||
           type == 'plugins' ||
+          type == 'agents' ||
           type == 'tracker_snapshot' ||
           type == 'tracker_value' ||
           type == 'reconciliation_state' ||
@@ -1511,14 +1485,6 @@ class SyncEngine {
         case 'tracker_value':
           await _trackerValueStore.deleteBySessionId(id);
           break;
-        case 'studio_config':
-          await _studioConfigStore.delete(id);
-          break;
-        case 'studio_preset':
-          if (_studioPresetStore != null) {
-            await _studioPresetStore.delete(id);
-          }
-          break;
         case 'chat_summary':
           if (_chatSummaryStore != null) {
             await _chatSummaryStore.deleteBySessionId(id);
@@ -1617,23 +1583,15 @@ class SyncEngine {
     final pipelineSettings = prefs.getString(
       SyncSerialization.pipelineSettingsKey,
     );
-    final activeStudioPresetId = prefs.getString(
-      SyncSerialization.activeStudioPresetKey,
-    );
     final globalRegexScripts = prefs.getString(
       SyncSerialization.globalRegexScriptsKey,
-    );
-    final studioRegexScripts = prefs.getString(
-      SyncSerialization.studioRegexScriptsKey,
     );
     final appSettings = AppSettingsPreferences.encode(
       AppSettingsPreferences.read(prefs),
     );
     return SyncSerialization.localStoragePayload(
       pipelineSettings: pipelineSettings,
-      activeStudioPresetId: activeStudioPresetId,
       globalRegexScripts: globalRegexScripts,
-      studioRegexScripts: studioRegexScripts,
       appSettings: appSettings,
       chatLayout: SyncSerialization.readChatLayout(prefs),
     );
@@ -1652,26 +1610,10 @@ class SyncEngine {
         );
       }
     }
-    final activeStudioPresetId = data[SyncSerialization.activeStudioPresetKey];
-    if (activeStudioPresetId is String) {
-      if (activeStudioPresetId.isEmpty) {
-        await prefs.remove(SyncSerialization.activeStudioPresetKey);
-      } else {
-        await prefs.setString(
-          SyncSerialization.activeStudioPresetKey,
-          activeStudioPresetId,
-        );
-      }
-    }
     await _applyLocalStorageString(
       prefs,
       data,
       SyncSerialization.globalRegexScriptsKey,
-    );
-    await _applyLocalStorageString(
-      prefs,
-      data,
-      SyncSerialization.studioRegexScriptsKey,
     );
     final rawAppSettings = data[SyncSerialization.appSettingsKey];
     if (rawAppSettings is Map) {
@@ -1708,9 +1650,7 @@ class SyncEngine {
   Future<void> _deleteLocalStorage() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(SyncSerialization.pipelineSettingsKey);
-    await prefs.remove(SyncSerialization.activeStudioPresetKey);
     await prefs.remove(SyncSerialization.globalRegexScriptsKey);
-    await prefs.remove(SyncSerialization.studioRegexScriptsKey);
     await AppSettingsPreferences.removeAll(prefs);
   }
 }

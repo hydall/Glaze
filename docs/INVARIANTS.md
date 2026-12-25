@@ -606,43 +606,59 @@ path writes MemoryBook entries.
 
 ---
 
-## 4b. Studio Tracker Invariants
+## 4a. Agent Invariants
 
-These cover the tracker-around-generator pipeline used by Studio. See also
-`docs/rules/generation.md` for the rules every contributor touching `MemoryStudioService`,
-`ControllerPhaseRunner`, `StudioAgentExecutor`, or `ControllerBatcher` must
-follow.
+### INV-AG1: The agent plan is turn-scoped ✅ ENFORCED
 
-### INV-ST1: Trackers receive ≤ contextSize last messages, not full history ✅ ENFORCED (Phase 3)
+`StreamGenerationService` builds one `AgentTurnPlan` per turn
+(`AgentTurnService.planFor`) and records it in `AgentTurnRegistry` under the
+turn's genId; `PostGenCoordinator` takes that plan and nothing else. Library,
+binding or settings edits made mid-turn apply from the next turn. A
+continuation runs no agents.
 
-`StudioHistoryLimiter.limitTrackerHistory` owns the tracker history cap and
-slices the trailing `contextSize` messages before tracker prompt construction.
-It also owns per-message text truncation (head 40% + `[Trimmed ...]` marker +
-tail 60%, rune-counted) and conservative HTML stripping that preserves
-`==...==` markers and code fences. The tracker context hard-cap is 200.
+### INV-AG2: Agents never block the reply on failure ✅ ENFORCED
 
-The final generator does NOT use this trim — it uses
-`StudioPreset.maxFinalHistoryMessages` (default 50). MemoryBook injection
-(`dynamic_context` block: memory, summary, worldInfo) is NOT trimmed — only
-the `chat_history` block is. Users without rolling summary keep long-term memory
-via MemoryBook (static `dynamic_context` injection), not via chat history.
+`AgentCallRunner` never throws: a failed, empty or cancelled call becomes a
+result with `ok == false`, is recorded in `agent_runs`, and contributes nothing
+to the prompt. The reply is generated without it.
 
-### INV-ST2: maxFinalHistoryMessages applies to the generator ✅ ENFORCED
+### INV-AG3: Stop cancels every agent of the turn ✅ ENFORCED
 
-`StudioHistoryLimiter` keeps a persisted, stable `chat_history` suffix for the
-final generator. After a completed assistant turn crosses either
-`StudioPreset.maxFinalHistoryMessages` (default 50) or the 70K estimated token
-high-water mark, it advances the boundary by roughly half the current window
-on a complete user-assistant chunk boundary. A trailing user message never
-rotates the window. Trackers are governed by INV-ST1 instead.
+Pre-generation and parallel agents run on the turn's `CancelToken`; a run
+finished after cancellation is not recorded. Post agents follow the cleaner's
+lease and the existing post-generation abort rules.
 
-### INV-ST3: Same-(provider, model, phase) trackers batch into one LLM request ✅ ENFORCED (Phase 5)
+### INV-AG4: Agent results reach the main prompt only as runtime blocks ✅ ENFORCED
 
-`ControllerBatcher.groupAgents` keys batch groups by resolved protocol, model,
-and agent phase. Agents selected by `shouldRunIndividually` are pulled out and
-run as individual requests. Pre-generation and post-processing agents must not
-share a batch because their runtime context differs; the POST-cleaner remains a
-separate post-generation rewrite pass.
+A `context_injection` result is added to the ordinary payload through
+`PromptPayload.withExtraRuntimePromptBlocks`: a macro value keyed
+`agent:<id>` (read by `{{agent::id}}`) and, unless the agent is macro-only, one
+placed block. The chat's preset is never modified. Parallel answers recorded
+against the message the reply follows are not reused (a regeneration must not
+read an answer written about the reply it replaces).
+
+### INV-AG5: Binding priority ✅ ENFORCED
+
+`resolveAgentState`: a chat binding wins, then a character binding, then the
+agent's `enabledGlobally`. The chat's `glaze_agents_off` session variable turns
+every agent off there without touching bindings. Bindings and runs are removed
+with their chat or character; deleting an agent removes its bindings.
+
+### INV-AG6: One engine per result type ✅ ENFORCED
+
+There are no built-in agents; any agent may take any result type its phase
+allows (`AgentResultType.allowedFor`), and `AgentTurnPlan` drops any other
+shape. Each post engine runs once per turn, for the first enabled agent of its
+result type in library order (`AgentTurnPlan.firstOfType`); further agents of
+that type are skipped. In a shared batch request, an agent whose `<result>` is
+missing is run again on its own, never left without an answer.
+
+## 4b. Post-generation Engine Invariants
+
+Studio is removed. These cover the engines it left behind — Post Clean, the
+Tracker (Ledger) and Card Rewriter — which run for the post agents of the matching result type (§4a). INV-ST1, ST2, ST3, ST5, ST6 and ST7 described the
+Studio tracker / final-writer pipeline and are retired with it; their ids are
+not reused.
 
 ### INV-ST4: Nested agentSwipes (cleaned / final) ✅ ENFORCED
 
@@ -662,10 +678,7 @@ and `ChatRepo.removeAgentSwipe` are the atomic in-place swipe editers
 A full regeneration (`SavedMessageWriter.writeAssistant` with
 `regenTargetId`) resets `agentSwipes` to a single fresh `'final'` pointing
 at the new text — the old `'cleaned'` sub-swipe (which applied to the
-previous content) is dropped. The `studioFinalOnly` re-run branch (append a
-`'final'` without touching green swipes) is NOT restored: it depended on
-the removed 8-controller `regenerateIntermediateAgent` orchestration.
-Hold mode (Marinara) is not implemented.
+previous content) is dropped. Hold mode (Marinara) is not implemented.
 
 #### Swipe-first cleaner lifecycle (UX phase) ✅ ENFORCED
 
@@ -695,51 +708,13 @@ streamed text never loses what the user saw live:
 instance fields, reset in the `run` finally block so state
 never leaks across runs.
 
-### INV-ST5: Tracker failure aborts Studio after two retries ✅ ENFORCED
+### INV-ST8: Engine configuration is turn-scoped ✅ ENFORCED
 
-`ControllerPhaseRunner` owns the tracker phase and the hard-failure decision.
-`StudioBatchCoordinator` owns whole-batch retries, while
-`StudioAgentExecutor` owns individual tracker retries; each path gets the
-initial attempt plus two retries. If a tracker still fails, or a batch response
-has a missing/unparseable `<result>` block, `ControllerPhaseRunner` returns an
-error before the final generator runs. There is no individual fallback from an
-exhausted batch and no final generation with partial tracker output. The final
-generator's own failure also aborts the turn.
-
-### INV-ST6: Batch budget and concurrency caps ✅ ENFORCED (Phase 5.7.2)
-
-Batch `maxTokens` = Σ per-tracker `maxTokens`, capped by `resolved.contextSize ~/ 2`
-(output ceiling = half the context window; the other half is input). Batch
-`temperature` = MIN across the group (low-temp wins for deterministic
-trackers). Batch `contextSize` = MAX across the group (the tracker that needs
-20 messages gets 20; the tracker that needs 5 sees more, which is safe).
-
-Concurrent in-flight tracker requests: `_maxConcurrentGroups = 4` for the
-phase. Conservative default for desktop (Marinara runs 8/4 on a server; one
-user hitting one provider with 8 concurrent SSE streams is a real rate-limit
-risk).
-
-### INV-ST7: Studio cache-friendly prompt ordering ✅ ENFORCED (Phase 6.1)
-
-`ControllerBatcher.buildBatchSystemPrompt` orders the batch system prompt as
-`<role>` (shared role text) → `<lore>` (shared static + dynamic + trimmed
-history) → `<agents>` (per-agent `<agent_task>` XML) → required output format.
-Shared stable content sits at the prefix; per-agent volatile content sits at
-the tail. `StudioMessageBuilder.buildSharedBatchMessages` orders shared messages
-as `static_context` → `dynamic_context` → `chat_history` for the same reason.
-This gives the provider's prompt cache (Anthropic ephemeral /
-OpenRouter `cache_control`) a long stable prefix to hit across turns.
-`cacheControlTtl` / `cacheBreakpointMode` are wired through
-`ResolvedAgentConfig.fromApiConfig` → `ChatTransportRequest` → transport.
-
-### INV-ST8: Studio configuration is turn-scoped ✅ ENFORCED
-
-A normal generation resolves one `StudioTurnConfigSnapshot` at turn start and
-passes it through prompt construction, trackers, final generation,
-POST-cleaner, and Ledger. Downstream stages must prefer the supplied snapshot
-and must not re-read mutable Studio preset, API, or pipeline settings during
-that turn. The API-config list is immutable. A manual action that starts a
-separate operation may resolve a fresh snapshot.
+A post-generation run receives one immutable `PostGenEngineConfig` for the
+turn and passes it through POST-cleaner and Ledger. Downstream stages must use
+the supplied config and must not re-read mutable pipeline or API settings
+during that turn. The API-config list is immutable. A manual action that starts
+a separate operation builds a fresh config.
 
 `StudioLedgerService` remains the compatibility facade, but it does not own
 durable mutation details. `LedgerTurnCommitter` exclusively owns normal-turn
@@ -766,9 +741,9 @@ produces garbage entities. The 4 graph tables
 `memory_consolidation_rows`) remain in the DB for forward compat but
 receive no new rows.
 
-Entity tracking is handled by **Studio Ledger** (LLM-based, writes
+Entity tracking is handled by the **Tracker (Ledger)** (LLM-based, writes
 `npc:Name.field`, `world:location`, `scene.present_entities` into
-`tracker_rows`) — see INV-ST1 through INV-ST9.
+`tracker_rows`) — see INV-ST4, INV-ST8 and INV-ST9.
 
 **Do NOT re-enable** the heuristic extractor without rewriting it for
 non-English text. Reference for a future LLM-based approach:

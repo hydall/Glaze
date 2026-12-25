@@ -9,39 +9,26 @@ import '../../../../core/models/chat_message.dart';
 import '../../../../core/llm/prompt/main_model_context_snapshot.dart';
 import '../../../../core/services/generation_notification_service.dart';
 import '../../../image_gen/services/image_tag_markup.dart';
-import '../../../../core/state/db_provider.dart';
-import '../../../../core/llm/studio_turn_config_snapshot.dart';
 import '../../chat_generation_service.dart';
 import '../../chat_state.dart';
 import 'auto_summary_stage.dart';
-import 'chat_embed_stage.dart';
 import 'cleaner_stage.dart';
+import 'ledger_stage.dart';
+import '../agents/agent_turn_service.dart';
+import '../../../../core/llm/post_gen_engine_config.dart';
+import '../../../../core/state/db_provider.dart';
+import 'chat_embed_stage.dart';
 import 'ext_blocks_stage.dart';
 import 'image_tag_stage.dart';
-import 'ledger_stage.dart';
 import 'memory_draft_stage.dart';
 import 'stage_context.dart';
 import 'sync_notification_stage.dart';
 
-/// Post-generation task scheduler. Replaces the old inline postGenFutures
-/// blocks in both the normal and regen paths. Implements the pipeline order
-/// from PLAN_STUDIO_PIPELINE_SEPARATION.md §New Pipeline Order:
-///
-/// Studio ON:
-///   3. Sync + notification (immediate, awaited)
-///   4. Post-cleaner (fact-checker + rewrite + ext blocks + ledger)
-///   5. Image tags — on canonical text, after cleaner
-///   6. Embed (parallel fire-and-forget)
-///   7. Auto-create drafts (parallel fire-and-forget)
-///   8. Auto-summary (parallel fire-and-forget)
-///
-/// Studio OFF:
-///   2. Sync + notification (immediate, awaited)
-///   3. Image tags (immediate)
-///   4. Ext blocks (immediate, agentSwipeId=-1)
-///   5. Embed (parallel fire-and-forget)
-///   6. Auto-create drafts (parallel fire-and-forget)
-///   7. Auto-summary (parallel fire-and-forget)
+/// Post-generation task scheduler. Runs after the reply is committed:
+///   1. Sync + notification (immediate, awaited)
+///   2. Embed, auto-summary and memory auto-draft (parallel fire-and-forget)
+///   3. Ext blocks (background, agentSwipeId=-1)
+///   4. Image tags (foreground, only when the reply carries an [IMG:GEN] tag)
 class PostGenCoordinator {
   final StageContext ctx;
   final SyncNotificationStage syncStage;
@@ -50,7 +37,6 @@ class PostGenCoordinator {
   final AutoSummaryStage autoSummaryStage;
   final ImageTagStage imageTagStage;
   final ExtBlocksStage extBlocksStage;
-  final LedgerStage ledgerStage;
   final CleanerStage cleanerStage;
 
   PostGenCoordinator(this.ctx)
@@ -60,7 +46,6 @@ class PostGenCoordinator {
       autoSummaryStage = AutoSummaryStage(ctx),
       imageTagStage = ImageTagStage(ctx),
       extBlocksStage = ExtBlocksStage(ctx),
-      ledgerStage = LedgerStage(ctx),
       cleanerStage = CleanerStage(
         ctx,
         extBlocks: ExtBlocksStage(ctx),
@@ -147,20 +132,32 @@ class PostGenCoordinator {
     required GenerationNotificationService notifService,
     required String completedMessageId,
     String? regenTargetId,
-    StudioTurnConfigSnapshot? studioTurnConfig,
   }) async {
     if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) return;
     if (result.session == null) return;
 
     final sessionId = result.session!.id;
-    final studioEnabled = studioTurnConfig?.enabled == true;
+    // The post agents this turn started with (Post Clean, Tracker, Card
+    // Rewriter). Taken before the first await: the plan belongs to [genId].
+    final agentPlan = ctx.ref
+        .read(agentTurnRegistryProvider)
+        .take(ctx.charId, genId);
+    final engineConfig = agentPlan.postProcessing.isEmpty
+        ? null
+        : await ctx.ref
+              .read(agentTurnServiceProvider)
+              .engineConfigFor(agentPlan);
+    if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) return;
+    final enginesRun = engineConfig != null;
     // Reserve the memory session before the first await so another memory
     // workflow cannot claim the same auto-generation batch while scheduling.
-    final ordinaryMemoryLease = studioEnabled
+    // With the engines running, memory drafts wait for the Tracker's clock and
+    // reserve after it.
+    final ordinaryMemoryLease = enginesRun
         ? null
         : draftStage.reserveAutoGeneration(result.session);
 
-    // Stage 3 / 2: Sync + notification (immediate, awaited).
+    // Sync + notification (immediate, awaited).
     try {
       await syncStage.run(
         result: result,
@@ -178,8 +175,7 @@ class PostGenCoordinator {
       return;
     }
 
-    // Embedding is independent of the Studio Ledger clock and can start from
-    // the committed response immediately.
+    // Embedding starts from the committed response immediately.
     _runInBackground(
       () => embedStage.run(
         sessionId: sessionId,
@@ -189,14 +185,13 @@ class PostGenCoordinator {
       'chat embedding',
       notifService,
     );
-    // The summary reads the committed reply as it is and waits on nothing
-    // Studio does.
+    // The summary reads the committed reply as it is.
     _runInBackground(
       () => autoSummaryStage.run(result.session),
       'auto-summary',
       notifService,
     );
-    if (!studioEnabled) {
+    if (!enginesRun) {
       _runInBackground(
         () => draftStage.run(
           result.session,
@@ -208,35 +203,50 @@ class PostGenCoordinator {
       );
     }
 
-    // Determine Studio status before acquiring the foreground post-gen hold.
-    // A disabled/no-op ordinary path must not retain that hold.
     if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) return;
 
-    if (!studioEnabled) {
-      // Ordinary chat does not need a post-gen hold merely to discover that
-      // image generation is disabled or the reply has no [IMG:GEN] tag.
-      // ExtBlocks are auxiliary and never own the send/Stop lifecycle.
-      _launchExtensionBlocksInBackground(
-        session: result.session!,
+    if (enginesRun) {
+      await _runEngines(
+        result: result,
+        sessionId: sessionId,
+        genId: genId,
         character: character,
-        mainModelContextSnapshot: result.mainModelContextSnapshot,
+        service: service,
         notifService: notifService,
+        engineConfig: engineConfig,
       );
-      if (!_hasForegroundImageWork(result.session!)) return;
-      if (!_beginForegroundPostGen(sessionId: sessionId, genId: genId)) return;
-
-      await imageTagStage.run(result: result, genId: genId, service: service);
       return;
     }
 
-    // Studio foreground work (cleaner and canonical image work) retains the
-    // post-gen hold. Always release it, including errors.
+    // Ordinary chat does not need a post-gen hold merely to discover that
+    // image generation is disabled or the reply has no [IMG:GEN] tag.
+    // ExtBlocks are auxiliary and never own the send/Stop lifecycle.
+    _launchExtensionBlocksInBackground(
+      session: result.session!,
+      character: character,
+      mainModelContextSnapshot: result.mainModelContextSnapshot,
+      notifService: notifService,
+    );
+    if (!_hasForegroundImageWork(result.session!)) return;
     if (!_beginForegroundPostGen(sessionId: sessionId, genId: genId)) return;
-    final postGenFutures = <Future<void>>[];
 
-    // Studio ON: cleaner runs first, then image tags on canonical text.
-    // Ledger runs inside CleanerStage. Ext blocks are launched from its
-    // branches and bind to the swipe the user will see.
+    await imageTagStage.run(result: result, genId: genId, service: service);
+  }
+
+  /// Post Clean / Tracker path. The cleaner runs first (the Tracker runs
+  /// inside it, on the canonical text); memory drafts and image tags then read
+  /// the reloaded session so they see the cleaned swipe and the Tracker clock.
+  /// Keeps the foreground post-gen hold until all of it is done.
+  Future<void> _runEngines({
+    required ChatState result,
+    required String sessionId,
+    required int genId,
+    required Character? character,
+    required ChatGenerationService service,
+    required GenerationNotificationService notifService,
+    required PostGenEngineConfig engineConfig,
+  }) async {
+    if (!_beginForegroundPostGen(sessionId: sessionId, genId: genId)) return;
     final cleanerTask = cleanerStage.run(
       sessionId: sessionId,
       messages: result.session!.messages,
@@ -244,24 +254,25 @@ class PostGenCoordinator {
       promptPayload: result.promptPayload,
       mainModelContextSnapshot: result.mainModelContextSnapshot,
       character: character,
-      studioTurnConfig: studioTurnConfig,
+      engineConfig: engineConfig,
     );
-    postGenFutures.add(cleanerTask);
 
-    // Memory drafts need the clock stamped by Ledger, which runs inside
-    // CleanerStage. Re-read the durable session after that workflow so they
-    // never infer a missing time from the pre-Ledger copy.
-    postGenFutures.add(
+    Future<ChatSession?> reload() async {
+      if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) {
+        return null;
+      }
+      final refreshed = await ctx.ref.read(chatRepoProvider).getById(sessionId);
+      if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) {
+        return null;
+      }
+      return refreshed;
+    }
+
+    await Future.wait([
+      cleanerTask,
       cleanerTask.then((_) async {
-        if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) return;
-        final refreshed = await ctx.ref
-            .read(chatRepoProvider)
-            .getById(sessionId);
-        if (!ctx.ref.mounted ||
-            !ctx.abortHandler.isCurrentGen(genId) ||
-            refreshed == null) {
-          return;
-        }
+        final refreshed = await reload();
+        if (refreshed == null) return;
         final memoryLease = draftStage.reserveAutoGeneration(refreshed);
         _runInBackground(
           () => draftStage.run(refreshed, generationLease: memoryLease),
@@ -270,32 +281,15 @@ class PostGenCoordinator {
           onTaskNotStarted: memoryLease?.release,
         );
       }),
-    );
-
-    // Stage 5: Image tags — on canonical text, after cleaner. Re-read
-    // the session from DB so image tags bind to the cleaned swipe.
-    postGenFutures.add(
       cleanerTask.then((_) async {
-        if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) {
-          return;
-        }
-        final refreshed = await ctx.ref
-            .read(chatRepoProvider)
-            .getById(sessionId);
-        if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) {
-          return;
-        }
-        if (refreshed == null) {
-          return;
-        }
+        final refreshed = await reload();
+        if (refreshed == null) return;
         await imageTagStage.run(
           result: ChatState(session: refreshed),
           genId: genId,
           service: service,
         );
       }),
-    );
-
-    await Future.wait(postGenFutures);
+    ]);
   }
 }

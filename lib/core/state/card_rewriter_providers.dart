@@ -5,27 +5,50 @@ import '../db/app_db.dart'
 import '../../features/settings/api_list_provider.dart';
 import '../llm/card_rewrite_slot_resolver.dart';
 import '../llm/aux_llm_client.dart';
+import '../llm/post_gen_engine_config.dart';
 import '../models/api_config.dart';
 import '../models/card_rewriter_settings.dart';
-import '../models/studio_pipeline_overrides.dart';
 import '../services/card_rewriter/automated_card_evolution_service.dart';
-import 'active_studio_preset_provider.dart';
 import 'db_provider.dart';
-import 'studio_turn_config_resolver.dart';
+import 'agent_providers.dart';
+import '../models/agent_definition.dart';
 
-/// The Card Rewriter settings the lane actually runs on: the active Studio
-/// preset's own copy when it has one, the global settings otherwise.
+/// The Card Rewriter settings the lane runs on.
 ///
 /// Every reader — the services below, the Agent Ops management tab, the
-/// post-generation status card — goes through this, so the lane can never run
-/// on one preset's settings while the UI edits another's. While the preset is
-/// still loading the globals stand in; the services only call their closures
-/// once a turn has resolved its preset, so nothing runs on the stand-in.
+/// post-generation status card — goes through this one place. Whether the
+/// lane runs in a turn is decided by the turn's plan (a `card_update_proposal`
+/// agent), so the lane itself is always enabled here; its connection and model
+/// come from the first such agent in the library.
 final cardRewriterSettingsProvider = Provider<CardRewriterSettings>((ref) {
-  return effectiveCardRewriterSettings(
-    ref.watch(pipelineSettingsProvider),
-    ref.watch(studioPresetProvider).value,
-  );
+  final pipeline = ref.watch(pipelineSettingsProvider);
+  final agent = ref
+      .watch(agentLibraryProvider)
+      .value
+      ?.where((a) => a.resultType == AgentResultType.cardUpdateProposal)
+      .firstOrNull;
+  var settings = pipeline.cardRewriter.copyWith(enabled: true);
+  if (agent == null) return settings;
+  final activeId = ref.watch(activeApiConfigProvider)?.id ?? '';
+  final connection = agent.connection;
+  final apiConfigId = switch (connection.mode) {
+    AgentConnectionMode.config => connection.apiConfigId,
+    AgentConnectionMode.helper =>
+      pipeline.agents.helperApiConfigId.isNotEmpty
+          ? pipeline.agents.helperApiConfigId
+          : activeId,
+    _ => activeId,
+  };
+  final model = connection.model.isNotEmpty
+      ? connection.model
+      : (connection.mode == AgentConnectionMode.helper
+            ? pipeline.agents.helperModel
+            : '');
+  settings = settings.copyWith(apiConfigId: apiConfigId, modelOverride: model);
+  if (agent.params.timeoutMs != null) {
+    settings = settings.copyWith(timeoutMs: agent.params.timeoutMs!);
+  }
+  return settings;
 });
 
 final automatedCardEvolutionServiceProvider =
@@ -42,11 +65,16 @@ final automatedCardEvolutionServiceProvider =
         );
       }
 
+      // The collector reads accepted story state, so it runs on the
+      // Tracker's connection.
       Future<AuxApiConfig> resolveCollectorModel(String sessionId) async {
-        final turnConfig = await ref
-            .read(studioTurnConfigResolverProvider)
-            .resolve(sessionId);
-        return turnConfig.resolveLedgerConfig(errorLabel: 'card-collector');
+        await ref.read(apiListProvider.future);
+        final engineConfig = PostGenEngineConfig(
+          pipelineSettings: ref.read(pipelineSettingsProvider),
+          apiConfigs: ref.read(apiListProvider).value ?? const <ApiConfig>[],
+          activeApiConfig: ref.read(activeApiConfigProvider),
+        );
+        return engineConfig.resolveLedgerConfig(errorLabel: 'card-collector');
       }
 
       final service = AutomatedCardEvolutionService(
@@ -59,8 +87,9 @@ final automatedCardEvolutionServiceProvider =
         isLorebookEvolutionEnabled: () =>
             ref.read(cardRewriterSettingsProvider).lorebookEvolutionEnabled,
         timeoutMs: settings.timeoutMs,
-        observationPromotionThreshold: () =>
-            ref.read(cardRewriterSettingsProvider).observationPromotionThreshold,
+        observationPromotionThreshold: () => ref
+            .read(cardRewriterSettingsProvider)
+            .observationPromotionThreshold,
         observationMinConfidence: () =>
             ref.read(cardRewriterSettingsProvider).observationMinConfidence,
         observationExpiryRuns: () =>

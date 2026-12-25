@@ -113,7 +113,8 @@ class SyncManifest {
   ///  15 — added the `plugins` singleton (installed plugins and their data).
   ///  16 — added the merge-only `usage_stats` singleton (time spent per
   ///         character and generations per model, one slot per device).
-  static const int currentVersion = 16;
+  ///  17 — added the `agents` singleton (agent library and bindings).
+  static const int currentVersion = 17;
 
   final int version;
   final String deviceId;
@@ -238,6 +239,8 @@ String cloudPath(String type, String id) {
       return '$cloudBase/tracker_snapshots/$id.json';
     case 'tracker_value':
       return '$cloudBase/tracker_values/$id.json';
+    // Studio is removed, but other devices may still have uploaded these;
+    // the paths stay so the engine can clean them out of the cloud.
     case 'studio_config':
       return '$cloudBase/studio_configs/$id.json';
     case 'studio_preset':
@@ -272,6 +275,8 @@ String cloudPath(String type, String id) {
       return '$cloudBase/plugins.json';
     case usageStatsType:
       return '$cloudBase/usage_stats.json';
+    case 'agents':
+      return '$cloudBase/agents.json';
     case 'manifest':
       return '$cloudBase/manifest.json';
     default:

@@ -10,7 +10,6 @@ import 'chat_provider.dart' show streamingStateProvider;
 import 'state/generation_phase_provider.dart';
 import 'state/post_cleaner_state_provider.dart'
     show PostCleanerState, cleanerCancelTokenProvider, postCleanerStateProvider;
-import 'state/studio_cycle_state_provider.dart';
 import 'chat_session_service.dart';
 import 'chat_state.dart';
 import 'services/abort_planner.dart';
@@ -108,16 +107,6 @@ class AbortHandler {
         const StreamingState();
   }
 
-  void clearStudioCycle() {
-    if (!_ref.mounted) return;
-    final cur = _ref.read(studioCycleStateProvider);
-    if (cur.phase == StudioCyclePhase.running ||
-        cur.phase == StudioCyclePhase.writingFinal) {
-      _ref.read(studioCycleStateProvider.notifier).state =
-          const StudioCycleState.idle();
-    }
-  }
-
   /// Completes once no stop is being made durable — immediately when none is.
   /// New runs await this so a send tapped right after Stop is queued behind
   /// the stop's write instead of racing it.
@@ -197,7 +186,6 @@ class AbortHandler {
         ),
       );
       clearStreaming();
-      clearStudioCycle();
       setGenerationPhase(_ref, _charId, GenerationPhase.idle);
       try {
         final durableSession = plan == null ? null : await plan.persist();
@@ -250,7 +238,6 @@ class AbortHandler {
       }
     } else {
       clearStreaming();
-      clearStudioCycle();
       if (current != null && current.isGeneratingImage) {
         _setState(AsyncData(current.copyWith(isGeneratingImage: false)));
       }

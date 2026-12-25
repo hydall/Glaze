@@ -9,15 +9,13 @@ import '../../db/repositories/memory_book_repo.dart';
 import '../../models/character_knowledge_fact.dart';
 import '../../models/memory_book.dart';
 import '../../models/pipeline_settings.dart';
-import '../../models/studio_config.dart';
+import '../../models/preset.dart';
 import '../../models/studio_ledger_export.dart';
-import '../../models/studio_regex.dart';
 import '../../utils/id_generator.dart';
 import '../aux_llm_client.dart';
 import '../knowledge_cleanup_parser.dart';
 import '../macro_engine.dart';
 import '../studio_ledger_export_parser.dart';
-import '../studio_regex_applicator.dart';
 import '../transport/llm_capture_context.dart';
 import 'ledger_canon_authority.dart';
 import 'ledger_output_recovery.dart';
@@ -25,6 +23,7 @@ import 'ledger_prompt_factory.dart';
 import 'ledger_run_diagnostics.dart';
 import 'ledger_run_result.dart';
 import 'ledger_turn_committer.dart';
+import 'ledger_engine.dart';
 
 enum LedgerAttemptPhase { initial, parserRepair }
 
@@ -62,10 +61,10 @@ class LedgerTurnRequest {
   final bool forceEnabled;
   final FutureOr<bool> Function()? isStillCurrent;
   final CancelToken? cancelToken;
-  final List<StudioPresetBlock> ledgerBlocks;
+  final List<PresetBlock> ledgerBlocks;
   final MacroContext? macroCtx;
   final bool commitSnapshot;
-  final StudioLedgerEngine engine;
+  final LedgerEngine engine;
   final LedgerAttemptCallback? onAttemptStart;
 }
 
@@ -80,7 +79,6 @@ class LedgerTurnRunner {
     LedgerPromptFactory promptFactory = const LedgerPromptFactory(),
     LedgerOutputRecovery outputRecovery = const LedgerOutputRecovery(),
     StudioLedgerExportParser parser = const StudioLedgerExportParser(),
-    List<StudioRegex> Function()? readStudioRegexes,
   }) => LedgerTurnRunner._(
     llm,
     bookRepo,
@@ -91,7 +89,6 @@ class LedgerTurnRunner {
     promptFactory,
     outputRecovery,
     parser,
-    readStudioRegexes ?? _emptyStudioRegexes,
   );
 
   const LedgerTurnRunner._(
@@ -104,7 +101,6 @@ class LedgerTurnRunner {
     this._promptFactory,
     this._outputRecovery,
     this._parser,
-    this._readStudioRegexes,
   );
 
   final AuxLlmClient _llm;
@@ -116,9 +112,6 @@ class LedgerTurnRunner {
   final LedgerPromptFactory _promptFactory;
   final LedgerOutputRecovery _outputRecovery;
   final StudioLedgerExportParser _parser;
-  final List<StudioRegex> Function() _readStudioRegexes;
-
-  static List<StudioRegex> _emptyStudioRegexes() => const [];
 
   Future<LedgerRunResult> run(LedgerTurnRequest request) async {
     final trace = LedgerRunTrace(
@@ -151,7 +144,7 @@ class LedgerTurnRunner {
     final sw = Stopwatch()..start();
 
     try {
-      // ── 1. LLM config is resolved by the caller via StudioSlotResolver ──
+      // ── 1. LLM config is resolved by the caller via AuxApiConfigResolver ──
       if (token.isCancelled ||
           await _canonAuthority.passesCurrentnessGuard(
                 request.isStillCurrent,
@@ -200,14 +193,7 @@ class LedgerTurnRunner {
         engine: request.engine,
         gameClockHistory: gameClockHistory,
       );
-      final prompt = request.macroCtx == null
-          ? rawPrompt
-          : applyStudioRegexesToText(
-              text: rawPrompt,
-              stage: 'ledger',
-              entries: _readStudioRegexes(),
-              macroContext: request.macroCtx!,
-            );
+      final prompt = rawPrompt;
 
       debugPrint(
         '[StudioLedger] prompt session=${request.sessionId} '

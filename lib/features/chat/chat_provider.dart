@@ -19,6 +19,9 @@ import '../translation/translation_service.dart';
 import 'abort_handler.dart';
 import 'chat_session_service.dart';
 import 'chat_state.dart';
+import '../../core/state/agent_providers.dart';
+import '../../core/models/agent_binding.dart';
+import '../../core/models/agent_definition.dart';
 import 'editing_message_provider.dart';
 import 'generating_sessions_provider.dart';
 import 'image_recovery_service.dart';
@@ -1377,17 +1380,32 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     );
   }
 
-  /// Re-run POST-cleaner on an existing assistant message. Triggers a new
-  /// 'cleaned' blue sub-swipe appended to the target message, cleaning the
-  /// final (agentSwipes[0]) text. See [GenerationPipeline.rerunCleaner].
+  /// Re-run Post Clean on an existing assistant message. Appends a new
+  /// 'cleaned' blue sub-swipe built from the final (agentSwipes[0]) text. See
+  /// [GenerationPipeline.rerunCleaner].
   Future<void> rerunCleaner(String messageId) async {
     if (!ref.mounted) return;
     final current = state.value;
-    if (current == null || current.isGenerating || current.isPostGenRunning) {
+    final session = current?.session;
+    if (current == null ||
+        session == null ||
+        current.isGenerating ||
+        current.isPostGenRunning ||
+        agentsOffInSession(session.sessionVars)) {
       return;
     }
-    final sessionId = current.session?.id;
-    if (sessionId == null) return;
+    final library = await ref.read(agentLibraryProvider.future);
+    final bindings = await ref.read(agentBindingRepoProvider).getAll();
+    if (!ref.mounted) return;
+    final postAgents = [
+      for (final agent in agentsEnabledFor(
+        library,
+        bindings,
+        charId: arg,
+        sessionId: session.id,
+      ))
+        if (agent.phase == AgentPhase.postProcessing) agent,
+    ];
     final pipeline = GenerationPipeline(
       ref: ref,
       charId: arg,
@@ -1397,6 +1415,39 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       },
       getState: () => state,
     );
-    await pipeline.rerunCleaner(sessionId: sessionId, messageId: messageId);
+    await pipeline.rerunCleaner(
+      sessionId: session.id,
+      messageId: messageId,
+      postAgents: postAgents,
+    );
+  }
+
+  /// Switches every agent off (or back on) in the open chat, without touching
+  /// their bindings. Stored as a session variable.
+  Future<void> setAgentsOff(bool off) async {
+    final session = state.value?.session;
+    if (session == null) return;
+    final updated = await ref.read(chatRepoProvider).updateSessionVarsJson(
+      session.id,
+      (vars) {
+        final next = Map<String, dynamic>.from(vars);
+        if (off) {
+          next[agentsOffSessionVar] = '1';
+        } else {
+          next.remove(agentsOffSessionVar);
+        }
+        return next;
+      },
+    );
+    if (!ref.mounted) return;
+    final current = state.value;
+    if (current?.session?.id != session.id) return;
+    final latest = current!.session!.copyWith(
+      sessionVars: {
+        for (final entry in updated.entries) entry.key: '${entry.value}',
+      },
+    );
+    ChatSessionService.updateCache(latest);
+    state = AsyncData(current.copyWith(session: latest));
   }
 }

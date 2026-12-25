@@ -24,8 +24,6 @@ class SyncManifestBuilder implements SyncManifestProvider {
   final SyncInfoBlockStore _infoBlockStore;
   final SyncTrackerSnapshotStore _trackerSnapshotStore;
   final SyncTrackerValueStore _trackerValueStore;
-  final SyncStudioConfigStore _studioConfigStore;
-  final SyncStudioPresetStore? _studioPresetStore;
   final SyncChatSummaryStore? _chatSummaryStore;
   final SyncCharacterFolderStore? _characterFolderStore;
   final SyncFolderStore? _folderStore;
@@ -35,6 +33,7 @@ class SyncManifestBuilder implements SyncManifestProvider {
   final SyncReconciliationStateStore? _reconciliationStateStore;
   final SyncImageStore? _imageStore;
   final SyncPluginStore? _pluginStore;
+  final SyncAgentStore? _agentStore;
 
   static const _manifestKey = 'gz_sync_manifest_v2';
   static const _deviceIdKey = 'gz_sync_device_id';
@@ -54,8 +53,6 @@ class SyncManifestBuilder implements SyncManifestProvider {
     required this._infoBlockStore,
     required this._trackerSnapshotStore,
     required this._trackerValueStore,
-    required this._studioConfigStore,
-    this._studioPresetStore,
     this._chatSummaryStore,
     this._characterFolderStore,
     this._folderStore,
@@ -65,6 +62,7 @@ class SyncManifestBuilder implements SyncManifestProvider {
     this._reconciliationStateStore,
     this._imageStore,
     this._pluginStore,
+    this._agentStore,
   });
 
   @override
@@ -288,57 +286,6 @@ class SyncManifestBuilder implements SyncManifestProvider {
         updatedAt: updatedAt,
         hash: hash,
       );
-    }
-
-    final studioConfigs = await _studioConfigStore.getAll();
-    for (final config in studioConfigs) {
-      final id = config.sessionId;
-      final json = config.toJson();
-      final hash = SyncSerialization.computeStudioConfigHash(json);
-      final key = entryKey('studio_config', id);
-      final prevEntry = previous.entries[key];
-      final cloudEntry = cloudManifest?.entries[key];
-      var updatedAt = _resolveUpdatedAt(
-        hash: hash,
-        prevEntry: prevEntry,
-        cloudEntry: cloudEntry,
-        now: now,
-      );
-      if (config.updatedAt > updatedAt) updatedAt = config.updatedAt;
-
-      entries[key] = SyncManifestEntry(
-        type: 'studio_config',
-        id: id,
-        path: cloudPath('studio_config', id),
-        updatedAt: updatedAt,
-        hash: hash,
-      );
-    }
-
-    if (_studioPresetStore != null) {
-      final studioPresets = await _studioPresetStore.getAll();
-      for (final preset in studioPresets) {
-        final json = preset.toJson();
-        final hash = SyncSerialization.computeSyncHash(json);
-        final key = entryKey('studio_preset', preset.id);
-        final prevEntry = previous.entries[key];
-        final cloudEntry = cloudManifest?.entries[key];
-        var updatedAt = _resolveUpdatedAt(
-          hash: hash,
-          prevEntry: prevEntry,
-          cloudEntry: cloudEntry,
-          now: now,
-        );
-        if (preset.updatedAt > updatedAt) updatedAt = preset.updatedAt;
-
-        entries[key] = SyncManifestEntry(
-          type: 'studio_preset',
-          id: preset.id,
-          path: cloudPath('studio_preset', preset.id),
-          updatedAt: updatedAt,
-          hash: hash,
-        );
-      }
     }
 
     // Chat summaries — per-session, like tracker_value.
@@ -762,17 +709,36 @@ class SyncManifestBuilder implements SyncManifestProvider {
       );
     }
 
+    // Agents and their bindings — one singleton. An empty library dates
+    // to 0, so a fresh device never wins over the cloud's agents.
+    if (_agentStore != null) {
+      const type = 'agents';
+      final payload = await _agentStore.read();
+      final hash = SyncSerialization.computeSyncHash(payload);
+      final key = entryKey(type, type);
+      final agents = payload['agents'];
+      final updatedAt = agents is List && agents.isEmpty
+          ? 0
+          : _resolveUpdatedAt(
+              hash: hash,
+              prevEntry: previous.entries[key],
+              cloudEntry: cloudManifest?.entries[key],
+              now: now,
+            );
+      entries[key] = SyncManifestEntry(
+        type: type,
+        id: type,
+        path: cloudPath(type, type),
+        updatedAt: updatedAt,
+        hash: hash,
+      );
+    }
+
     final pipelineSettings = prefs.getString(
       SyncSerialization.pipelineSettingsKey,
     );
-    final activeStudioPresetId = prefs.getString(
-      SyncSerialization.activeStudioPresetKey,
-    );
     final globalRegexScripts = prefs.getString(
       SyncSerialization.globalRegexScriptsKey,
-    );
-    final studioRegexScripts = prefs.getString(
-      SyncSerialization.studioRegexScriptsKey,
     );
     final appSettings = AppSettingsPreferences.encode(
       AppSettingsPreferences.read(prefs),
@@ -781,9 +747,7 @@ class SyncManifestBuilder implements SyncManifestProvider {
       const type = 'local_storage';
       final payload = SyncSerialization.localStoragePayload(
         pipelineSettings: pipelineSettings,
-        activeStudioPresetId: activeStudioPresetId,
         globalRegexScripts: globalRegexScripts,
-        studioRegexScripts: studioRegexScripts,
         appSettings: appSettings,
         chatLayout: SyncSerialization.readChatLayout(prefs),
       );

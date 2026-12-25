@@ -19,11 +19,9 @@ import 'cleaner/cleaner_prompt_builder.dart';
 import 'cleaner/cleaner_text_guard.dart';
 import 'macro_engine.dart';
 import 'shared/message_range_formatter.dart';
-import 'studio/studio_aux_prompt_assembler.dart';
+import 'aux_prompt_assembler.dart';
 import 'transport/llm_capture_context.dart';
-import '../models/studio_config.dart';
-import '../models/studio_regex.dart';
-import 'studio_regex_applicator.dart';
+import '../models/preset.dart';
 
 // Re-export extracted specialists for backward compat (tests import these
 // symbols from post_cleaner_service.dart).
@@ -48,7 +46,6 @@ class PostCleanerService {
   final TrackerSnapshotRepo _snapshotRepo;
   final void Function(ChatSession) onSessionUpdated;
   final void Function() _invalidateChatHistory;
-  final List<StudioRegex> Function() _readStudioRegexes;
 
   PostCleanerService({
     required this._llm,
@@ -56,10 +53,7 @@ class PostCleanerService {
     required this._snapshotRepo,
     required this.onSessionUpdated,
     required this._invalidateChatHistory,
-    List<StudioRegex> Function()? readStudioRegexes,
-  }) : _readStudioRegexes = readStudioRegexes ?? _emptyStudioRegexes;
-
-  static List<StudioRegex> _emptyStudioRegexes() => const [];
+  });
 
   /// Run the POST-cleaner on the last assistant message.
   ///
@@ -86,7 +80,7 @@ class PostCleanerService {
     void Function(String accumulatedText)? onCleanedChunk,
     String beautyBrief = '',
     String? beautyState,
-    List<StudioPresetBlock> cleanerBlocks = const [],
+    List<PresetBlock> cleanerBlocks = const [],
     MacroContext? macroCtx,
   }) async {
     // Post-cleaner is always-on (Studio-only). Continuity checks and
@@ -304,7 +298,7 @@ class PostCleanerService {
     void Function(String accumulatedText)? onCleanedChunk,
     String beautyBrief = '',
     String? beautyState,
-    List<StudioPresetBlock> cleanerBlocks = const [],
+    List<PresetBlock> cleanerBlocks = const [],
     MacroContext? macroCtx,
   }) async {
     final rawPrompt = buildStudioCleanerPrompt(
@@ -321,14 +315,7 @@ class PostCleanerService {
       cleanerBlocks: cleanerBlocks,
       macroCtx: macroCtx,
     );
-    final prompt = macroCtx == null
-        ? rawPrompt
-        : applyStudioRegexesToText(
-            text: rawPrompt,
-            stage: 'cleaner',
-            entries: _readStudioRegexes(),
-            macroContext: macroCtx,
-          );
+    final prompt = rawPrompt;
 
     final effectiveMaxTokens = settings.cleaner.postCleanerMaxTokens > 0
         ? settings.cleaner.postCleanerMaxTokens
@@ -435,7 +422,7 @@ class PostCleanerService {
     String styleInstructions = '',
     String beautyBrief = '',
     String? beautyState,
-    List<StudioPresetBlock> cleanerBlocks = const [],
+    List<PresetBlock> cleanerBlocks = const [],
     MacroContext? macroCtx,
   }) {
     if (cleanerBlocks.isEmpty || macroCtx == null) {
@@ -576,9 +563,8 @@ class PostCleanerService {
       ..writeln('Assistant response to clean:')
       ..write(assistantText);
 
-    return const StudioAuxPromptAssembler().assemble(
+    return const AuxPromptAssembler().assemble(
       blocks: cleanerBlocks,
-      injectionPoint: 'cleaner',
       macroCtx: macroCtx,
       customReplacements: customReplacements,
       runtimeSuffix: suffix.toString(),
@@ -681,7 +667,7 @@ class PostCleanerService {
     required PipelineSettings settings,
     required AuxApiConfig config,
     CancelToken? cancelToken,
-    List<StudioPresetBlock> cleanerBlocks = const [],
+    List<PresetBlock> cleanerBlocks = const [],
     String? beautyState,
   }) async {
     if (assistantText.trim().isEmpty) {
