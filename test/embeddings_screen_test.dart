@@ -94,7 +94,7 @@ void main() {
   ) async {
     await pumpEditor(tester);
 
-    expect(find.text('label_scan_depth_lore'), findsOneWidget);
+    expect(find.text('label_keyword_scan_depth'), findsOneWidget);
     expect(find.text('label_vector_scan_depth'), findsOneWidget);
     expect(find.text('vector_rebuild_start'), findsOneWidget);
     expect(find.text('embeddings_advanced_desc'), findsOneWidget);
@@ -124,7 +124,7 @@ void main() {
     var s = container.read(lorebookSettingsProvider);
     expect((s.scanDepth, s.vectorScanDepth), (10, 12));
 
-    await tester.enterText(field('label_scan_depth_lore'), '20');
+    await tester.enterText(field('label_keyword_scan_depth'), '20');
     await tester.pump();
     // Out of range, so the last valid value stays.
     await tester.enterText(field('label_vector_scan_depth'), '0');

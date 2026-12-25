@@ -60,7 +60,7 @@ class _VectorSearchGroupState extends ConsumerState<VectorSearchGroup> {
               showLorebookSearchTypeSheet(context, ref, current: searchType),
         ),
         _NumberField(
-          label: 'label_scan_depth_lore'.tr(),
+          label: 'label_keyword_scan_depth'.tr(),
           description: 'hint_scan_depth_keys'.tr(),
           controller: _scanDepthCtrl,
           max: 100,

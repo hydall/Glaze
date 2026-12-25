@@ -125,7 +125,7 @@ class _LorebookGlobalSettingsViewState
             ),
           ),
           _NumberItem(
-            label: 'label_scan_depth_lore'.tr(),
+            label: 'label_keyword_scan_depth'.tr(),
             controller: _scanDepthCtrl,
             onChanged: (v) {
               final n = int.tryParse(v);
