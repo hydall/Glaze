@@ -40,7 +40,12 @@ void main() {
         .create(domain: FolderDomain.lorebook, name: 'Worlds');
     await tester.binding.setSurfaceSize(const Size(412, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await pumpGlazeApp(tester, container: container);
+    await pumpGlazeApp(
+      tester,
+      container: container,
+      // On a slow run the first-open guides cover the list and take the taps.
+      prefsSeed: const {'guide_tabs_shown': true, 'guide_tools_shown': true},
+    );
     container.read(routerProvider).go('/tools/lorebooks');
     await pumpNavigation(tester);
     await pumpNavigation(tester);
