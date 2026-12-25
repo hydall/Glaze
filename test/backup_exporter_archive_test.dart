@@ -1,9 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
 import 'package:drift/native.dart';
+// The platform interface is not exported; faking it is the only way past the
+// native save dialog.
+// ignore: implementation_imports
+import 'package:file_picker/src/platform/file_picker_platform_interface.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/core/db/app_db.dart';
@@ -103,4 +110,66 @@ void main() {
       expect(s2['messages_json'], '[]');
     },
   );
+
+  group('export work folder', () {
+    late Directory purgeable;
+    late Directory downloads;
+
+    setUp(() async {
+      purgeable = await Directory.systemTemp.createTemp('glaze_purgeable_');
+      downloads = await Directory.systemTemp.createTemp('glaze_downloads_');
+      FilePickerPlatform.instance = _SaveTo(p.join(downloads.path, 'out.glz'));
+    });
+
+    tearDown(() async {
+      if (await purgeable.exists()) await purgeable.delete(recursive: true);
+      await downloads.delete(recursive: true);
+    });
+
+    Directory workRoot() =>
+        Directory(p.join(tempDir.path, BackupExporter.workDirName));
+
+    test('does not depend on the system temp folder', () async {
+      // Android empties code_cache (its systemTemp) under storage pressure.
+      await purgeable.delete(recursive: true);
+
+      final saved = await IOOverrides.runZoned(
+        () => BackupExporter(db, imageStorage).export(),
+        getSystemTempDirectory: () => purgeable,
+      );
+
+      final decoded = ZipDecoder().decodeBytes(await File(saved).readAsBytes());
+      expect(
+        decoded.files.map((f) => f.name),
+        containsAll(BackupExporter.tableNames.map((t) => 'tables/$t.jsonl')),
+      );
+      expect(await workRoot().list().toList(), isEmpty);
+    });
+
+    test('removes what an interrupted export left behind', () async {
+      final stale = File(p.join(workRoot().path, 'export_old', 'x.jsonl'));
+      await stale.create(recursive: true);
+
+      await BackupExporter(db, imageStorage).export();
+
+      expect(await workRoot().list().toList(), isEmpty);
+    });
+  }, skip: Platform.isMacOS ? 'macOS exports without a save dialog' : false);
+}
+
+class _SaveTo extends FilePickerPlatform {
+  _SaveTo(this.path);
+
+  final String path;
+
+  @override
+  Future<String?> saveFile({
+    String? dialogTitle,
+    String? fileName,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Uint8List? bytes,
+    bool lockParentWindow = false,
+  }) async => path;
 }

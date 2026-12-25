@@ -54,6 +54,9 @@ class BackupExporter {
   /// compressed entry in memory).
   static const int _compressInMemoryBytes = 4 * 1024 * 1024;
 
+  /// Folder under the data root that holds in-progress exports.
+  static const String workDirName = 'backup_tmp';
+
   static const List<String> tableNames = [
     'characters',
     'character_revision_rows',
@@ -117,23 +120,51 @@ class BackupExporter {
 
   BackupExporter(this._db, this._imageStorage, {this.includeApiKeys = true});
 
+  /// Work folders of exports running right now, so the leftover sweep never
+  /// touches one that is still in use.
+  static final Set<String> _activeWorkDirs = {};
+
   Future<String> export() async {
-    final tempFile = await buildArchive(Directory.systemTemp);
-    final filename = p.basename(tempFile.path);
+    final workDir = await _createWorkDir();
     try {
+      final tempFile = await buildArchive(workDir);
+      final filename = p.basename(tempFile.path);
       return await FileExportService.exportFile(
         sourcePath: tempFile.path,
         filename: filename,
         subfolder: 'backup',
       );
     } finally {
+      _activeWorkDirs.remove(workDir.path);
       try {
-        await tempFile.delete();
+        await workDir.delete(recursive: true);
       } catch (_) {}
     }
   }
 
-  /// Builds the `.glz` archive inside [directory] and returns the file.
+  /// Creates a private folder for one export inside the app's data root.
+  ///
+  /// Not `Directory.systemTemp`: on Android that is `code_cache`, which the
+  /// system may empty while the app is running (typically when storage is low),
+  /// deleting staged tables in the middle of an export. The price is that
+  /// nobody else cleans up here, so whatever a killed export left behind is
+  /// removed first.
+  Future<Directory> _createWorkDir() async {
+    final root = Directory(p.join(_imageStorage.baseDir, workDirName));
+    await root.create(recursive: true);
+    await for (final entity in root.list(followLinks: false)) {
+      if (_activeWorkDirs.contains(entity.path)) continue;
+      try {
+        await entity.delete(recursive: true);
+      } catch (_) {}
+    }
+    final workDir = await root.createTemp('export_');
+    _activeWorkDirs.add(workDir.path);
+    return workDir;
+  }
+
+  /// Builds the `.glz` archive inside [directory] and returns the file. Tables
+  /// are staged in a subfolder of [directory], removed before this returns.
   ///
   /// Split out from [export] so tests can exercise the full serialization
   /// without going through the platform save/share dialog.
@@ -145,7 +176,7 @@ class BackupExporter {
         '${now.hour.toString().padLeft(2, '0')}-${now.minute.toString().padLeft(2, '0')}-${now.second.toString().padLeft(2, '0')}.glz';
 
     final tempFile = File(p.join(directory.path, filename));
-    final stagingDir = await Directory.systemTemp.createTemp(
+    final stagingDir = await directory.createTemp(
       'glaze_backup_staging_',
     );
     final encoder = ZipFileEncoder();
@@ -191,6 +222,8 @@ class BackupExporter {
       final staged = File(p.join(stagingDir.path, '$tableName.jsonl'));
       await _writeTableAsNdjson(tableName, staged);
       await _addStagedTable(encoder, staged, 'tables/$tableName.jsonl');
+      // Already copied into the archive: free the space before the next table.
+      await staged.delete();
     }
 
     // 3. preferences.json
@@ -330,14 +363,13 @@ class BackupExporter {
       encoder.addArchiveFile(ArchiveFile.bytes(archiveName, bytes));
       return;
     }
-    final archiveFile = ArchiveFile.stream(
-      archiveName,
-      InputFileStream(file.path),
-    );
+    final input = InputFileStream(file.path);
+    final archiveFile = ArchiveFile.stream(archiveName, input);
     archiveFile.compression = CompressionType.none;
     archiveFile.lastModTime =
         (await file.lastModified()).millisecondsSinceEpoch ~/ 1000;
     archiveFile.mode = (await file.stat()).mode;
     encoder.addArchiveFile(archiveFile);
+    await input.close();
   }
 }
