@@ -9,6 +9,8 @@ library;
 
 import 'dart:math';
 
+import 'novelai_prompt.dart';
+
 const routmyMaxInjectedReferenceImages = 10;
 
 /// Upper bound on how many reference images any provider is asked to accept in
@@ -465,13 +467,15 @@ class NovelAIConstants {
       _qualityTags[normalizeModel(model)] ??
       'very aesthetic, masterpiece, no text';
 
-  /// Appends the quality tags as a suffix, comma-separated — the web UI's
-  /// "Add Quality Tags" behaviour.
+  /// Adds the quality tags to the end of the scene, comma-separated — the web
+  /// UI's "Add Quality Tags" behaviour. A prompt with a `Text:` line keeps that
+  /// line last and goes without `no text`, which would fight it.
   static String applyQualityTags(String prompt, String? model) {
-    final suffix = qualityTagsFor(model);
-    final text = prompt.trim();
-    if (suffix.isEmpty) return text;
-    return text.isEmpty ? suffix : '$text, $suffix';
+    var tags = qualityTagsFor(model);
+    if (hasDrawnText(prompt)) {
+      tags = tags.split(', ').where((tag) => tag != 'no text').join(', ');
+    }
+    return addNovelAITags(prompt, tags);
   }
 
   // Undesired-content preset text, per model — the exact strings the live web

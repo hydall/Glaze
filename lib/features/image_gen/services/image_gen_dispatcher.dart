@@ -445,8 +445,11 @@ class ImageGenDispatcher {
     return RoutmyImageProvider(baseUrl: settings.routmyMirror.baseUrl).generate(
       apiKey: settings.routmyApiKey,
       model: settings.routmyModel,
-      // rout.my sends references without captions — name them in the prompt.
-      prompt: imagePromptWithReferenceLabels(prompt, references),
+      // rout.my sends references without captions — name them in the prompt,
+      // unless the model would draw the labels.
+      prompt: providerReadsReferenceText(settings)
+          ? imagePromptWithReferenceLabels(prompt, references)
+          : prompt,
       aspectRatio: _validOverride(
         instructionAspectRatio,
         RoutMyConstants.aspectRatios,

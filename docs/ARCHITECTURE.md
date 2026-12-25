@@ -1438,6 +1438,10 @@ NovelAI gets none of the prose written about references for chat-style image
 models (reference and avatar captions, the "copy these appearances"
 instruction) and gets appearance text as bare lines: it reads the prompt as
 tags and would draw that text into the image (`providerReadsReferenceText`).
+The same holds for a NovelAI model behind another service
+(`drawsWithNovelAI`). It also draws everything after a `Text:` line, so the
+appearance and the quality tags are inserted in front of that line
+(`addNovelAITags`), and `no text` is left out of the quality tags.
 In the sheet every reference setting sits in one References group, split into
 the character picker, the pictures sent as images and the text added to the
 prompt.

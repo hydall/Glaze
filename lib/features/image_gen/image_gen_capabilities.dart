@@ -6,6 +6,7 @@
 library;
 
 import 'image_gen_models.dart';
+import 'novelai_prompt.dart';
 
 /// Capabilities of one image model.
 class ImageModelCaps {
@@ -243,19 +244,31 @@ ImageModelCaps openRouterCapabilities(String? modelId) {
 
 // ───────────────────────── Active provider ─────────────────────────
 
+/// Whether the picture is drawn by a NovelAI model — NovelAI itself, or a
+/// service that resells it (Naistera, rout.my, an OpenAI-compatible proxy).
+bool drawsWithNovelAI(ImageGenSettings settings) => switch (settings.apiType) {
+  ImageGenApiType.novelai => true,
+  ImageGenApiType.naistera => isNovelAIModelId(settings.naisteraModel),
+  ImageGenApiType.routmy => isNovelAIModelId(settings.routmyModel),
+  ImageGenApiType.openrouter => isNovelAIModelId(settings.openrouter.model),
+  ImageGenApiType.electronhub => isNovelAIModelId(settings.electronhub.model),
+  ImageGenApiType.openai => isNovelAIModelId(settings.customModel),
+  _ => false,
+};
+
 /// Whether the active provider reads the prose Glaze writes about references:
 /// the reference and avatar descriptions and the "copy these appearances"
 /// instruction. Chat-style image models need it to tell who is in which
 /// picture. NovelAI takes its references natively (Precise Reference) and
 /// reads the prompt as tags, so that text only gets drawn into the image.
 bool providerReadsReferenceText(ImageGenSettings settings) =>
-    settings.apiType != ImageGenApiType.novelai;
+    !drawsWithNovelAI(settings);
 
 /// Whether character appearance text goes into the prompt as bare lines
 /// instead of a "Character descriptions:" block — for NovelAI, which would
 /// draw the heading.
 bool providerTakesPlainAppearanceText(ImageGenSettings settings) =>
-    settings.apiType == ImageGenApiType.novelai;
+    drawsWithNovelAI(settings);
 
 /// How many reference images the active provider/model accepts per request.
 /// 0 — references are unsupported and the UI hides the reference sections.
