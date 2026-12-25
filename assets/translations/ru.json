@@ -1371,7 +1371,7 @@
   "imggen_enabled": "Генерация картинок",
   "imggen_enabled_desc": "Автоматически генерирует картинки по тегам ИИ",
   "imggen_api_type": "Тип API",
-  "imggen_use_llm_api_desc": "Отправлять картинки на тот же адрес и с тем же ключом, что и у модели чата",
+  "imggen_use_llm_api_desc": "Адрес и ключ как у чата",
   "imggen_endpoint": "URL эндпоинта",
   "imggen_api_key": "API ключ",
   "imggen_api_key_optional": "API ключ (необязательно)",
