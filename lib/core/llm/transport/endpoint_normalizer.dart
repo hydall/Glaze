@@ -1,5 +1,6 @@
 import 'known_api_hosts.dart';
 import 'llm_protocol.dart';
+import 'vertex_endpoint.dart';
 
 /// A user-entered endpoint parsed into the pieces needed to build a request
 /// URL: `origin` (scheme + host + port), `path` (the API base path) and the
@@ -330,6 +331,10 @@ class EndpointNormalizer {
     required String model,
     required bool stream,
   }) {
+    // Vertex serves the same API under its own path; region and project live
+    // in the URL and survive the rebuild.
+    final vertex = VertexEndpoint.tryParse(raw);
+    if (vertex != null) return vertex.generateUrl(model: model, stream: stream);
     final base = geminiBase(raw);
     if (base.isEmpty) return '';
     final modelName = model.trim();

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/llm/history_trim.dart';
 import 'package:glaze_flutter/core/llm/transport/llm_protocol.dart';
+import 'package:glaze_flutter/core/llm/transport/llm_provider.dart';
 import 'package:glaze_flutter/core/models/api_config.dart';
 import 'package:glaze_flutter/core/models/extra_request_parameter.dart';
 import 'package:glaze_flutter/features/settings/api_config_draft.dart';
@@ -10,7 +11,7 @@ void main() {
     const config = ApiConfig(
       id: 'api',
       name: 'Name',
-      providerId: 'provider',
+      providerId: LlmProvider.openrouter,
       // OpenRouter supports every sampling field, so this round-trip exercises
       // them all. Official OpenAI would legitimately clear top_k — that is
       // covered by its own case below.
@@ -150,8 +151,8 @@ void main() {
     expect(draft.applyLlmTo(stored).historyTrimMode, HistoryTrimMode.sliding);
   });
 
-  // Switching the protocol to a custom endpoint rewrites the legacy provider
-  // id; the save has to carry that, or the row keeps the old provider.
+  // The provider follows the protocol and endpoint being saved, or the row
+  // keeps the provider it has left.
   test('carries the derived provider id onto the preset', () {
     const stored = ApiConfig(
       id: 'api',
@@ -181,7 +182,39 @@ void main() {
     final saved = draft.applyLlmTo(stored);
 
     expect(saved.protocol, LlmProtocol.customChatCompletion);
-    expect(saved.providerId, 'custom_chat_completion');
+    expect(saved.providerId, LlmProvider.custom);
+  });
+
+  test('a picked provider is saved while the stored row is still a proxy', () {
+    const stored = ApiConfig(
+      id: 'api',
+      protocol: LlmProtocol.anthropic,
+      endpoint: 'https://proxy.example/v1/messages',
+    );
+    final source = ApiConfigDraft.fromConfig(stored);
+    expect(source.values.providerId, LlmProvider.custom);
+
+    final saved = ApiConfigDraft(
+      values: source.values.copyWith(
+        providerId: LlmProvider.chatGpt,
+        protocol: LlmProtocol.openai,
+      ),
+      name: source.name,
+      endpoint: LlmProvider.defaultEndpoint(LlmProvider.chatGpt)!,
+      apiKey: source.apiKey,
+      model: source.model,
+      maxTokens: source.maxTokens,
+      contextSize: source.contextSize,
+      firstChunkTimeoutSeconds: source.firstChunkTimeoutSeconds,
+      reasoningHistoryCount: source.reasoningHistoryCount,
+      embeddingEndpoint: source.embeddingEndpoint,
+      embeddingApiKey: source.embeddingApiKey,
+      embeddingModel: source.embeddingModel,
+      embeddingMaxChunkTokens: source.embeddingMaxChunkTokens,
+      embeddingRequestsPerMinute: source.embeddingRequestsPerMinute,
+    ).applyLlmTo(stored);
+
+    expect(saved.providerId, LlmProvider.chatGpt);
   });
 
   test('each half of the editor is written to its own preset', () {

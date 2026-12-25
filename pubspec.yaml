@@ -53,6 +53,7 @@ dependencies:
   window_manager: ^0.5.2
   unorm_dart: ^0.3.2
   ffi: ^2.1.0
+  pointycastle: ^4.0.0
 
 dev_dependencies:
   flutter_test:
