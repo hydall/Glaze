@@ -12,7 +12,9 @@ import 'chat_transport.dart';
 import 'chat_transport_request.dart';
 import 'endpoint_normalizer.dart';
 import 'extra_request_parameters.dart';
+import 'google_service_account.dart';
 import 'same_origin_redirect_interceptor.dart';
+import 'vertex_endpoint.dart';
 
 /// Result of [GeminiChatTransport.buildRequest] — URL/body/headers ready to
 /// POST. Exposed for unit testing.
@@ -28,7 +30,11 @@ class GeminiBuiltRequest {
   });
 }
 
-/// Google Gemini AI Studio transport (no Vertex AI).
+/// Google Gemini transport, for AI Studio and Vertex AI.
+///
+/// Vertex is recognised by its host ([VertexEndpoint]). The body is the same;
+/// the path differs, and besides an API key it takes a service account JSON
+/// ([GoogleServiceAccount]), which signs in with an `Authorization` header.
 ///
 /// Wire format:
 /// - URL: `{endpoint}/v1beta/models/{model}:streamGenerateContent?alt=sse&key=…`
@@ -58,6 +64,15 @@ class GeminiChatTransport implements ChatTransport {
     {'category': 'HARM_CATEGORY_CIVIC_INTEGRITY', 'threshold': 'OFF'},
   ];
 
+  /// Categories only Vertex knows; AI Studio rejects them.
+  static const List<Map<String, String>> _vertexSafetyOff = [
+    {'category': 'HARM_CATEGORY_IMAGE_HATE', 'threshold': 'OFF'},
+    {'category': 'HARM_CATEGORY_IMAGE_DANGEROUS_CONTENT', 'threshold': 'OFF'},
+    {'category': 'HARM_CATEGORY_IMAGE_HARASSMENT', 'threshold': 'OFF'},
+    {'category': 'HARM_CATEGORY_IMAGE_SEXUALLY_EXPLICIT', 'threshold': 'OFF'},
+    {'category': 'HARM_CATEGORY_JAILBREAK', 'threshold': 'OFF'},
+  ];
+
   final Dio _dio;
 
   /// Number of automatic retries on HTTP 408 (Request Timeout) — common on
@@ -77,16 +92,46 @@ class GeminiChatTransport implements ChatTransport {
     required String endpoint,
     required String apiKey,
   }) {
-    final uri = Uri.parse(endpoint.trim());
-    return uri
-        .replace(
-          queryParameters: {
-            ...uri.queryParameters,
-            'key': apiKey,
-            if (endpoint.contains(':streamGenerateContent')) 'alt': 'sse',
-          },
-        )
+    var uri = Uri.parse(endpoint.trim());
+    // A service account signs in with a header (see [_withAuth]); its JSON
+    // must never end up in the URL. It also names the project, which this kind
+    // of sign-in always needs in the path.
+    final serviceAccount = _usesServiceAccount(endpoint, apiKey);
+    if (serviceAccount) {
+      final vertex = VertexEndpoint.tryParse(endpoint)!;
+      if (vertex.projectId.isEmpty) {
+        final account = GoogleServiceAccount.parse(apiKey);
+        uri = Uri.parse(
+          '${vertex.withProject(account.projectId).modelsBase}'
+          '/${uri.pathSegments.last}',
+        );
+      }
+    }
+    final query = {
+      ...uri.queryParameters,
+      if (!serviceAccount) 'key': apiKey,
+      if (endpoint.contains(':streamGenerateContent')) 'alt': 'sse',
+    };
+    return (query.isEmpty ? uri : uri.replace(queryParameters: query))
         .toString();
+  }
+
+  static bool _usesServiceAccount(String endpoint, String apiKey) =>
+      GoogleServiceAccount.looksLikeJson(apiKey) &&
+      VertexEndpoint.matches(endpoint);
+
+  /// Adds the bearer token a service account signs in with. A plain API key
+  /// already travels in the URL.
+  Future<Map<String, String>> _withAuth(
+    Map<String, String> headers,
+    ChatTransportRequest request,
+    CancelToken? cancelToken,
+  ) async {
+    if (!_usesServiceAccount(request.endpoint, request.apiKey)) return headers;
+    final token = await GoogleServiceAccount.parse(
+      request.apiKey,
+    ).accessToken(_dio, cancelToken: cancelToken);
+    return {...headers, 'Authorization': 'Bearer $token'};
   }
 
   /// Pure: build URL + body + headers from a [ChatTransportRequest]. Exposed
@@ -97,6 +142,7 @@ class GeminiChatTransport implements ChatTransport {
       useSystemInstruction: request.useSystemInstruction,
     );
 
+    final isVertex = VertexEndpoint.matches(request.endpoint);
     final generationConfig = <String, dynamic>{'candidateCount': 1};
     if (request.maxTokens > 0) {
       generationConfig['maxOutputTokens'] = request.maxTokens;
@@ -132,6 +178,8 @@ class GeminiChatTransport implements ChatTransport {
       final thinkingConfig = <String, dynamic>{'includeThoughts': true};
       if (budget is int) {
         thinkingConfig['thinkingBudget'] = budget;
+        // Vertex rejects asking for thoughts with thinking switched off.
+        if (isVertex && budget == 0) thinkingConfig['includeThoughts'] = false;
       } else if (budget is String && budget.isNotEmpty) {
         thinkingConfig['thinkingLevel'] = budget;
       }
@@ -145,7 +193,10 @@ class GeminiChatTransport implements ChatTransport {
 
     final body = <String, dynamic>{
       'contents': converted.contents,
-      'safetySettings': _safetyAllOff,
+      'safetySettings': [
+        ..._safetyAllOff,
+        if (isVertex) ..._vertexSafetyOff,
+      ],
       'generationConfig': generationConfig,
     };
     if (converted.hasSystemInstruction) {
@@ -192,10 +243,11 @@ class GeminiChatTransport implements ChatTransport {
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
         final built = buildRequest(request);
+        final headers = await _withAuth(built.headers, request, cancelToken);
         if (request.stream && request.responseJsonSchema == null) {
           await _streamResponse(
             built.url,
-            built.headers,
+            headers,
             built.body,
             cancelToken: cancelToken,
             onUpdate: onUpdate,
@@ -207,7 +259,7 @@ class GeminiChatTransport implements ChatTransport {
         } else {
           await _oneShotResponse(
             built.url,
-            built.headers,
+            headers,
             built.body,
             cancelToken: cancelToken,
             onComplete: onComplete,
@@ -473,6 +525,11 @@ class GeminiChatTransport implements ChatTransport {
     required String apiKey,
   }) async {
     if (apiKey.isEmpty || endpoint.trim().isEmpty) return const [];
+    if (VertexEndpoint.matches(endpoint)) {
+      return [
+        for (final id in VertexEndpoint.models) {'id': id},
+      ];
+    }
     final base = _normaliseBase(endpoint);
     try {
       final response = await _dio.get<Map<String, dynamic>>(

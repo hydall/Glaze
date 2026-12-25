@@ -4,6 +4,7 @@ import '../llm/transport/chat_transport_request.dart';
 import '../llm/transport/endpoint_normalizer.dart';
 import '../llm/transport/llm_protocol.dart';
 import '../llm/transport/transport_factory.dart';
+import '../llm/transport/vertex_endpoint.dart';
 
 sealed class ApiTestResult {
   const ApiTestResult();
@@ -42,10 +43,21 @@ class ApiConnectionTester {
         stream: false,
         useResponsesApi: useResponsesApi,
       );
-      final models = await transport.fetchModels(
-        endpoint: requestEndpoint,
-        apiKey: apiKey,
-      );
+      // Vertex has no model listing, only a built-in list that would "succeed"
+      // without a request — so it is tested with a real one, which needs a
+      // model to be addressed to.
+      final isVertex =
+          effectiveProtocol == LlmProtocol.gemini &&
+          VertexEndpoint.matches(requestEndpoint);
+      if (isVertex && model.trim().isEmpty) {
+        return const ApiTestFailure('Pick a model to test Vertex AI');
+      }
+      final models = isVertex
+          ? const <Map<String, dynamic>>[]
+          : await transport.fetchModels(
+              endpoint: requestEndpoint,
+              apiKey: apiKey,
+            );
       if (models.isEmpty) {
         String? responseText;
         await transport.stream(

@@ -177,6 +177,9 @@ lib/
 │   │   ├── chat_transport.dart       # Abstract ChatTransport interface
 │   │   ├── chat_transport_request.dart # Shared request value object
 │   │   ├── llm_protocol.dart         # Protocol enum (openai/openai_responses/anthropic/gemini/openrouter)
+│   │   ├── llm_provider.dart         # Main choice on the API screen (AI Studio, Vertex, Anthropic, ChatGPT, OpenRouter, DeepSeek, custom)
+│   │   ├── vertex_endpoint.dart      # Vertex AI region/project <-> URL
+│   │   ├── google_service_account.dart # Service account JSON -> access token (Vertex AI)
 │   │   ├── transport_factory.dart    # ApiConfig.protocol → ChatTransport (wraps in PostProcessingChatTransport + LoggingChatTransport)
 │   │   ├── llm_request_dump.dart     # Diagnostics: dump every outgoing LLM request to JSONL (off by default)
 │   │   ├── post_processing_chat_transport.dart # Applies ApiConfig.promptPostProcessing before the protocol converter

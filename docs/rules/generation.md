@@ -300,6 +300,14 @@ Rules:
 - Model-list and embedding calls derive sibling URLs through the normalizer.
 - Unsaved settings input is normalized temporarily before connection tests and
   model listing.
+- `ApiConfig.providerId` (`LlmProvider`) is the choice on the API screen; it only
+  names a protocol plus an official address. Requests are driven by `protocol`
+  and `endpoint`, never by the provider. `LlmProvider.resolve` derives it on every
+  read and write in `ApiConfigRepo`, which is also how rows from older versions,
+  backups and sync are migrated. It must never change what a request sends.
+- Vertex AI is the `gemini` protocol on a Vertex host: region and project are
+  stored in the endpoint URL (`VertexEndpoint`). The key is an API key (sent as
+  `?key=`) or a service account JSON (exchanged for a bearer token, never in a URL).
 - Gemini stores the concrete model action URL; its transport only adds auth and
   streaming query parameters.
 

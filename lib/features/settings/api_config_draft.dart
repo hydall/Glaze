@@ -3,6 +3,7 @@ import '../../core/llm/converters/reasoning_effort.dart';
 import '../../core/llm/history_trim.dart';
 import '../../core/llm/tokenizers/tokenizer_kind.dart';
 import '../../core/llm/transport/llm_protocol.dart';
+import '../../core/llm/transport/llm_provider.dart';
 import '../../core/models/api_config.dart';
 
 /// Editable API settings values, kept independent from widget controllers.
@@ -27,6 +28,12 @@ class ApiConfigDraft {
   factory ApiConfigDraft.fromConfig(ApiConfig config) {
     final values = normalizeValues(
       config.copyWith(
+        providerId: LlmProvider.resolve(
+          providerId: config.providerId,
+          protocol: config.protocol,
+          endpoint: config.endpoint,
+          useResponsesApi: config.useResponsesApi,
+        ),
         requestReasoning: config.requestReasoning && !config.omitReasoning,
       ),
     );
@@ -102,9 +109,6 @@ class ApiConfigDraft {
       tokenizer: TokenizerKind.fromId(values.tokenizer) == null
           ? kTokenizerAuto
           : values.tokenizer,
-      providerId: protocol == LlmProtocol.customChatCompletion
-          ? 'custom_chat_completion'
-          : values.providerId,
       sessionIdMode: _resolveSessionIdMode(values, protocol),
       // The Responses API is a protocol now, so the legacy boolean is derived
       // from it rather than edited on its own.
@@ -169,10 +173,14 @@ class ApiConfigDraft {
     final parsedContextSize = int.tryParse(contextSize) ?? base.contextSize;
     return base.copyWith(
       name: name.trim(),
-      // The protocol picker can move a preset onto a custom endpoint, and the
-      // legacy provider id is derived from the protocol — leaving it behind
-      // kept the old provider on the row.
-      providerId: normalized.providerId,
+      // Checked against the endpoint in the field, not the one in [values]:
+      // that one still belongs to the provider the preset is leaving.
+      providerId: LlmProvider.resolve(
+        providerId: values.providerId,
+        protocol: normalized.protocol,
+        endpoint: endpoint,
+        useResponsesApi: normalized.useResponsesApi,
+      ),
       endpoint: endpoint.trim(),
       apiKey: apiKey.trim(),
       model: model.trim(),

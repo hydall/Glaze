@@ -13,7 +13,9 @@ import '../../core/llm/transport/endpoint_normalizer.dart';
 import '../../core/llm/transport/endpoint_preview.dart';
 import '../../core/llm/transport/endpoint_resolution_cache.dart';
 import '../../core/llm/transport/llm_protocol.dart';
+import '../../core/llm/transport/llm_provider.dart';
 import '../../core/llm/transport/transport_factory.dart';
+import '../../core/llm/transport/vertex_endpoint.dart';
 import '../../core/services/api_connection_tester.dart';
 import '../chat/state/cached_token_breakdown.dart';
 import '../../core/llm/history_trim.dart';
@@ -115,6 +117,10 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
   // Text controllers
   final _nameCtrl = TextEditingController();
   final _endpointCtrl = TextEditingController();
+  // Vertex AI only: the two parts of its address the user picks. The endpoint
+  // field is rebuilt from them, so the address is still stored in one place.
+  final _vertexRegionCtrl = TextEditingController();
+  final _vertexProjectCtrl = TextEditingController();
   final _keyCtrl = TextEditingController();
   final _modelCtrl = TextEditingController();
   final _maxTokensCtrl = TextEditingController();
@@ -182,7 +188,23 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
 
   String _sessionIdMode = 'openrouter';
   String _promptPostProcessing = PromptPostProcessing.none;
+  String _provider = LlmProvider.custom;
   String _protocol = LlmProtocol.openai;
+
+  /// What each provider's connection fields held before the user switched away
+  /// from it, so switching back while the preset is open loses nothing.
+  final Map<
+    String,
+    ({
+      String protocol,
+      String endpoint,
+      String apiKey,
+      String model,
+      bool responsesApi,
+      String postProcessing,
+    })
+  >
+  _leftProviders = {};
   List<ExtraRequestParameter> _extraRequestParameters = const [];
 
   String? _loadedPresetId;
@@ -212,6 +234,8 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
   List<TextEditingController> get _ctrls => [
     _nameCtrl,
     _endpointCtrl,
+    _vertexRegionCtrl,
+    _vertexProjectCtrl,
     _keyCtrl,
     _modelCtrl,
     _maxTokensCtrl,
@@ -234,6 +258,8 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
     }
     _endpointCtrl.addListener(_onLlmConnectionEdited);
     _keyCtrl.addListener(_onLlmConnectionEdited);
+    _vertexRegionCtrl.addListener(_onVertexAddressEdited);
+    _vertexProjectCtrl.addListener(_onVertexAddressEdited);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadActivePreset();
     });
@@ -361,6 +387,30 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
     setState(() => _fetchedModels = []);
   }
 
+  void _onVertexAddressEdited() {
+    if (_loading || _provider != LlmProvider.vertex) return;
+    final region = _vertexRegionCtrl.text.trim().toLowerCase();
+    // A half-typed region is not a host name yet; the last good one stays.
+    if (region.isNotEmpty && !VertexEndpoint.isValidRegion(region)) return;
+    final endpoint = VertexEndpoint(
+      region: region.isEmpty ? VertexEndpoint.defaultRegion : region,
+      projectId: _vertexProjectCtrl.text.trim(),
+    ).modelsBase;
+    // Controllers also notify on cursor moves.
+    if (VertexEndpoint.tryParse(_endpointCtrl.text)?.modelsBase == endpoint) {
+      return;
+    }
+    _endpointCtrl.text = endpoint;
+  }
+
+  /// Fills the region and project fields from the endpoint. Callers hold
+  /// [_loading], so nothing is written back.
+  void _loadVertexAddress() {
+    final vertex = VertexEndpoint.tryParse(_endpointCtrl.text);
+    _vertexRegionCtrl.text = vertex?.region ?? VertexEndpoint.defaultRegion;
+    _vertexProjectCtrl.text = vertex?.projectId ?? '';
+  }
+
   void _persistActiveId(String? id) async {
     final prefs = ref.read(sharedPreferencesProvider).value;
     if (prefs == null) return;
@@ -385,6 +435,8 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
 
     _nameCtrl.text = draft.name;
     _endpointCtrl.text = draft.endpoint;
+    _loadVertexAddress();
+    _leftProviders.clear();
     _keyCtrl.text = draft.apiKey;
     _modelCtrl.text = draft.model;
     _maxTokensCtrl.text = draft.maxTokens;
@@ -424,6 +476,7 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
       _historyTrimStepPercent = values.historyTrimStepPercent;
       _sessionIdMode = values.sessionIdMode;
       _promptPostProcessing = values.promptPostProcessing;
+      _provider = values.providerId;
       _protocol = values.protocol;
       _extraRequestParameters = values.extraRequestParameters;
       _fetchedModels = [];
@@ -470,6 +523,7 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
         historyTrimStepPercent: _historyTrimStepPercent,
         sessionIdMode: _sessionIdMode,
         promptPostProcessing: _promptPostProcessing,
+        providerId: _provider,
         protocol: _protocol,
         extraRequestParameters: _extraRequestParameters,
       ),
@@ -549,6 +603,11 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
 
   String get _systemInstructionFieldName =>
       _protocol == LlmProtocol.anthropic ? 'system' : 'system_instruction';
+
+  bool get _isCustomProvider => _provider == LlmProvider.custom;
+
+  String _providerLabel(String provider) =>
+      LlmProvider.labels[provider] ?? 'provider_custom'.tr();
 
   /// Official Responses is a protocol; Custom Chat Completion retains its
   /// endpoint-mode toggle for compatible custom backends.
@@ -802,11 +861,18 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
           placeholder: 'My OpenAI',
         ),
         MenuSelectorItem(
-          label: 'settings_protocol'.tr(),
-          currentValue: LlmProtocol.labels[_protocol] ?? _protocol,
-          onTap: _openProtocolSelector,
+          label: 'settings_provider'.tr(),
+          currentValue: _providerLabel(_provider),
+          onTap: _openProviderSelector,
         ),
-        if (_protocol != LlmProtocol.openrouter)
+        if (_isCustomProvider)
+          MenuSelectorItem(
+            label: 'settings_protocol'.tr(),
+            currentValue: LlmProtocol.labels[_protocol] ?? _protocol,
+            onTap: _openProtocolSelector,
+          ),
+        if (_provider == LlmProvider.vertex) ..._buildVertexFields(),
+        if (_isCustomProvider)
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: _endpointCtrl,
             builder: (context, value, _) {
@@ -847,10 +913,20 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
                 ),
         ),
         MenuFieldItem(
-          label: 'onboarding_label_key'.tr(),
+          label: _provider == LlmProvider.vertex
+              ? 'vertex_key'.tr()
+              : 'onboarding_label_key'.tr(),
           helpTerm: 'apikey',
+          description: _provider == LlmProvider.vertex
+              ? 'desc_vertex_key'.tr()
+              : null,
           controller: _keyCtrl,
-          placeholder: 'sk-...',
+          placeholder: switch (_provider) {
+            LlmProvider.aiStudio || LlmProvider.vertex => 'AIza...',
+            LlmProvider.anthropic => 'sk-ant-...',
+            LlmProvider.openrouter => 'sk-or-...',
+            _ => 'sk-...',
+          },
           obscure: !_showApiKey,
           suffix: IconButton(
             icon: Icon(
@@ -893,6 +969,44 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
       ],
     );
   }
+
+  /// Vertex has no single address: the region picks the host, and any region
+  /// but the default one also needs the project.
+  List<Widget> _buildVertexFields() => [
+    ListenableBuilder(
+      listenable: Listenable.merge([
+        _vertexRegionCtrl,
+        _endpointCtrl,
+        _modelCtrl,
+      ]),
+      builder: (context, _) {
+        final region = _vertexRegionCtrl.text.trim().toLowerCase();
+        final invalid =
+            region.isNotEmpty && !VertexEndpoint.isValidRegion(region);
+        return MenuFieldItem(
+          label: 'vertex_region'.tr(),
+          controller: _vertexRegionCtrl,
+          placeholder: VertexEndpoint.defaultRegion,
+          helper: invalid
+              ? 'vertex_region_invalid'.tr()
+              : _endpointHelper(
+                  EndpointPreview.resolve(
+                    rawEndpoint: _endpointCtrl.text,
+                    protocol: _protocol,
+                    model: _modelCtrl.text,
+                  ),
+                ),
+          helperIsError: invalid,
+        );
+      },
+    ),
+    MenuFieldItem(
+      label: 'vertex_project'.tr(),
+      description: 'desc_vertex_project'.tr(),
+      controller: _vertexProjectCtrl,
+      placeholder: 'my-project-123456',
+    ),
+  ];
 
   /// The window the prompt is cut against, and how it is cut.
   ///
@@ -1200,13 +1314,25 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
       header: 'label_reasoning_settings'.tr(),
       helpTerm: 'preset-reasoning',
       items: [
-        if (_protocol == LlmProtocol.customChatCompletion)
+        if (_provider == LlmProvider.chatGpt ||
+            (_isCustomProvider &&
+                _protocol == LlmProtocol.customChatCompletion))
           MenuSwitchItem(
             label: 'label_use_responses_api'.tr(),
             description: 'desc_use_responses_api'.tr(),
-            value: _customUseResponsesApi,
+            value: _useResponsesApi,
             onChanged: (v) {
-              setState(() => _customUseResponsesApi = v);
+              setState(() {
+                // At OpenAI itself the Responses API is a protocol of its own;
+                // a custom endpoint keeps it as a mode of its protocol.
+                if (_provider == LlmProvider.chatGpt) {
+                  _applyProtocolUiPolicy(
+                    v ? LlmProtocol.openaiResponses : LlmProtocol.openai,
+                  );
+                } else {
+                  _customUseResponsesApi = v;
+                }
+              });
               _scheduleSave();
             },
           ),
@@ -1651,7 +1777,10 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
     return PresetSwitcherEntry(
       id: config.id,
       label: name,
-      sublabel: config.endpoint.isNotEmpty
+      // A known provider is named; a custom one is told apart by its host.
+      sublabel: config.providerId != LlmProvider.custom
+          ? LlmProvider.labels[config.providerId]
+          : config.endpoint.isNotEmpty
           ? config.endpoint
                 .replaceAll(RegExp(r'https?://'), '')
                 .split('/')
@@ -1833,6 +1962,9 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
             id: DateTime.now().millisecondsSinceEpoch.toString(),
             name: trimmed,
             mode: 'chat',
+            providerId: LlmProvider.chatGpt,
+            protocol: LlmProvider.defaultProtocol(LlmProvider.chatGpt)!,
+            endpoint: LlmProvider.defaultEndpoint(LlmProvider.chatGpt)!,
           );
           ref.read(activeApiPresetIdProvider.notifier).state = newConfig.id;
           _persistActiveId(newConfig.id);
@@ -2030,11 +2162,95 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
     );
   }
 
+  void _openProviderSelector() {
+    GlazeBottomSheet.show<void>(
+      context,
+      title: 'settings_provider'.tr(),
+      items: LlmProvider.all.map((provider) {
+        return BottomSheetItem(
+          label: _providerLabel(provider),
+          hint: provider == LlmProvider.custom
+              ? 'provider_custom_hint'.tr()
+              : null,
+          icon: provider == _provider ? Icons.check : null,
+          iconColor: context.cs.primary,
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            _selectProvider(provider);
+          },
+        );
+      }).toList(),
+    );
+  }
+
+  /// Points the connection fields at [provider].
+  ///
+  /// Custom starts from whatever is in the fields now. A named provider brings
+  /// its own address, and the key and model stay only when they were already
+  /// this provider's — a key must not be sent to another vendor.
+  void _selectProvider(String provider) {
+    if (provider == _provider) return;
+    _leftProviders[_provider] = (
+      protocol: _protocol,
+      endpoint: _endpointCtrl.text,
+      apiKey: _keyCtrl.text,
+      model: _modelCtrl.text,
+      responsesApi: _customUseResponsesApi,
+      postProcessing: _promptPostProcessing,
+    );
+    final left = _leftProviders[provider];
+
+    _loading = true;
+    setState(() {
+      final wasResponses = _useResponsesApi;
+      if (left != null) {
+        _endpointCtrl.text = left.endpoint;
+        _keyCtrl.text = left.apiKey;
+        _modelCtrl.text = left.model;
+        _customUseResponsesApi = left.responsesApi;
+        _promptPostProcessing = left.postProcessing;
+        _applyProtocolUiPolicy(left.protocol);
+      } else if (provider == LlmProvider.custom) {
+        if (_protocol == LlmProtocol.openrouter) {
+          _endpointCtrl.text = LlmProvider.defaultEndpoint(
+            LlmProvider.openrouter,
+          )!;
+          _customUseResponsesApi = false;
+          _applyProtocolUiPolicy(LlmProtocol.customChatCompletion);
+        }
+      } else {
+        if (!LlmProvider.sharesHost(provider, _endpointCtrl.text)) {
+          _keyCtrl.clear();
+          _modelCtrl.clear();
+        }
+        _endpointCtrl.text = LlmProvider.defaultEndpoint(provider)!;
+        _customUseResponsesApi = false;
+        // DeepSeek wants a single system message; SillyTavern always sends it
+        // the conversation shaped this way.
+        _promptPostProcessing = provider == LlmProvider.deepSeek
+            ? PromptPostProcessing.semiTools
+            : PromptPostProcessing.none;
+        _applyProtocolUiPolicy(
+          provider == LlmProvider.chatGpt && wasResponses
+              ? LlmProtocol.openaiResponses
+              : LlmProvider.defaultProtocol(provider)!,
+        );
+      }
+      _provider = provider;
+      _loadVertexAddress();
+      _fetchedModels = [];
+      _llmStatus = ApiConnectionStatus.idle;
+      _llmError = '';
+    });
+    _loading = false;
+    _saveNow();
+  }
+
   void _openProtocolSelector() {
     GlazeBottomSheet.show<void>(
       context,
       title: 'settings_protocol'.tr(),
-      items: LlmProtocol.all.map((p) {
+      items: LlmProvider.customProtocols.map((p) {
         final label = LlmProtocol.labels[p] ?? p;
         final active = p == _protocol;
         return BottomSheetItem(
@@ -2071,7 +2287,7 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
   /// a complete URL is used verbatim by the normalizer, no path guessing.
   void _adoptResolvedEndpoint() {
     final raw = _endpointCtrl.text.trim();
-    if (raw.isEmpty || _protocol == LlmProtocol.openrouter) return;
+    if (raw.isEmpty || !_isCustomProvider) return;
     final resolvedBase = EndpointResolutionCache.resolvedBase(raw);
     if (resolvedBase == null) return;
     if (resolvedBase == EndpointNormalizer.parse(raw).base) return;

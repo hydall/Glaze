@@ -8,6 +8,7 @@ import '../../application/sync_repo_interfaces.dart';
 import '../../models/extra_request_parameter.dart';
 import '../../llm/history_trim.dart';
 import '../../llm/transport/endpoint_normalizer.dart';
+import '../../llm/transport/llm_provider.dart';
 
 class ApiConfigRepo implements SyncApiConfigStore {
   final AppDatabase _db;
@@ -30,6 +31,12 @@ class ApiConfigRepo implements SyncApiConfigStore {
   @override
   Future<void> put(ApiConfig config) async {
     final persisted = config.copyWith(
+      providerId: LlmProvider.resolve(
+        providerId: config.providerId,
+        protocol: config.protocol,
+        endpoint: config.endpoint,
+        useResponsesApi: config.useResponsesApi,
+      ),
       endpoint: EndpointNormalizer.persistedLlmEndpoint(
         raw: config.endpoint,
         protocol: config.protocol,
@@ -61,7 +68,15 @@ class ApiConfigRepo implements SyncApiConfigStore {
   ApiConfig _toModel(ApiConfigRow c) => ApiConfig(
     id: c.configId,
     name: c.name,
-    providerId: c.providerId,
+    // Resolved on read as well as on write: rows saved before providers
+    // existed, restored from a backup or synced from an older version all hold
+    // ids that say nothing about the actual provider.
+    providerId: LlmProvider.resolve(
+      providerId: c.providerId,
+      protocol: c.protocol,
+      endpoint: c.endpoint ?? '',
+      useResponsesApi: c.useResponsesApi,
+    ),
     protocol: c.protocol,
     endpoint: c.endpoint ?? '',
     apiKey: c.apiKey ?? '',
