@@ -6,7 +6,10 @@ import '../../core/llm/lorebook_embedding_service.dart';
 import '../../core/llm/lorebook_embedding_text.dart';
 import '../../core/models/lorebook.dart';
 import '../../core/state/db_provider.dart';
+import '../../core/state/lorebook_auto_index_provider.dart';
 import '../../core/state/lorebook_embedding_provider.dart';
+import '../../core/state/lorebook_provider.dart';
+import '../../core/state/lorebook_vector_status_provider.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../shared/widgets/glaze_toast.dart';
 import 'widgets/vector_setup_gate.dart';
@@ -42,6 +45,40 @@ Future<bool> indexLorebookVectors(
     force: force,
   );
 }
+
+/// Gives lorebook [lorebookId] the vectors it lacks. [vectorizeAll] first
+/// switches the book to embedding every entry of it.
+Future<void> vectorizeLorebook(
+  BuildContext context,
+  WidgetRef ref, {
+  required String lorebookId,
+  required bool vectorizeAll,
+}) async {
+  // Checked before the book is changed, so a broken connection leaves it be.
+  if (!await ensureVectorsReady(context, ref)) return;
+  if (!context.mounted) return;
+  final notifier = ref.read(lorebooksProvider.notifier);
+  final autoIndexer = ref.read(lorebookAutoIndexerProvider.notifier);
+  final Lorebook? book;
+  if (vectorizeAll) {
+    book = await notifier.updateSettings(
+      lorebookId,
+      (s) => s.copyWith(vectorizeAllEntries: true),
+    );
+    // Saving the book has already handed it to the background indexer; a
+    // second run next to it would send every entry twice.
+    if (autoIndexer.enabled) return;
+  } else {
+    book = await ref.read(lorebookRepoProvider).getById(lorebookId);
+  }
+  if (book == null || !context.mounted) return;
+  await indexLorebooksVectors(context, ref, jobs: [LorebookIndexJob.of(book)]);
+}
+
+/// Turns vector search off for one book, which leaves it to its keywords.
+Future<void> keepLorebookOnKeywords(WidgetRef ref, String lorebookId) => ref
+    .read(lorebooksProvider.notifier)
+    .updateSettings(lorebookId, (s) => s.copyWith(vectorSearchEnabled: false));
 
 /// One book's share of an indexing run.
 class LorebookIndexJob {
@@ -99,23 +136,30 @@ Future<bool> indexLorebooksVectors(
 
   var indexed = 0, skipped = 0, failed = 0;
   var rateLimited = false;
-  for (final job in jobs) {
-    final IndexResult result = await service.indexLorebookEntries(
-      job.lorebookId,
-      job.entries,
-      config,
-      forceReindex: force,
-      embeddingTarget:
-          job.settings?.embeddingTarget ?? LorebookEmbeddingTarget.content,
-      vectorizeAll: job.settings?.vectorizeAllEntries ?? false,
-    );
-    indexed += result.indexed;
-    skipped += result.skipped;
-    failed += result.failed;
-    if (result.rateLimited) {
-      rateLimited = true;
-      break;
+  final running = ref.read(lorebookIndexingProvider.notifier);
+  final ids = [for (final job in jobs) job.lorebookId];
+  running.start(ids);
+  try {
+    for (final job in jobs) {
+      final IndexResult result = await service.indexLorebookEntries(
+        job.lorebookId,
+        job.entries,
+        config,
+        forceReindex: force,
+        embeddingTarget:
+            job.settings?.embeddingTarget ?? LorebookEmbeddingTarget.content,
+        vectorizeAll: job.settings?.vectorizeAllEntries ?? false,
+      );
+      indexed += result.indexed;
+      skipped += result.skipped;
+      failed += result.failed;
+      if (result.rateLimited) {
+        rateLimited = true;
+        break;
+      }
     }
+  } finally {
+    running.finish(ids);
   }
 
   final message = StringBuffer(

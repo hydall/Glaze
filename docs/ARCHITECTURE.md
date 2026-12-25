@@ -952,6 +952,10 @@ INV-C5.
 - `embedding_error_labels.dart` — error classification for embedding status UI
 - `vector_math.dart` — `cosineSimilarity`, `findTopK`, `findTopKMulti` (MaxSim)
 - `lorebook_provider.dart` — CRUD + activations + settings (SharedPreferences); every save hands the book to `lorebook_auto_index_provider.dart`, which embeds new and changed entries in the background while the global "Auto-index vectors" switch is on
+- `lorebook_vector_status_provider.dart` — whether a book can be found by meaning, shown as a badge in the lorebook list.
+  `LorebookVectorCheck` compares the fingerprints of the entries with the stored rows, read without the vectors
+  (`EmbeddingRepo.watchVectorInfo`). There is a badge only while lorebooks use a vector search type and an embedding
+  connection is set up, for books that are in use and have vector search on. Tapping it asks before anything is embedded.
 
 ### Search Type System
 - `searchType`: `'keyword'` | `'vector'` | `'both'`

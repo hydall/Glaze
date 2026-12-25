@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/shell/desktop/sidebar_sheet_provider.dart';
 import '../../core/import/st_lorebook_importer.dart';
+import '../../core/llm/lorebook_vector_status.dart';
 import '../../core/models/folder.dart';
 import '../../core/models/lorebook.dart';
 import '../../core/services/file_export_service.dart';
@@ -36,6 +37,7 @@ import 'lorebook_update_from_file.dart';
 import 'lorebook_vector_actions.dart';
 import 'widgets/lorebook_global_settings_view.dart';
 import 'widgets/lorebook_settings_card.dart';
+import 'widgets/lorebook_vector_badge.dart';
 
 class LorebookListScreen extends ConsumerStatefulWidget {
   /// True when presented as a fullscreen route (`/tools/lorebooks`); false when
@@ -485,6 +487,12 @@ class _LorebookListScreenState extends ConsumerState<LorebookListScreen> {
               : () => _startSelection(lb.id),
           onMore: () => _lorebookMenu(context, lb),
           onConnections: () => showLorebookConnections(context, lb.id),
+          onFixVectors: (status) => showLorebookVectorSheet(
+            this.context,
+            ref,
+            lorebook: lb,
+            status: status,
+          ),
         );
       },
     );
@@ -985,6 +993,7 @@ class _LorebookRow extends StatelessWidget {
   final VoidCallback? onLongPress;
   final VoidCallback onMore;
   final VoidCallback onConnections;
+  final ValueChanged<LorebookVectorStatus> onFixVectors;
 
   const _LorebookRow({
     required this.lorebook,
@@ -995,6 +1004,7 @@ class _LorebookRow extends StatelessWidget {
     required this.onLongPress,
     required this.onMore,
     required this.onConnections,
+    required this.onFixVectors,
   });
 
   @override
@@ -1051,6 +1061,7 @@ class _LorebookRow extends StatelessWidget {
             Wrap(
               spacing: 6,
               runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (use.global)
                   _ConnBadge(label: 'label_global'.tr(), color: Colors.green),
@@ -1064,6 +1075,10 @@ class _LorebookRow extends StatelessWidget {
                     label: '${use.chats} ${'tab_dialogs'.tr()}',
                     color: Colors.orange,
                   ),
+                LorebookVectorBadge(
+                  lorebook: lorebook,
+                  onFix: selecting ? null : onFixVectors,
+                ),
               ],
             ),
           ],
