@@ -302,7 +302,9 @@ class ImageGenService {
         : _withoutAvatarDescriptions(collected);
 
     var finalPrompt = buildFinalGenerationPrompt(
-      prompt: prompt,
+      prompt: drawsWithNovelAI(settings)
+          ? moveTagsBeforeDrawnText(prompt)
+          : prompt,
       tagStyle: tagStyle,
       settings: settings,
       references: references,

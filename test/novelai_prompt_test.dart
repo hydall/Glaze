@@ -44,6 +44,58 @@ void main() {
     });
   });
 
+  group('moveTagsBeforeDrawnText', () {
+    void moves(String from, String to) =>
+        expect(moveTagsBeforeDrawnText(from), to);
+    void keeps(String prompt) => moves(prompt, prompt);
+
+    test('tags after a line in another script', () {
+      moves(
+        '1girl, Text: Слышала, зайка?, blonde hair, tan skin',
+        '1girl, blonde hair, tan skin, Text: Слышала, зайка?',
+      );
+      moves(
+        '1girl\nText: Привет\nblonde hair, tan skin',
+        '1girl, blonde hair, tan skin\nText: Привет',
+      );
+    });
+
+    test('tags after a quoted line', () {
+      moves(
+        '1girl, Text: "Hi, bunny", blonde hair',
+        '1girl, blonde hair, Text: "Hi, bunny"',
+      );
+    });
+
+    test('a known tag ends an unquoted Latin line', () {
+      moves(
+        '1girl, Text: Hi, bunny, masterpiece, blonde hair',
+        '1girl, masterpiece, blonde hair, Text: Hi, bunny',
+      );
+      moves('Text: Hi, 1boy, tan skin', '1boy, tan skin, Text: Hi');
+    });
+
+    test('every section and every line is cleaned on its own', () {
+      moves(
+        'library | girl, Text: Да, red hair | boy, Text: Нет, tall',
+        'library | girl, red hair, Text: Да | boy, tall, Text: Нет',
+      );
+      moves(
+        '2girls, Text: Да, red hair, Text: Нет',
+        '2girls, red hair, Text: Да, Text: Нет',
+      );
+    });
+
+    test('speech is never cut on a guess', () {
+      keeps('1girl, Text: Hi, bunny, you may break your vow');
+      keeps('1girl, Text: Это OK, зайка?');
+      keeps('1girl, Text: Привет');
+      keeps('1girl, Text: ');
+      keeps('1girl, blonde hair, masterpiece');
+      keeps('Text: Да\nText: Нет');
+    });
+  });
+
   test('quality tags go before the line, without "no text"', () {
     const model = 'nai-diffusion-4-5-full';
     final tags = NovelAIConstants.qualityTagsFor(model);
@@ -79,8 +131,9 @@ void main() {
 
   group('request', () {
     Future<Map<String, dynamic>> sent(
-      ImageGenSettings Function(String url) build,
-    ) async {
+      ImageGenSettings Function(String url) build, {
+      String prompt = 'library, speech bubble, Text: Hi, bunny?',
+    }) async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
       Map<String, dynamic>? body;
@@ -96,7 +149,7 @@ void main() {
           ImageStorageService(Directory.systemTemp.path),
         ).generateImage(
           settings: build('http://127.0.0.1:${server.port}'),
-          prompt: 'library, speech bubble, Text: Hi, bunny?',
+          prompt: prompt,
           tagStyle: 'oil painting',
           llmEndpoint: '',
           llmApiKey: '',
@@ -129,6 +182,24 @@ void main() {
       expect(input, endsWith('Text: Hi, bunny?'));
       expect(input, contains('speech bubble, 1boy, blonde hair, '));
       expect(input, contains('masterpiece'));
+    });
+
+    test('tags the model wrote behind the line move too', () async {
+      final body = await sent(
+        (url) => ImageGenSettings(
+          enabled: true,
+          apiType: ImageGenApiType.novelai,
+          novelai: NovelAIImageSettings(
+            endpoint: url,
+            apiKey: 'key',
+            model: 'nai-diffusion-5-full',
+          ),
+        ),
+        prompt: 'library, Text: Слышала, зайка?, 1boy, blonde hair',
+      );
+      final input = body['input'] as String;
+      expect(input, endsWith('Text: Слышала, зайка?'));
+      expect(input, contains('library, 1boy, blonde hair, '));
     });
 
     test('a resold NovelAI model gets no headings or wrappers', () async {

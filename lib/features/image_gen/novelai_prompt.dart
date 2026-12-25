@@ -41,3 +41,91 @@ String addNovelAITags(String prompt, String tags) {
   return '${scene.isEmpty ? '' : '$scene, '}$added'
       '${gap.isEmpty ? ' ' : gap}${text.substring(end)}';
 }
+
+/// Opening tags of the block a model tends to write after the line; nobody
+/// says these out loud.
+final _knownTag = RegExp(
+  r'^[\[{(\d.:]*\s*(masterpiece|(best|amazing|high|great) quality|'
+  r'very aesthetic|absurdres|highres|no text|\d\+?(boy|girl|other)s?|'
+  r'(male|female) focus|solo|speech bubble|(upper|full) body|close-up|'
+  r'cowboy shot|looking at (viewer|another)|depth of field|'
+  r'(cinematic|dramatic|soft|warm) lighting)\b',
+  caseSensitive: false,
+);
+final _quoted = RegExp(
+  r'^(\s*(?:"[^"]*"|«[^»]*»|“[^”]*”|„[^“”]*[“”]))([\s\S]*)$',
+);
+final _latin = RegExp(r'[a-z]', caseSensitive: false);
+final _otherScript = RegExp(r'[^\x00-\u024F\u2000-\u206F\s]');
+
+/// Moves tags the model wrote behind a `Text:` line in front of it, within
+/// the same `|` section, so they are not drawn along with the line.
+///
+/// The end of the line is only certain in three cases: it is quoted; it is in
+/// another script than the Latin tags after it; or a tag nobody would say
+/// aloud follows it. Anything else is left as written — cutting a spoken line
+/// short is worse than a stray tag.
+String moveTagsBeforeDrawnText(String prompt) {
+  if (!hasDrawnText(prompt)) return prompt;
+  return prompt.split('|').map(_cleanSection).join('|');
+}
+
+String _cleanSection(String section) {
+  final starts = _drawnText.allMatches(section).toList();
+  if (starts.isEmpty) return section;
+
+  final lines = StringBuffer();
+  final moved = <String>[];
+  for (var i = 0; i < starts.length; i++) {
+    final end = i + 1 < starts.length ? starts[i + 1].start : section.length;
+    final body = section.substring(starts[i].end, end);
+    final cut = _spokenLength(body);
+    final tags = body
+        .substring(cut)
+        .replaceFirst(RegExp(r'^[\s,.;]+'), '')
+        .replaceFirst(_trailingSeparators, '');
+    lines.write(section.substring(starts[i].start, starts[i].end));
+    if (tags.isEmpty) {
+      lines.write(body);
+      continue;
+    }
+    moved.add(tags);
+    lines.write(
+      body.substring(0, cut).replaceFirst(_trailingSeparators, ''),
+    );
+    // Keep the gap in front of whatever comes next.
+    lines.write(
+      body.substring(body.replaceFirst(_trailingSeparators, '').length),
+    );
+  }
+  if (moved.isEmpty) return section;
+
+  final before = section.substring(0, starts.first.start);
+  final scene = before.replaceFirst(_trailingSeparators, '');
+  final gap = before.substring(scene.length);
+  final tags = moved.join(', ');
+  return scene.isEmpty
+      ? '$before$tags, $lines'
+      : '$scene, $tags${gap.isEmpty ? ' ' : gap}$lines';
+}
+
+/// How much of [body], the text after `Text:`, is the spoken line.
+int _spokenLength(String body) {
+  final quoted = _quoted.firstMatch(body);
+  if (quoted != null) return quoted.group(1)!.length;
+
+  final parts = RegExp(r'[^,\n]+').allMatches(body).toList();
+  if (parts.length < 2) return body.length;
+  // The first part always belongs to the line.
+  for (var i = 1; i < parts.length; i++) {
+    if (_knownTag.hasMatch(parts[i].group(0)!.trim())) return parts[i].start;
+  }
+  if (!_otherScript.hasMatch(parts.first.group(0)!)) return body.length;
+  var cut = body.length;
+  for (var i = parts.length - 1; i > 0; i--) {
+    final part = parts[i].group(0)!;
+    if (_otherScript.hasMatch(part)) break;
+    if (_latin.hasMatch(part)) cut = parts[i].start;
+  }
+  return cut;
+}

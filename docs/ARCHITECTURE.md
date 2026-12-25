@@ -1442,6 +1442,8 @@ The same holds for a NovelAI model behind another service
 (`drawsWithNovelAI`). It also draws everything after a `Text:` line, so the
 appearance and the quality tags are inserted in front of that line
 (`addNovelAITags`), and `no text` is left out of the quality tags.
+Tags the model itself wrote behind the line are moved the same way when it is
+clear where the line ends (`moveTagsBeforeDrawnText`).
 In the sheet every reference setting sits in one References group, split into
 the character picker, the pictures sent as images and the text added to the
 prompt.
