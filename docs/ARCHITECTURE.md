@@ -1390,7 +1390,7 @@ feature-local adapters to `SyncService`.
 ### Files
 - `image_gen_service.dart` — orchestrates: builds the prompt, collects references, saves images
 - `image_gen_dispatcher.dart` — routes a prepared request to the provider adapter of the active API type
-- `image_prompt_builder.dart` — `[STYLE: …]` block, reference descriptions, reference instruction
+- `image_prompt_builder.dart` — style (a `[STYLE: …]` block, or plain leading tags for NovelAI and local Stable Diffusion), reference descriptions, reference instruction
 - `reference_matcher.dart` — alias / word-boundary matching of the reference library against a prompt
 - `image_reference_collector.dart` — avatars + matched references + context images, clipped per model
 - `image_tag_markup.dart` — pure image-block text transforms (extracted from ImageGenService): the stored `<img data-iig-…>` element of a finished block (INV-IG9), the `[IMG:GEN]`/`[IMG:ERROR]` tags of one that has no picture yet, the `[IMG:RESULT]` of older messages, and `ImageBlockPayload`: the images one block carries, which of them is visible, and the instruction that produced them (INV-IG8)

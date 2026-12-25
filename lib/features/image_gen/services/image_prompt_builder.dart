@@ -36,17 +36,32 @@ String injectStyleBlock(String prompt, String styleValue) {
   return '$styleBlock\n\n$normalizedPrompt'.trim();
 }
 
-/// Puts the style in front of the prompt as plain text, with no `[STYLE: ...]`
-/// wrapper, and drops any style block the model wrote itself.
+final _edgeSeparators = RegExp(r'^[\s,]+|[\s,]+$');
+
+/// Puts the style in front of the prompt as the first tags of it, with no
+/// `[STYLE: ...]` wrapper. A style block the model wrote itself gives way to
+/// [styleValue], or is unwrapped when that is empty.
 ///
-/// NovelAI reads the whole prompt as tags, so the wrapper would reach the
-/// sampler as literal tokens (`[STYLE:`, `]`) instead of steering the image.
+/// For models that read the whole prompt as tags: the wrapper would reach the
+/// sampler as literal tokens (`[STYLE:`, `]`) instead of steering the image,
+/// and square brackets weaken what is inside them. Tags are told apart by
+/// commas, so a line break would run the last style tag into the scene.
 String injectPlainStyle(String prompt, String styleValue) {
-  final normalizedPrompt = prompt.replaceAll(_styleBlockRegex, '').trim();
-  final normalizedStyle = styleValue.trim();
-  if (normalizedStyle.isEmpty) return normalizedPrompt;
-  if (normalizedPrompt.isEmpty) return normalizedStyle;
-  return '$normalizedStyle\n\n$normalizedPrompt';
+  var style = styleValue.replaceAll(_edgeSeparators, '');
+  if (style.isEmpty) {
+    final written = _styleBlockRegex.firstMatch(prompt)?.group(0) ?? '';
+    style = written
+        .replaceAll(RegExp(r'^[^:]*:|\]$'), '')
+        .replaceAll(_edgeSeparators, '');
+    if (written.isEmpty) return prompt.trim();
+  }
+  final scene = prompt
+      .replaceAll(_styleBlockRegex, '')
+      .replaceAll(_edgeSeparators, '');
+  if (style.isEmpty) return scene;
+  if (scene.isEmpty) return style;
+  // A style written as a sentence already ends itself.
+  return RegExp(r'[.!?]$').hasMatch(style) ? '$style $scene' : '$style, $scene';
 }
 
 /// The style library wins over the style the model wrote into the tag; with
@@ -233,7 +248,7 @@ String withParticipantNames(
 /// are left out for a provider that would draw them
 /// ([providerReadsReferenceText]).
 /// [wrapStyle] false keeps the style as a plain prefix — see
-/// [injectPlainStyle].
+/// [injectPlainStyle]. A local Stable Diffusion backend always gets it so.
 String buildFinalGenerationPrompt({
   required String prompt,
   required String? tagStyle,
@@ -242,7 +257,7 @@ String buildFinalGenerationPrompt({
   bool wrapStyle = true,
 }) {
   final style = resolveEffectiveStyle(tagStyle, settings);
-  var fullPrompt = wrapStyle
+  var fullPrompt = wrapStyle && !isLocalDiffusion(settings.apiType)
       ? injectStyleBlock(prompt, style)
       : injectPlainStyle(prompt, style);
   if (settings.sendRefDescriptions && providerReadsReferenceText(settings)) {

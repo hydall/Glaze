@@ -10,8 +10,8 @@ import 'image_gen_http.dart';
 ///
 /// Ported from https://github.com/0xl0cal/sillyimages (`src/providers.js`,
 /// `A1111Provider`). Local Stable Diffusion backends take a tag-style prompt
-/// and no reference images, so the `[STYLE: ...]` block and the reference
-/// blocks are deliberately not sent — the user supplies a tag prefix instead.
+/// and no reference images, so the style comes as plain tags without the
+/// `[STYLE: ...]` wrapper, behind the user's own tag prefix.
 class A1111ImageProvider {
   final ImageGenHttp _http = ImageGenHttp();
 

@@ -106,15 +106,42 @@ void main() {
           settings: settings,
           wrapStyle: false,
         ),
-        'anime\n\na cat',
+        'anime, a cat',
       );
     });
 
     test('a style block written by the model is dropped, not wrapped', () {
+      expect(injectPlainStyle('[STYLE: manga] a cat', 'anime'), 'anime, a cat');
+    });
+
+    test('without a style of our own the one the model wrote is unwrapped', () {
       expect(
-        injectPlainStyle('[STYLE: manga] a cat', 'anime'),
-        'anime\n\na cat',
+        injectPlainStyle('[STYLE: manga, ink] a cat', ''),
+        'manga, ink, a cat',
       );
+      expect(injectPlainStyle('[STYLE: ] a cat', ''), 'a cat');
+    });
+
+    test('exactly one separator stands between style and scene', () {
+      expect(injectPlainStyle(', a cat', 'anime, ink,\n'), 'anime, ink, a cat');
+      expect(
+        injectPlainStyle('A cat', 'An oil painting.'),
+        'An oil painting. A cat',
+      );
+      expect(injectPlainStyle('', 'anime'), 'anime');
+    });
+
+    test('local Stable Diffusion gets plain tags too', () {
+      for (final type in [ImageGenApiType.a1111, ImageGenApiType.comfyui]) {
+        expect(
+          buildFinalGenerationPrompt(
+            prompt: 'a cat',
+            tagStyle: 'anime',
+            settings: ImageGenSettings(apiType: type),
+          ),
+          'anime, a cat',
+        );
+      }
     });
 
     test('an empty style leaves the prompt alone', () {
