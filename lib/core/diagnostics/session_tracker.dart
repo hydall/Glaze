@@ -24,16 +24,22 @@ class SessionRecord {
   final DateTime startedAt;
   final SessionState state;
 
+  /// The build that ran (`buildId`). Null in markers written before it was
+  /// recorded.
+  final String? build;
+
   const SessionRecord({
     required this.logFile,
     required this.startedAt,
     required this.state,
+    required this.build,
   });
 
   Map<String, Object?> toJson() => {
     'log': logFile,
     'startedAt': startedAt.millisecondsSinceEpoch,
     'state': state.name,
+    if (build != null) 'build': build,
   };
 
   static SessionRecord? fromJson(Object? raw) {
@@ -41,11 +47,13 @@ class SessionRecord {
     final log = raw['log'];
     final started = raw['startedAt'];
     final state = SessionState.values.asNameMap()[raw['state']];
+    final build = raw['build'];
     if (log is! String || started is! int || state == null) return null;
     return SessionRecord(
       logFile: log,
       startedAt: DateTime.fromMillisecondsSinceEpoch(started),
       state: state,
+      build: build is String ? build : null,
     );
   }
 
@@ -53,6 +61,7 @@ class SessionRecord {
     logFile: logFile,
     startedAt: startedAt,
     state: state ?? this.state,
+    build: build,
   );
 }
 

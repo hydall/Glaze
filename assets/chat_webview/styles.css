@@ -137,12 +137,15 @@
   user-select: none;
   -webkit-user-select: none;
   --current-quote-color: var(--char-quote-color, var(--vk-blue));
+  /* Set only when the reader turned dialogue colouring off. */
+  --current-dialogue-color: var(--char-dialogue-color);
   --current-text-color: var(--char-text-color, inherit);
   --current-italic-color: var(--char-italic-color, #888);
 }
 
 .message-section.user {
   --current-quote-color: var(--user-quote-color, var(--vk-blue));
+  --current-dialogue-color: initial;
   --current-text-color: var(--user-text-color, inherit);
   --current-italic-color: var(--user-italic-color, #888);
 }
@@ -1325,8 +1328,8 @@
   field-sizing: content;
 }
 .edit-textarea:focus { border-color: var(--primary-color, #C42A4A); }
-/* With the soft keyboard up the caret is kept in view by EditCaretKeeper. The
- * browser's own reveal would scroll on every touch of a dragged caret and throw
+/* With the soft keyboard up, or under a finger, the caret is kept in view by
+ * EditCaretKeeper. The browser's own reveal would scroll on every touch of a dragged caret and throw
  * the chat away from under the finger. Overrides the inline values. */
 #chat-container.edit-keyboard { scroll-padding: 0 !important; }
 .message-section.editing .msg-reasoning,

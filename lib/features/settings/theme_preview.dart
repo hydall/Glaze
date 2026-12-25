@@ -242,6 +242,7 @@ class _ThemeChatPreviewState extends ConsumerState<ThemeChatPreview> {
           userBubbleGradient: preset.userBubbleGradientParsed,
           charBubbleGradient: preset.charBubbleGradientParsed,
           textBgOpacity: preset.textBgOpacity,
+          colorCharDialogue: app.colorCharDialogue,
           glazeColors: glazeColors,
           colorScheme: directColors ? cs : null,
         ),

@@ -15,7 +15,8 @@ import 'package:flutter/widgets.dart';
 /// scopes (route, shell, navigator), and the composer is not focused. On the
 /// way back — the sheet closes and its keyboard falls — the held height stays
 /// until the real one drops to it, so the falling keyboard of the sheet does
-/// not move the chat either.
+/// not move the chat either. A keyboard that is gone entirely ends the held
+/// height at once, sheet or no sheet.
 class ChatKeyboardGate {
   ChatKeyboardGate();
 
@@ -50,6 +51,15 @@ class ChatKeyboardGate {
     required bool foreignFocus,
     required bool composerFocused,
   }) {
+    // No keyboard at all is nobody's: a height held from before the sheet is
+    // stale. It has to go now, because the chat is only rebuilt when the inset
+    // changes — a sheet closed after its keyboard changes nothing, and the chat
+    // stayed laid out for a keyboard that was no longer there.
+    if (keyboardHeight <= 0) {
+      _ownHeight = 0;
+      _held = foreignFocus ? 0 : null;
+      return 0;
+    }
     final held = _held;
     if (foreignFocus) {
       return _held ??= _ownHeight;

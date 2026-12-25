@@ -10,8 +10,8 @@
  * lines away within half a second.
  *
  * The browser's own reveal does exactly that, with `scroll-padding` as the
- * edge. So while the keyboard is up the `edit-keyboard` class drops the
- * container's scroll-padding, which leaves the browser nothing to reveal short
+ * edge. So while the keyboard is up, or the message is edited by touch, the
+ * `edit-keyboard` class drops the container's scroll-padding, which leaves the browser nothing to reveal short
  * of the real edge of the screen, and this class scrolls instead: at once after
  * typing, where no finger is involved, and otherwise at a limited speed that
  * grows with how far past the edge the caret is.
@@ -34,10 +34,20 @@ function editedTextarea() {
   return el?.classList.contains('edit-textarea') ? el : null;
 }
 
+function selectionOf(textarea) {
+  return { textarea, start: textarea.selectionStart, end: textarea.selectionEnd };
+}
+
 export class EditCaretKeeper {
-  constructor(getContainer) {
+  /* [getFullHeight] is the height of the WebView's box, which the keyboard may
+   * have shortened the container from; 0 when not known. */
+  constructor(getContainer, getFullHeight = () => 0) {
     this._getContainer = getContainer;
+    this._getFullHeight = getFullHeight;
     this._keyboardVisible = false;
+    // The last press was a finger's. Selection handles can be dragged with no
+    // keyboard up, and the browser's reveal runs away from them just the same.
+    this._touch = false;
     this._typedAt = -Infinity;
     this._revealUntil = -Infinity;
     this._selection = null;
@@ -46,13 +56,28 @@ export class EditCaretKeeper {
 
     document.addEventListener('input', () => { this._typedAt = performance.now(); }, true);
     document.addEventListener('selectionchange', () => this._onSelectionChange());
-    document.addEventListener('focusin', () => this._syncScrollPadding());
+    document.addEventListener('focusin', () => {
+      // Where the caret starts out is not a move: a fresh editor has it at the
+      // end of the text, usually far below what is on screen.
+      const textarea = editedTextarea();
+      if (textarea) this._selection = selectionOf(textarea);
+      this._syncScrollPadding();
+    });
     document.addEventListener('focusout', () => this._syncScrollPadding());
+    document.addEventListener('pointerdown', (e) => {
+      this._touch = e.pointerType === 'touch';
+      this._syncScrollPadding();
+    }, { passive: true, capture: true });
     // The user took the scroll over.
     const yieldToUser = () => { this._revealUntil = -Infinity; this._stop(); };
     for (const type of ['touchstart', 'wheel']) {
       document.addEventListener(type, yieldToUser, { passive: true, capture: true });
     }
+  }
+
+  /* Whether the caret is ours to reveal rather than the browser's. */
+  get _active() {
+    return this._keyboardVisible || this._touch;
   }
 
   setKeyboardVisible(visible) {
@@ -69,42 +94,58 @@ export class EditCaretKeeper {
   }
 
   /* The keyboard came up over the caret: bring it back. Later inset changes
-   * (the keyboard's suggestion strip) leave the chat where the user put it. */
+   * (the keyboard's suggestion strip) leave the chat where the user put it, and
+   * so does a caret that was off screen to begin with: the keyboard is not what
+   * hid it, and going to it takes the chat to the end of a long message. */
   onInsetChanged() {
     if (!this._keyboardVisible || performance.now() > this._revealUntil) return;
     const textarea = editedTextarea();
-    if (textarea) this._bringIntoView(textarea, textarea.selectionEnd, REVEAL_SPEED);
+    if (!textarea || !this._onScreen(textarea, textarea.selectionEnd)) return;
+    this._bringIntoView(textarea, textarea.selectionEnd, REVEAL_SPEED);
+  }
+
+  /* Whether the line at [offset] is on the screen, covered or not. */
+  _onScreen(textarea, offset) {
+    const container = this._getContainer();
+    const caret = container && textareaCaretRect(textarea, offset);
+    if (!caret) return false;
+    const top = container.getBoundingClientRect().top;
+    const height = Math.max(container.clientHeight, this._getFullHeight() || 0);
+    return caret.bottom > top && caret.top < top + height;
   }
 
   _syncScrollPadding() {
     this._getContainer()?.classList.toggle(
-      'edit-keyboard', this._keyboardVisible && !!editedTextarea());
+      'edit-keyboard', this._active && !!editedTextarea());
   }
 
   _onSelectionChange() {
-    if (!this._keyboardVisible || this._checkRaf || !editedTextarea()) return;
+    if (!this._active || this._checkRaf || !editedTextarea()) return;
     this._checkRaf = requestAnimationFrame(() => {
       this._checkRaf = 0;
       const textarea = editedTextarea();
-      if (!textarea || !this._keyboardVisible) return;
-      const offset = this._movedOffset(textarea);
-      if (offset == null) { this._stop(); return; }
+      if (!textarea || !this._active) return;
       const typed = performance.now() - this._typedAt < TYPING_WINDOW_MS;
+      const offset = this._movedOffset(textarea, typed);
+      if (offset === undefined) return;
+      if (offset === null) { this._stop(); return; }
       this._bringIntoView(textarea, offset, typed ? null : DRAG_SPEED);
     });
   }
 
   /* The caret, or the edge of the selection that just moved. Null when both
    * edges did — a long press or "select all", made where the user is already
-   * looking — or when neither did. */
-  _movedOffset(textarea) {
+   * looking. Undefined when neither did and nothing was typed: that is no move
+   * at all, and a running reveal goes on. */
+  _movedOffset(textarea, typed) {
     const before = this._selection;
-    const now = { textarea, start: textarea.selectionStart, end: textarea.selectionEnd };
+    const now = selectionOf(textarea);
     this._selection = now;
+    const known = before?.textarea === textarea;
+    const startMoved = !known || now.start !== before.start;
+    const endMoved = !known || now.end !== before.end;
+    if (!startMoved && !endMoved && !typed) return undefined;
     if (now.start === now.end) return now.end;
-    if (before?.textarea !== textarea) return null;
-    const startMoved = now.start !== before.start;
-    const endMoved = now.end !== before.end;
     if (startMoved === endMoved) return null;
     return startMoved ? now.start : now.end;
   }

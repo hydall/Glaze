@@ -167,6 +167,9 @@ class ChatWebViewWidget extends ConsumerStatefulWidget {
   final bool hideGenerationTime;
   final bool hideTokenCount;
   final bool hideTps;
+
+  /// Not diffed on its own: a change reaches the page through [themeSyncKey].
+  final bool colorCharDialogue;
   final bool disableSwipeRegeneration;
 
   /// Whether Studio is enabled for the current session. Gates the Studio-only
@@ -257,6 +260,7 @@ class ChatWebViewWidget extends ConsumerStatefulWidget {
     this.hideGenerationTime = false,
     this.hideTokenCount = false,
     this.hideTps = false,
+    this.colorCharDialogue = true,
     this.disableSwipeRegeneration = false,
     this.studioEnabled = false,
     this.translationEnabled = false,
@@ -1558,6 +1562,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
         userBubbleGradient: widget.userBubbleGradient,
         charBubbleGradient: widget.charBubbleGradient,
         textBgOpacity: widget.textBgOpacity,
+        colorCharDialogue: widget.colorCharDialogue,
         showUserAvatar: widget.showUserAvatar,
         showCharAvatar: widget.showCharAvatar,
         showUserName: widget.showUserName,

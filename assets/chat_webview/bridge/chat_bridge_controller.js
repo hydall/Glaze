@@ -9,6 +9,7 @@ import { EditController } from './edit_controller.js';
 import { EditCaretKeeper } from './edit_caret_keeper.js';
 import { SwipeGestureHandler } from './swipe_gesture_handler.js';
 import { ScrollRelay } from './scroll_relay.js';
+import { guardPan } from '../chrome/pan_guard.js';
 import { InteractionDispatch } from './interaction_dispatch.js';
 import { PanelHost } from './panel_host.js';
 import { sanitizeExtBlockHtml } from './html_sanitizer.js';
@@ -163,6 +164,9 @@ export class Bridge {
     this._setupScrollListener();
     this._setupViewportShrinkListener();
     this._setupDocumentScrollLock();
+    // A chat too short to scroll passes a drag on to the page just as the
+    // chrome does. Sideways drags belong to the swipe gesture.
+    guardPan(this.virtualList.container, { verticalOnly: true });
     this._setupInteractionListener();
     this._setupGlazeRequestRelay();
     this._setupImageClickForward();
@@ -799,7 +803,10 @@ export class Bridge {
     document.addEventListener('click', (e) => this._interaction.handleClick(e));
 
     document.addEventListener('selectionchange', () => this._selectionManager.handleSelectionChange());
-    this._editCaretKeeper = new EditCaretKeeper(() => this.virtualList?.container);
+    this._editCaretKeeper = new EditCaretKeeper(
+      () => this.virtualList?.container,
+      () => this._viewportFullH,
+    );
 
     document.addEventListener('contextmenu', (e) => this._selectionManager.handleContextMenu(e));
   }

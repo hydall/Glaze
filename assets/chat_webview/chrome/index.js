@@ -26,6 +26,7 @@ import * as S from './safe.js';
 import { CHROME_CSS } from './style.js';
 import { h, css, px, rgba, rectOf } from './ui.js';
 import { createDrag } from './drag.js';
+import { guardPan } from './pan_guard.js';
 import { createHeader } from './header.js';
 import { createComposer } from './composer.js';
 import { createDrawer } from './drawer.js';
@@ -247,6 +248,7 @@ const ctx = {
 };
 
 ctx.drag = createDrag(ctx);
+guardPan(rootEl);
 
 const fadeTop = h('div', 'gc-fade-top gc-hidden', layers.fades);
 const fadeBottom = h('div', 'gc-fade-bottom gc-hidden', layers.fades);

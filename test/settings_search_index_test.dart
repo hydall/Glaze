@@ -43,6 +43,7 @@ void main() {
       'swipe_regeneration',
       'stream_auto_scroll',
       'follow_composer_resize',
+      'color_char_dialogue',
       'show_msg_id',
       'show_gen_time',
       'show_token_count',

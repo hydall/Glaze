@@ -140,6 +140,11 @@ abstract class AppSettings with _$AppSettings {
     @Default(false) bool hideGenerationTime,
     @Default(false) bool hideTokenCount,
     @Default(false) bool hideTps,
+
+    /// Paints quoted speech in character messages with the theme's quote
+    /// color. Off leaves it to whatever the message itself sets, such as a
+    /// preset regex that gives every NPC a color of their own.
+    @Default(true) bool colorCharDialogue,
     @Default(true) bool groupDialogs,
 
     /// The resolved answer the whole app reads: whether the reduced UI is on
@@ -261,6 +266,7 @@ abstract final class AppSettingsPreferences {
     'hideGenerationTime',
     'hideTokenCount',
     'hideTps',
+    'colorCharDialogue',
     'dialogGrouping',
     'batterySaver',
     'batterySaverMode',
@@ -305,6 +311,9 @@ abstract final class AppSettingsPreferences {
       hideTokenCount:
           _coerceBool(prefs.get('hideTokenCount')) ?? defaults.hideTokenCount,
       hideTps: _coerceBool(prefs.get('hideTps')) ?? defaults.hideTps,
+      colorCharDialogue:
+          _coerceBool(prefs.get('colorCharDialogue')) ??
+          defaults.colorCharDialogue,
       groupDialogs:
           _coerceBool(prefs.get('dialogGrouping')) ?? defaults.groupDialogs,
       batterySaverMode: _batterySaverMode(prefs),
@@ -390,6 +399,7 @@ abstract final class AppSettingsPreferences {
       'hideGenerationTime': normalized.hideGenerationTime,
       'hideTokenCount': normalized.hideTokenCount,
       'hideTps': normalized.hideTps,
+      'colorCharDialogue': normalized.colorCharDialogue,
       'dialogGrouping': normalized.groupDialogs,
       'batterySaver': normalized.batterySaver,
       'batterySaverMode': normalized.batterySaverMode.name,
@@ -509,6 +519,7 @@ abstract final class AppSettingsPreferences {
     hideGenerationTime: values['hideGenerationTime'] as bool,
     hideTokenCount: values['hideTokenCount'] as bool,
     hideTps: values['hideTps'] as bool,
+    colorCharDialogue: values['colorCharDialogue'] as bool,
     groupDialogs: values['dialogGrouping'] as bool,
     batterySaver: values['batterySaver'] as bool,
     batterySaverMode:

@@ -35,20 +35,6 @@ Future<String?> _loadInterDataUrl() async {
   return _interLoadFuture;
 }
 
-/// Resolves the effective chat font mode, following the 'ui' delegation.
-String _effectiveChatFontMode(ThemePreset preset) {
-  if (preset.chatFontMode == 'ui') return preset.uiFontMode;
-  return preset.chatFontMode;
-}
-
-/// Resolves the effective Google Font family name for chat messages.
-/// When chat delegates to the UI font (`chatFontMode == 'ui'`), always use the
-/// UI preset's Google Font name instead of any stale `chatGoogleFontName`.
-String? _effectiveChatGoogleFontName(ThemePreset preset) {
-  if (preset.chatFontMode == 'ui') return preset.googleFontName;
-  return preset.chatGoogleFontName ?? preset.googleFontName;
-}
-
 final chatFontSizeProvider = Provider<double>((ref) {
   final preset = ref.watch(themeProvider).activePreset;
   return preset.chatFontSizeValue;
@@ -156,7 +142,12 @@ final _resolvedChatFontProvider = FutureProvider<_ResolvedFont>((ref) async {
   final settings = ref.watch(themeProvider);
   if (settings.ignoreCustomFont) return const _ResolvedFont();
   final preset = settings.activePreset;
-  final mode = _effectiveChatFontMode(preset);
+  // "Same as UI" is the UI font itself, whatever its source: the chat's own
+  // file and Google name may be unset or left over from an earlier choice.
+  if (preset.chatFontMode == 'ui') {
+    return ref.watch(_resolvedUiFontProvider.future);
+  }
+  final mode = preset.chatFontMode;
   if (mode == 'glaze') {
     final data = await _loadInterDataUrl();
     return _ResolvedFont(family: _kInterFontFamily, data: data);
@@ -172,7 +163,7 @@ final _resolvedChatFontProvider = FutureProvider<_ResolvedFont>((ref) async {
     return _ResolvedFont(family: family, data: preset.chatFont);
   }
   if (mode == 'google') {
-    final fontName = _effectiveChatGoogleFontName(preset);
+    final fontName = preset.chatGoogleFontName ?? preset.googleFontName;
     if (fontName == null || fontName.isEmpty) return const _ResolvedFont();
     final loaded = await GoogleFontCacheService.instance.loadFont(fontName);
     if (loaded == null) return const _ResolvedFont();

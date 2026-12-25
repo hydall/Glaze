@@ -31,6 +31,7 @@ class ChatWebViewThemeInput {
     this.userBubbleGradient,
     this.charBubbleGradient,
     this.textBgOpacity = 0.0,
+    this.colorCharDialogue = true,
     this.glazeColors,
     this.colorScheme,
   });
@@ -71,6 +72,10 @@ class ChatWebViewThemeInput {
   /// each message body in layout-default. 0.0 = fully transparent (default).
   final double textBgOpacity;
 
+  /// Whether quoted speech in character messages gets the theme's quote color.
+  /// Off, it keeps the color of the text around it, such as a regex's span.
+  final bool colorCharDialogue;
+
   /// Optional non-animated colors resolved directly from the active
   /// [ThemePreset]. When provided, [ChatWebViewThemeBuilder.build] uses them
   /// instead of `Theme.of(context)`, avoiding stale mid-transition colors from
@@ -108,14 +113,25 @@ class ChatWebViewThemeBuilder {
       // Full bubble background: either a solid rgba (element-opacity applied) or
       // a 2-stop linear gradient. Always emitted so toggling gradient → solid
       // overwrites the previously-set CSS variable.
-      'user-bubble-bg':
-          _bubbleBg(input.userBubbleGradient, glaze.userBubble, opacity),
-      'char-bubble-bg':
-          _bubbleBg(input.charBubbleGradient, glaze.charBubble, opacity),
+      'user-bubble-bg': _bubbleBg(
+        input.userBubbleGradient,
+        glaze.userBubble,
+        opacity,
+      ),
+      'char-bubble-bg': _bubbleBg(
+        input.charBubbleGradient,
+        glaze.charBubble,
+        opacity,
+      ),
       'user-text-color': _colorHex(glaze.userText ?? cs.onSurface),
       'char-text-color': _colorHex(glaze.charText ?? cs.onSurface),
       'user-quote-color': _colorHex(glaze.userQuote ?? cs.primary),
       'char-quote-color': _colorHex(glaze.charQuote ?? cs.primary),
+      // `initial` unsets the variable, so the page falls back to the quote
+      // color. Always emitted, so turning the setting back on takes effect.
+      'char-dialogue-color': input.colorCharDialogue
+          ? 'initial'
+          : 'currentColor',
       'user-italic-color': _colorHex(glaze.userItalic ?? cs.primary),
       'char-italic-color': _colorHex(glaze.charItalic ?? cs.primary),
       'primary-color': _colorHex(primary),
