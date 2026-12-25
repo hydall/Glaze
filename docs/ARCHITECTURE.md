@@ -1442,6 +1442,13 @@ In the sheet every reference setting sits in one References group, split into
 the character picker, the pictures sent as images and the text added to the
 prompt.
 
+The NovelAI models Naistera resells can be tuned as far as its catalog allows:
+`GET /api/models` lists the range of steps, guidance and CFG rescale and the
+samplers of each model (`NaisteraGenerationRules`, with a shipped copy for a
+catalog saved without them). Only values the user set are sent, brought into
+that range. NovelAI's undesired-content presets and quality tags can be added
+too; both are off by default.
+
 Protocol and capability tables are ported from
 [sillyimages](https://github.com/0xl0cal/sillyimages).
 

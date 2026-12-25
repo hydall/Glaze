@@ -1387,6 +1387,7 @@
   "imggen_width": "Ширина",
   "imggen_height": "Высота",
   "imggen_no_models": "Модели генерации не найдены",
+  "imggen_naistera_uc_desc": "Готовый негатив NovelAI, добавляется перед вашим",
   "imggen_naistera_hint": "Узнать о Naistera",
   "imggen_naistera_hint_here": "здесь",
   "imggen_tensorart_access_key": "Access Key",

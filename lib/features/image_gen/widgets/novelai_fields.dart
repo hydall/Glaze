@@ -29,7 +29,7 @@ List<Widget> buildNovelAiModelFields(
         orElse: () => (config.sampler, config.sampler),
       )
       .$2;
-  final ucLabel = _ucLabel(config.ucPreset);
+  final ucLabel = ucPresetLabel(config.ucPreset);
 
   return [
     Row(
@@ -174,7 +174,7 @@ List<Widget> buildNovelAiModelFields(
           'human_focus',
           NovelAIConstants.ucPresetNone,
         ],
-        labelBuilder: _ucLabel,
+        labelBuilder: ucPresetLabel,
         isSelected: (id) => config.ucPreset == id,
         onSelected: (id) => update(config.copyWith(ucPreset: id)),
       ),
@@ -218,7 +218,8 @@ List<Widget> buildNovelAiConnectionFields(
   ];
 }
 
-String _ucLabel(String id) {
+/// The name of a NovelAI undesired-content preset.
+String ucPresetLabel(String id) {
   if (id == NovelAIConstants.ucPresetNone) return 'None';
   for (final (presetId, label, _) in NovelAIConstants.ucPresets) {
     if (presetId == id) return label;

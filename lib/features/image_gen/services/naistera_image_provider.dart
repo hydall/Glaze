@@ -38,6 +38,8 @@ class NaisteraImageProvider {
     // Already resolved by the caller (library entry or provider field) and
     // gated on the catalog's `negative_prompt` flag; empty sends nothing.
     String negativePrompt = '',
+    // Sampling fields the model takes, already within its range.
+    Map<String, Object> parameters = const {},
     CancelToken? cancelToken,
   }) async {
     final normalizedModel = NaisteraConstants.normalizeModel(model);
@@ -45,6 +47,7 @@ class NaisteraImageProvider {
       'prompt': prompt,
       'aspect_ratio': aspectRatio,
       'model': normalizedModel,
+      ...parameters,
     };
     final negative = fitNegativePrompt(
       negativePrompt.trim(),
@@ -146,6 +149,9 @@ class NaisteraImageProvider {
           name: (model['name'] ?? id).toString(),
           references: model['references'] != false,
           negativePrompt: model['negative_prompt'] == true,
+          parameters: model['parameters'] is Map
+              ? Map<String, dynamic>.from(model['parameters'] as Map)
+              : const {},
         ),
       );
     }

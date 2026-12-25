@@ -69,6 +69,23 @@ String resolveEffectiveNegativePrompt(String base, ImageGenSettings settings) {
   return '$trimmedBase, $styleNegative';
 }
 
+/// The negative prompt for the selected Naistera model: the chosen NovelAI
+/// preset, the user's own text, then the style's. Empty when the model takes
+/// none.
+String naisteraNegativePrompt(ImageGenSettings settings) {
+  if (!settings.naisteraSupportsNegativePrompt) return '';
+  final own = resolveEffectiveNegativePrompt(
+    settings.naisteraNegativePrompt,
+    settings,
+  );
+  if (!NaisteraConstants.isNovelAIModel(settings.naisteraModel)) return own;
+  return NovelAIConstants.resolveNegativePrompt(
+    model: NaisteraConstants.novelAIModelFor(settings.naisteraModel),
+    presetId: settings.naisteraGeneration.ucPreset,
+    userNegative: own,
+  );
+}
+
 /// Text block describing every matched library reference, so the model can
 /// keep characters and items visually consistent.
 String buildReferenceDescriptionsBlock(List<Map<String, String>> references) {

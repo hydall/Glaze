@@ -1,8 +1,10 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'image_gen_constants.dart';
+import 'naistera_generation_rules.dart';
 
 export 'image_gen_constants.dart';
+export 'naistera_generation_rules.dart';
 
 part 'image_gen_models.freezed.dart';
 
@@ -80,7 +82,26 @@ abstract class NaisteraModelInfo with _$NaisteraModelInfo {
 
     /// Catalog `negative_prompt` flag — only these models get one sent.
     @Default(false) bool negativePrompt,
+
+    /// Catalog `parameters` as served — see [NaisteraGenerationRules].
+    @Default({}) Map<String, dynamic> parameters,
   }) = _NaisteraModelInfo;
+}
+
+/// Sampling choices for the NovelAI models Naistera resells. A null number and
+/// an empty sampler leave the value to the service.
+@freezed
+abstract class NaisteraGenerationSettings with _$NaisteraGenerationSettings {
+  const factory NaisteraGenerationSettings({
+    int? steps,
+    @Default('') String sampler,
+    double? scale,
+    double? cfgRescale,
+
+    /// NovelAI undesired-content preset put in front of the negative prompt.
+    @Default(NovelAIConstants.ucPresetNone) String ucPreset,
+    @Default(false) bool qualityTags,
+  }) = _NaisteraGenerationSettings;
 }
 
 /// One image model of the rout.my catalog as served by `GET /v1/models`.
@@ -442,6 +463,8 @@ abstract class ImageGenSettings with _$ImageGenSettings {
 
     /// Sent only to models whose catalog entry has `negative_prompt: true`.
     @Default('') String naisteraNegativePrompt,
+    @Default(NaisteraGenerationSettings())
+    NaisteraGenerationSettings naisteraGeneration,
 
     /// Catalog last loaded from `GET /api/models`. Empty until the user hits
     /// refresh — [NaisteraConstants.models] is the fallback shortlist.
@@ -526,6 +549,18 @@ abstract class ImageGenSettings with _$ImageGenSettings {
       }
     }
     return NaisteraConstants.supportsNegativePrompt(naisteraModel);
+  }
+
+  /// What the selected Naistera model lets the user tune, or null when its
+  /// parameters are unknown.
+  NaisteraGenerationRules? get naisteraGenerationRules {
+    final id = NaisteraConstants.normalizeModel(naisteraModel);
+    for (final model in naisteraModels) {
+      if (model.id == id || model.id == naisteraModel) {
+        return NaisteraGenerationRules.of(id, model.parameters);
+      }
+    }
+    return NaisteraGenerationRules.of(id, const {});
   }
 
   /// Human-readable label of a Naistera model id — the catalog name when it is
