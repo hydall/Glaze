@@ -104,6 +104,14 @@ class ChatGroup extends SettingsGroup {
               notifierOf(ref).save(settings.copyWith(followComposerResize: v)),
         ),
         toggle(
+          id: 'color_char_dialogue',
+          label: 'menu_color_char_dialogue'.tr(),
+          description: 'desc_color_char_dialogue'.tr(),
+          value: settings.colorCharDialogue,
+          onChanged: (v) =>
+              notifierOf(ref).save(settings.copyWith(colorCharDialogue: v)),
+        ),
+        toggle(
           id: 'show_msg_id',
           label: 'menu_show_msg_id'.tr(),
           description: 'desc_show_msg_id'.tr(),
@@ -164,9 +172,8 @@ class ChatGroup extends SettingsGroup {
           label: 'menu_confirm_message_delete'.tr(),
           description: 'desc_confirm_message_delete'.tr(),
           value: settings.confirmMessageDelete,
-          onChanged: (v) => notifierOf(
-            ref,
-          ).save(settings.copyWith(confirmMessageDelete: v)),
+          onChanged: (v) =>
+              notifierOf(ref).save(settings.copyWith(confirmMessageDelete: v)),
         ),
       ],
     );

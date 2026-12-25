@@ -58,6 +58,7 @@ void main() {
     double avatarScale = 1.0,
     String avatarStyle = 'compact',
     BannerCrop avatarBannerCrop = BannerCrop.initial,
+    bool colorCharDialogue = true,
   }) async {
     late Map<String, String> theme;
     await tester.pumpWidget(
@@ -84,6 +85,7 @@ void main() {
                 avatarScale: avatarScale,
                 avatarStyle: avatarStyle,
                 avatarBannerCrop: avatarBannerCrop,
+                colorCharDialogue: colorCharDialogue,
               ),
             );
             return const SizedBox.shrink();
@@ -94,11 +96,36 @@ void main() {
     return theme;
   }
 
+  testWidgets('char-dialogue-color follows the dialogue colouring setting', (
+    tester,
+  ) async {
+    expect((await buildTheme(tester))['char-dialogue-color'], 'initial');
+    expect(
+      (await buildTheme(
+        tester,
+        colorCharDialogue: false,
+      ))['char-dialogue-color'],
+      'currentColor',
+    );
+  });
+
   testWidgets('avatar-scale emits clamped scale factor', (tester) async {
-    expect((await buildTheme(tester, avatarScale: 1.0))['avatar-scale'], '1.00');
-    expect((await buildTheme(tester, avatarScale: 1.75))['avatar-scale'], '1.75');
-    expect((await buildTheme(tester, avatarScale: 0.1))['avatar-scale'], '0.50');
-    expect((await buildTheme(tester, avatarScale: 4.0))['avatar-scale'], '2.50');
+    expect(
+      (await buildTheme(tester, avatarScale: 1.0))['avatar-scale'],
+      '1.00',
+    );
+    expect(
+      (await buildTheme(tester, avatarScale: 1.75))['avatar-scale'],
+      '1.75',
+    );
+    expect(
+      (await buildTheme(tester, avatarScale: 0.1))['avatar-scale'],
+      '0.50',
+    );
+    expect(
+      (await buildTheme(tester, avatarScale: 4.0))['avatar-scale'],
+      '2.50',
+    );
   });
 
   testWidgets('avatar-style emits compact or banner', (tester) async {
@@ -124,8 +151,10 @@ void main() {
     final parsed = BannerCrop.fromExtensions(ext);
     expect(parsed, crop);
     expect(
-      BannerCrop.writeToExtensions(ext, BannerCrop.initial)
-          .containsKey(BannerCrop.extensionKey),
+      BannerCrop.writeToExtensions(
+        ext,
+        BannerCrop.initial,
+      ).containsKey(BannerCrop.extensionKey),
       isFalse,
     );
 

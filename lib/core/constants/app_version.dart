@@ -21,3 +21,7 @@ const showBuildBranch = buildBranch != '' && !isStableChannel;
 /// (`--dart-define=BUILD_COMMIT=<sha>`). Empty for local/dev builds, in which
 /// case the update checker cannot diff against the latest CI build.
 const buildCommit = String.fromEnvironment('BUILD_COMMIT');
+
+/// Tells one shipped build from another: differs after every update. Local
+/// builds, which carry none of the defines, all share one value.
+const buildId = '$appVersion+$buildCommit+$buildDate';

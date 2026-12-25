@@ -1283,6 +1283,8 @@
   "desc_show_help_tips": "Shows the contextual help (?) buttons across the app",
   "menu_nav_rail_left": "Tabs on the Left in Landscape",
   "desc_nav_rail_left": "With the phone turned sideways, shows the tab bar along the left edge instead of the right",
+  "menu_color_char_dialogue": "Color Character Dialogue",
+  "desc_color_char_dialogue": "Colors quoted speech in character messages with the theme's color. Turn off if your preset colors dialogue with its own regex",
   "menu_show_msg_id": "Show Message ID",
   "desc_show_msg_id": "Shows the unique message identifier under each message",
   "menu_show_gen_time": "Show Generation Time",

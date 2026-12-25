@@ -76,6 +76,27 @@ void main() {
         gate.dispose();
       },
     );
+
+    test('drops the held height when the keyboard closes under a sheet', () {
+      final gate = ChatKeyboardGate();
+      gate.resolveWith(300, foreignFocus: false, composerFocused: true);
+      expect(
+        gate.resolveWith(300, foreignFocus: true, composerFocused: false),
+        300,
+      );
+      // Closed while the sheet is still open. The sheet closing later changes
+      // no inset, so this is the last call the gate gets.
+      expect(
+        gate.resolveWith(0, foreignFocus: true, composerFocused: false),
+        0,
+      );
+      // A keyboard the sheet opens again still does not move the chat.
+      expect(
+        gate.resolveWith(300, foreignFocus: true, composerFocused: false),
+        0,
+      );
+      gate.dispose();
+    });
   });
 
   testWidgets('focus in a route over the chat is foreign; inside is not', (
