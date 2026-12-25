@@ -36,7 +36,7 @@ const BASE_STYLE = `
   }
   .glaze-message .chat-quote,
   .glaze-message .chat-quote-text {
-    color: var(--current-quote-color, var(--quote-color, #C42A4A));
+    color: var(--current-dialogue-color, var(--current-quote-color, var(--quote-color, #C42A4A)));
   }
   .glaze-message .font-color-block .chat-quote,
   .glaze-message .font-color-block .chat-quote-text,
@@ -65,7 +65,7 @@ const BASE_STYLE = `
     min-width: 0;
   }
   .glaze-message .chat-quote-unclosed {
-    color: var(--current-quote-color, var(--quote-color, #C42A4A));
+    color: var(--current-dialogue-color, var(--current-quote-color, var(--quote-color, #C42A4A)));
     opacity: 0.7;
   }
   .glaze-message .glaze-hc,

@@ -171,6 +171,7 @@ String _chatWebViewThemeSyncKey(
   Brightness brightness,
   double avatarRoundness,
   BannerCrop avatarBannerCrop,
+  bool colorCharDialogue,
 ) {
   return [
     // A "same as device" theme repaints with different colors when only the
@@ -207,6 +208,7 @@ String _chatWebViewThemeSyncKey(
     preset.avatarStyle,
     avatarBannerCrop.cssPosition,
     avatarBannerCrop.cssZoom,
+    colorCharDialogue,
   ].join('|');
 }
 
@@ -2135,6 +2137,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                           ref.watch(themeProvider.select((t) => t.brightness)),
                           preset.avatarRoundness,
                           avatarBannerCrop,
+                          appSettings?.colorCharDialogue ?? true,
                         ),
                         elementOpacity: preset.elementOpacity,
                         elementBlur: preset.elementBlur,
@@ -2184,6 +2187,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                             (appSettings?.hideTokenCount ?? false),
                         hideTps:
                             preset.hideTps ?? (appSettings?.hideTps ?? false),
+                        colorCharDialogue:
+                            appSettings?.colorCharDialogue ?? true,
                         disableSwipeRegeneration:
                             appSettings?.disableSwipeRegeneration ?? false,
                         disableStreamAutoScroll:

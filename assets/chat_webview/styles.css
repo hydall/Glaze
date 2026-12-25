@@ -137,12 +137,15 @@
   user-select: none;
   -webkit-user-select: none;
   --current-quote-color: var(--char-quote-color, var(--vk-blue));
+  /* Set only when the reader turned dialogue colouring off. */
+  --current-dialogue-color: var(--char-dialogue-color);
   --current-text-color: var(--char-text-color, inherit);
   --current-italic-color: var(--char-italic-color, #888);
 }
 
 .message-section.user {
   --current-quote-color: var(--user-quote-color, var(--vk-blue));
+  --current-dialogue-color: initial;
   --current-text-color: var(--user-text-color, inherit);
   --current-italic-color: var(--user-italic-color, #888);
 }

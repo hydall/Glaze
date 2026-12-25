@@ -13,6 +13,7 @@ void main() {
       'hideGenerationTime': bool,
       'hideTokenCount': bool,
       'hideTps': bool,
+      'colorCharDialogue': bool,
       'dialogGrouping': bool,
       'batterySaver': bool,
       'batterySaverMode': String,
@@ -66,6 +67,7 @@ void main() {
                 entry.key == 'messageVibration' ||
                 entry.key == 'confirmMessageDelete' ||
                 entry.key == 'allowExternalMedia' ||
+                entry.key == 'colorCharDialogue' ||
                 entry.key == 'dialogGrouping') {
               expect(
                 _getBoolDefault(defaults, entry.key),
@@ -241,6 +243,7 @@ void main() {
         'hideGenerationTime',
         'hideTokenCount',
         'hideTps',
+        'colorCharDialogue',
         'dialogGrouping',
         'batterySaver',
         'batterySaverMode',
@@ -316,6 +319,8 @@ bool _getBoolDefault(AppSettings s, String key) {
       return s.hideTokenCount;
     case 'hideTps':
       return s.hideTps;
+    case 'colorCharDialogue':
+      return s.colorCharDialogue;
     case 'dialogGrouping':
       return s.groupDialogs;
     case 'batterySaver':
