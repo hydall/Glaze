@@ -1,3 +1,5 @@
+import 'package:easy_localization/easy_localization.dart';
+
 import '../image_gen_models.dart';
 import 'image_gen_http.dart';
 
@@ -62,6 +64,13 @@ class NovelAIAccount {
 
   bool get isOpus => active && tier == opusTier;
 
+  bool get knowsV5Allowance =>
+      v5Percent != null || (v5PurchasedPercent ?? 0) > 0;
+
+  /// Nothing is left of the V5 allowance, a bought boost included.
+  bool get v5AllowanceUsedUp =>
+      (v5Unavailable || v5Percent == 0) && (v5PurchasedPercent ?? 0) <= 0;
+
   /// The plan's name, or null without an active subscription.
   String? get planName => active ? (_tierNames[tier] ?? 'Tier $tier') : null;
 }
@@ -98,6 +107,46 @@ enum NovelAIAnlasReason {
   manySteps,
 }
 
+/// What makes an image of this size and step count paid on [account]. Without
+/// one (not loaded yet, or it failed) an Opus plan is assumed, as NovelAI's
+/// site does.
+List<NovelAIAnlasReason> novelAIAnlasReasons({
+  required String model,
+  required int width,
+  required int height,
+  required int steps,
+  NovelAIAccount? account,
+}) {
+  if (account != null && !account.isOpus) {
+    return [NovelAIAnlasReason.notOpus];
+  }
+  return [
+    if (account != null &&
+        NovelAIConstants.isV5(model) &&
+        account.v5AllowanceUsedUp)
+      NovelAIAnlasReason.v5AllowanceUsedUp,
+    if (width * height > NovelAIConstants.freeMaxPixels)
+      NovelAIAnlasReason.largeImage,
+    if (steps > NovelAIConstants.freeMaxSteps) NovelAIAnlasReason.manySteps,
+  ];
+}
+
+String novelAIAnlasReasonText(
+  NovelAIAnlasReason reason, {
+  required int width,
+  required int height,
+  required int steps,
+}) => switch (reason) {
+  NovelAIAnlasReason.notOpus => 'imggen_nai_anlas_reason_plan'.tr(),
+  NovelAIAnlasReason.v5AllowanceUsedUp => 'imggen_nai_anlas_reason_v5'.tr(),
+  NovelAIAnlasReason.largeImage => 'imggen_nai_anlas_reason_size'.tr(
+    args: ['$width×$height'],
+  ),
+  NovelAIAnlasReason.manySteps => 'imggen_nai_anlas_reason_steps'.tr(
+    args: ['$steps', '${NovelAIConstants.freeMaxSteps}'],
+  ),
+};
+
 /// The Anlas outlook of the next NovelAI generation.
 ///
 /// [reasons] make the whole image paid; references cost
@@ -133,22 +182,13 @@ class NovelAIAnlasCost {
   }) {
     final config = settings.novelai;
     final model = config.model;
-    final reasons = <NovelAIAnlasReason>[];
-    if (account != null && !account.isOpus) {
-      reasons.add(NovelAIAnlasReason.notOpus);
-    } else {
-      if (account != null &&
-          NovelAIConstants.isV5(model) &&
-          (account.v5Unavailable || account.v5Percent == 0)) {
-        reasons.add(NovelAIAnlasReason.v5AllowanceUsedUp);
-      }
-      if (config.width * config.height > NovelAIConstants.freeMaxPixels) {
-        reasons.add(NovelAIAnlasReason.largeImage);
-      }
-      if (config.steps > NovelAIConstants.freeMaxSteps) {
-        reasons.add(NovelAIAnlasReason.manySteps);
-      }
-    }
+    final reasons = novelAIAnlasReasons(
+      model: model,
+      width: config.width,
+      height: config.height,
+      steps: config.steps,
+      account: account,
+    );
 
     var always = 0;
     var atMost = 0;

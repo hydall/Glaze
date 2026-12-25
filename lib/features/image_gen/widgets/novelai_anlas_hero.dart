@@ -269,6 +269,9 @@ class _NovelAiAnlasHeroState extends State<NovelAiAnlasHero> {
       if (cost.referencesAtMost > 0) _referenceText(cost),
     ];
     final free = cost.isFree;
+    final blocked =
+        _config.neverSpendAnlas &&
+        (cost.reasons.isNotEmpty || cost.referencesAlways > 0);
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -282,7 +285,11 @@ class _NovelAiAnlasHeroState extends State<NovelAiAnlasHero> {
           Row(
             children: [
               Icon(
-                free ? Icons.check_circle_outline : Icons.toll_outlined,
+                free
+                    ? Icons.check_circle_outline
+                    : blocked
+                    ? Icons.block_rounded
+                    : Icons.toll_outlined,
                 size: 16,
                 color: Colors.white,
               ),
@@ -291,6 +298,8 @@ class _NovelAiAnlasHeroState extends State<NovelAiAnlasHero> {
                 child: Text(
                   free
                       ? 'imggen_nai_anlas_free'.tr()
+                      : blocked
+                      ? 'imggen_nai_anlas_blocked'.tr()
                       : 'imggen_nai_anlas_costs'.tr(),
                   style: const TextStyle(
                     fontSize: 13.5,
@@ -331,16 +340,12 @@ class _NovelAiAnlasHeroState extends State<NovelAiAnlasHero> {
     );
   }
 
-  String _reasonText(NovelAIAnlasReason reason) => switch (reason) {
-    NovelAIAnlasReason.notOpus => 'imggen_nai_anlas_reason_plan'.tr(),
-    NovelAIAnlasReason.v5AllowanceUsedUp => 'imggen_nai_anlas_reason_v5'.tr(),
-    NovelAIAnlasReason.largeImage => 'imggen_nai_anlas_reason_size'.tr(
-      args: ['${_config.width}×${_config.height}'],
-    ),
-    NovelAIAnlasReason.manySteps => 'imggen_nai_anlas_reason_steps'.tr(
-      args: ['${_config.steps}', '${NovelAIConstants.freeMaxSteps}'],
-    ),
-  };
+  String _reasonText(NovelAIAnlasReason reason) => novelAIAnlasReasonText(
+    reason,
+    width: _config.width,
+    height: _config.height,
+    steps: _config.steps,
+  );
 
   String _referenceText(NovelAIAnlasCost cost) {
     final always = cost.referenceAnlasAlways;
@@ -352,10 +357,10 @@ class _NovelAiAnlasHeroState extends State<NovelAiAnlasHero> {
   }
 
   String _v5Allowance(NovelAIAccount account) {
-    if (account.v5Unavailable) return 'imggen_nai_anlas_v5_used_up'.tr();
+    if (account.v5AllowanceUsedUp) return 'imggen_nai_anlas_v5_used_up'.tr();
     final extra = account.v5PurchasedPercent ?? 0;
     return extra > 0
-        ? '${account.v5Percent}% +$extra%'
+        ? '${account.v5Unavailable ? 0 : account.v5Percent ?? 0}% +$extra%'
         : '${account.v5Percent}%';
   }
 }

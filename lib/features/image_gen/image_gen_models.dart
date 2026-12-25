@@ -223,6 +223,9 @@ abstract class NovelAIImageSettings with _$NovelAIImageSettings {
     @Default('light') String ucPreset,
     @Default(true) bool qualityToggle,
     @Default(false) bool varietyBoost,
+
+    /// Refuse a picture that would cost Anlas instead of requesting it.
+    @Default(false) bool neverSpendAnlas,
     // Precise Reference: the type applies to every reference whose library
     // entry does not pick its own; the rest applies to all. Outfit,
     // [referenceSameOutfit] and Strength above 1 are V5 only, Fidelity is
