@@ -66,8 +66,15 @@ class StBackupImporter {
     String filePath, {
     void Function(String stage)? onProgress,
   }) async {
-    final archive = ZipDecoder().decodeStream(InputFileStream(filePath));
-    return _import(archive, onProgress: onProgress);
+    final input = InputFileStream(filePath);
+    try {
+      return await _import(
+        ZipDecoder().decodeStream(input),
+        onProgress: onProgress,
+      );
+    } finally {
+      await input.close();
+    }
   }
 
   Future<StImportResult> import(

@@ -3,10 +3,13 @@ import 'dart:io';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app.dart';
+import '../../core/diagnostics/app_log.dart';
 import '../../core/services/backup/backup_cancel.dart';
 import '../../core/services/backup/backup_secrets.dart';
+import '../../core/services/backup/backup_storage.dart';
 import '../../core/services/backup/tavo_backup_importer.dart';
 import '../../core/services/backup_service.dart';
 import '../../core/services/onboarding_service.dart';
@@ -190,16 +193,35 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   ];
 
   Future<void> _triggerImport() async {
-    final result = await FilePicker.pickFiles(
-      type: Platform.isIOS ? FileType.any : FileType.custom,
-      allowMultiple: false,
-      allowedExtensions: Platform.isIOS ? null : _importExtensions,
-    );
-    if (result == null || result.files.isEmpty) return;
-
-    final path = result.files.single.path;
+    await BackupTempFiles.sweep();
+    final FilePickerResult? result;
+    try {
+      result = await FilePicker.pickFiles(
+        type: Platform.isIOS ? FileType.any : FileType.custom,
+        allowMultiple: false,
+        allowedExtensions: Platform.isIOS ? null : _importExtensions,
+      );
+    } on PlatformException catch (e, st) {
+      AppLog.error(e, st, context: 'Picking a backup failed');
+      if (!mounted) return;
+      // Android's picker reports a copy it could not finish as `unknown_path`.
+      GlazeErrorDialog.show(
+        context,
+        e.code == 'unknown_path' ? 'backup_err_pick_failed'.tr() : e,
+      );
+      return;
+    }
+    final path = result?.files.firstOrNull?.path;
     if (path == null) return;
 
+    try {
+      await _importPicked(path);
+    } finally {
+      await BackupTempFiles.discardPicked(path);
+    }
+  }
+
+  Future<void> _importPicked(String path) async {
     final service = await ref.read(backupServiceProvider.future);
     TavoBackupInspection? tavo;
     var fromNewerApp = false;
@@ -310,6 +332,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         _importComplete = false;
         _hasCleared = false;
       });
+      if (isOutOfSpace(e)) {
+        GlazeErrorDialog.show(context, 'backup_err_no_space'.tr());
+        return;
+      }
       GlazeErrorDialog.show(context, '$e\n\n$st', prefix: 'settings_err_failed'.tr());
     }
   }

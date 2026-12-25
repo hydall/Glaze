@@ -7,8 +7,10 @@ import 'package:archive/archive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/app_db.dart';
+import '../diagnostics/app_log.dart';
 import 'backup/backup_cancel.dart';
 import 'backup/backup_exporter.dart';
+import 'backup/backup_storage.dart';
 import 'backup/flutter_backup_importer.dart';
 import 'backup/js_backup_importer.dart';
 import 'backup/st_backup_importer.dart';
@@ -68,8 +70,44 @@ class BackupService {
     void Function(BackupFormat format)? onDetected,
   }) async {
     _cancelFlag.reset();
-    final format = await _detectFormat(filePath);
-    onDetected?.call(format);
+    // Flushed line by line: when the system kills the app halfway, the last
+    // line of the log has to say which stage it was in.
+    void log(String message) {
+      AppLog.info('Backup import: $message');
+      AppLog.flush();
+    }
+
+    try {
+      final megabytes = await File(filePath).length() / (1024 * 1024);
+      final format = await _detectFormat(filePath);
+      log('${format.name}, ${megabytes.toStringAsFixed(1)} MB');
+      onDetected?.call(format);
+      await _importAs(
+        format,
+        filePath,
+        onProgress: (stage) {
+          log(stage);
+          onProgress?.call(stage);
+        },
+        onCount: onCount,
+      );
+      await _db.purgeRetiredAgenticMicroMemory();
+      log('finished');
+    } on ImportCancelledException {
+      log('cancelled');
+      rethrow;
+    } catch (e, st) {
+      AppLog.error(describeBackupError(e), st, context: 'Backup import failed');
+      rethrow;
+    }
+  }
+
+  Future<void> _importAs(
+    BackupFormat format,
+    String filePath, {
+    required void Function(String stage) onProgress,
+    void Function(int done, int total)? onCount,
+  }) async {
     switch (format) {
       case BackupFormat.sillyTavernZip:
         await StBackupImporter(_db, _imageStorage, _cancel)
@@ -92,7 +130,6 @@ class BackupService {
         await _importLegacyJsonGlaze(filePath, onProgress: onProgress);
         break;
     }
-    await _db.purgeRetiredAgenticMicroMemory();
   }
 
   /// What [filePath] is and what of it will not come over, when it is a Tavo
@@ -148,6 +185,7 @@ class BackupService {
 
   Future<BackupFormat> _detectFormat(String filePath) async {
     final raf = await File(filePath).open();
+    InputFileStream? input;
     try {
       final header = await raf.read(_legacyV1JsonGlazeMaxBytes);
       if (header.length >= 4 &&
@@ -155,7 +193,8 @@ class BackupService {
           header[1] == _zipMagic[1] &&
           header[2] == _zipMagic[2] &&
           header[3] == _zipMagic[3]) {
-        final archive = ZipDecoder().decodeStream(InputFileStream(filePath));
+        input = InputFileStream(filePath);
+        final archive = ZipDecoder().decodeStream(input);
         if (tavoImportEnabled && _isTavoArchive(archive)) {
           return BackupFormat.tavoZip;
         }
@@ -169,6 +208,8 @@ class BackupService {
       }
       throw const FormatException('Unsupported backup file format');
     } finally {
+      // Left open, it would keep a deleted copy's storage taken.
+      await input?.close();
       await raf.close();
     }
   }

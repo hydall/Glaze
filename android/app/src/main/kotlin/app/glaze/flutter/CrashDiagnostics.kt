@@ -49,14 +49,18 @@ object CrashDiagnostics {
         }
     }
 
-    /// The most recent exit of this package — the previous run, since the
-    /// current one is still alive.
+    /// The most recent exit of the app's main process — the previous run, since
+    /// the current one is still alive. The system also lists this package's
+    /// helper processes, such as the WebView's sandboxed renderer, whose routine
+    /// exits would hide how the app itself ended.
     fun lastExit(context: Context): Map<String, Any?>? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         return try {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            val info = am.getHistoricalProcessExitReasons(context.packageName, 0, 1)
-                .firstOrNull() ?: return null
+            val mainProcess = context.applicationInfo.processName
+            // 0 = every record the system still has.
+            val info = am.getHistoricalProcessExitReasons(context.packageName, 0, 0)
+                .firstOrNull { it.processName == mainProcess } ?: return null
             mapOf(
                 "reason" to reasonName(info.reason),
                 "description" to info.description,
