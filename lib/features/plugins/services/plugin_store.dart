@@ -177,6 +177,7 @@ class PluginStore {
           ? {for (final h in blocked) '$h'}
           : const {},
       localNetwork: record['localNetwork'] == true,
+      docked: record['dock'] != false,
       hubSlug: record['hub'] is String ? record['hub'] as String : null,
       foundInCode: await _foundInCode(dir, manifest),
       reviewPermissions: record[kPluginReviewKey] == true,
@@ -408,6 +409,7 @@ class PluginStore {
           existing != null && !added.contains(PluginPermission.network)
           ? existing['localNetwork'] == true
           : false,
+      if (existing?['dock'] == false) 'dock': false,
       'hub': ?(hubSlug ?? existing?['hub']),
       if (existing == null || existing[kPluginSharedVariablesKey] == true)
         kPluginSharedVariablesKey: true,

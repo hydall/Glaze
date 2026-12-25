@@ -1975,8 +1975,8 @@ when the insets settle — so one dropped on the status bar or the gesture
 strip stays reachable. The app's header and composer may be overlapped. A box
 taller or wider than that band keeps the off edge on screen; only a panel
 covering the whole viewport is left alone.
-**The plugin button dock.** With the payload's `dock: true` (always, from the
-app) and two or more floating buttons across the chat panels, the host
+**The plugin button dock.** With the payload's `dock: true` (the user's switch,
+`pluginDockProvider`, on by default) and two or more floating buttons across the chat panels, the host
 gathers them under one button of its own, AssistiveTouch-like: it rests on a
 side edge between the status bar and the composer, is dragged to either edge
 (its place kept in `localStorage`, `glaze.pluginDock`) and fades when left
@@ -2001,7 +2001,10 @@ and scale of each of its buttons' cells. Closed, a button is see-through and
 takes no taps; open, a stylesheet keyed on `data-glaze-docked` lays it over
 its cell without touching the plugin's own styles, and its moves are held
 back so its own drag handlers see a tap. That tap (`dockPick`), a tap outside
-the window or Escape closes it. The window and its backdrop sit under the
+the window or Escape closes it. A plugin the user took out of the dock
+(`InstalledPlugin.docked`, `dock: false` on its payload entry) keeps its
+buttons where it puts them. Both choices reach a running chat through
+`setDock`, without restarting the frames. The window and its backdrop sit under the
 panel frames, the button over them (in the top layer where panels are); in
 the plugin layer the button, or the whole page while the window is open, is
 a hole, and the open dock clips every frame to its boxes.

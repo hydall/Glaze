@@ -508,7 +508,9 @@
   // after its plugin. The buttons stay in their frames: each frame hides its
   // own while the window is closed and lays them over the cells it is given
   // while it is open (plugin_sdk.js, dockFloaters), so a tap is the plugin's
-  // to handle, and closes the window.
+  // to handle, and closes the window. The user can switch the dock off, or
+  // keep single plugins (`dock: false` on the entry) out of it: `setDock`
+  // changes either while the frames keep running.
   var DOCK_BTN = 56;
   var DOCK_MARGIN = 8;
   var DOCK_CELL_W = 84;
@@ -565,10 +567,13 @@
     dock.timer = setTimeout(function () { dock.timer = 0; refreshDock(); }, 0);
   }
 
-  // Every docked button, in the order of the panels.
+  // Every docked button, in the order of the panels. A plugin kept out still
+  // reports its buttons, so it can be taken in at once.
   function dockEntries() {
     var out = [];
-    var states = Array.from(dock.items.keys()).filter(function (f) { return wrappers.get(f.wrapper) === f; });
+    var states = Array.from(dock.items.keys()).filter(function (f) {
+      return wrappers.get(f.wrapper) === f && f.plugin.dock !== false;
+    });
     states.sort(function (a, b) {
       var byOrder = (a.order || 0) - (b.order || 0);
       return byOrder !== 0 ? byOrder : (a.seq || 0) - (b.seq || 0);
@@ -819,7 +824,7 @@
     wrappers.forEach(function (f) {
       if (f.kind !== 'panel') return;
       var msg;
-      if (!dock.active) msg = { state: 'off' };
+      if (!dock.active || f.plugin.dock === false) msg = { state: 'off' };
       else if (dock.open) msg = { state: 'open', slots: slotsByState.get(f) || {} };
       else msg = { state: 'closed' };
       var key = JSON.stringify(msg);
@@ -832,8 +837,7 @@
   }
 
   function refreshDock() {
-    if (!dock.enabled) return;
-    var entries = dockEntries();
+    var entries = dock.enabled ? dockEntries() : [];
     var active = entries.length >= 2 && !!document.body;
     if (!active) {
       if (dock.active || dock.open) {
@@ -897,6 +901,15 @@
       dock.btn.style.opacity = open ? '0' : '1';
       dock.btn.style.pointerEvents = open ? 'none' : 'auto';
     }
+  }
+
+  // The user's choice: the dock on or off, and the plugins ([out], ids) whose
+  // buttons stay where the plugins put them.
+  function setDock(enabled, out) {
+    dock.enabled = enabled === true && layer !== 'chat';
+    var kept = Array.isArray(out) ? out : [];
+    plugins.forEach(function (p) { p.dock = kept.indexOf(p.pluginId) < 0; });
+    scheduleDock();
   }
 
   function openDock() {
@@ -1582,6 +1595,7 @@
     pushVars: pushVars,
     relayEmit: relayEmit,
     setInsets: setInsets,
+    setDock: setDock,
     setMessages: setMessages,
     intercept: intercept,
     hasSubscribers: hasSubscribers,

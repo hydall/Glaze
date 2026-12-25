@@ -123,6 +123,11 @@ class PluginLibraryNotifier extends AsyncNotifier<List<InstalledPlugin>> {
   Future<void> setEnabled(String id, bool enabled) =>
       _update(id, (x) => x.copyWith(enabled: enabled));
 
+  /// Puts [id]'s floating buttons into the shared plugin button, or takes
+  /// them out of it.
+  Future<void> setDocked(String id, bool docked) =>
+      _update(id, (x) => x.copyWith(docked: docked));
+
   Future<void> setConfigValue(String id, String key, Object? value) =>
       _update(id, (x) => x.copyWith(config: {...x.config, key: value}));
 

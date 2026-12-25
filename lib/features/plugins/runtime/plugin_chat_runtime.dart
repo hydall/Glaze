@@ -276,6 +276,14 @@ class PluginChatRuntime implements PluginHookRunner {
         'value': root,
       });
 
+  /// Switches the shared plugin button on or off and keeps the plugins in
+  /// [out] out of it, without restarting any frame.
+  void setDock({required bool enabled, required List<String> out}) =>
+      _fireAll('window.glazePlugins.setDock(enabled, out);', {
+        'enabled': enabled,
+        'out': out,
+      });
+
   /// Message order and roles for message panels and message actions.
   void setMessages(
     List<Map<String, Object?>> messages, {

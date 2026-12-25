@@ -18,6 +18,7 @@ import '../compat/tavo/tavo_hub.dart';
 import '../compat/tavo/tavo_manifest_converter.dart';
 import '../models/installed_plugin.dart';
 import '../models/plugin_manifest.dart';
+import '../providers/plugin_dock_provider.dart';
 import '../providers/plugin_hub_provider.dart';
 import '../providers/plugin_library_provider.dart';
 import '../services/plugin_compatibility.dart';
@@ -165,8 +166,79 @@ List<Widget> pluginListGroups(BuildContext context, WidgetRef ref) {
           ),
       ],
     ),
+    if (plugins.any((x) => x.hasChatPanels)) const _DockGroup(),
   ];
 }
+
+/// The shared plugin button: a switch for it, and, while it is on, the row
+/// that picks whose buttons go into it.
+class _DockGroup extends ConsumerWidget {
+  const _DockGroup();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(pluginDockProvider);
+    final plugins = _dockable(ref);
+    final notifier = ref.read(pluginDockProvider.notifier);
+    return MenuGroup(
+      header: 'plugins_dock'.tr(),
+      headerIcon: Icons.apps_rounded,
+      items: [
+        MenuItem(
+          icon: Icons.apps_rounded,
+          label: 'plugins_dock_gather'.tr(),
+          subtitle: 'plugins_dock_gather_hint'.tr(),
+          trailing: GlazeSwitch(value: on, onChanged: notifier.set),
+          onTap: () => notifier.set(!on),
+        ),
+        if (on)
+          MenuItem(
+            icon: Icons.checklist_rounded,
+            label: 'plugins_dock_members'.tr(),
+            subtitle: 'plugins_dock_members_hint'.tr(),
+            value: '${plugins.where((x) => x.docked).length} / ${plugins.length}',
+            onTap: () => GlazeBottomSheet.show<void>(
+              context,
+              title: 'plugins_dock_members'.tr(),
+              child: const _DockMembers(),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A switch per plugin: on, its buttons go into the shared one.
+class _DockMembers extends ConsumerWidget {
+  const _DockMembers();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final locale = context.locale.toLanguageTag();
+    final notifier = ref.read(pluginLibraryProvider.notifier);
+    return MenuGroup(
+      description: 'plugins_dock_members_hint'.tr(),
+      items: [
+        for (final plugin in _dockable(ref))
+          MenuItem(
+            icon: Icons.extension_outlined,
+            label: plugin.localizer(locale).resolve(plugin.manifest.name),
+            trailing: GlazeSwitch(
+              value: plugin.docked,
+              onChanged: (v) => notifier.setDocked(plugin.id, v),
+            ),
+            onTap: () => notifier.setDocked(plugin.id, !plugin.docked),
+          ),
+      ],
+    );
+  }
+}
+
+/// Installed plugins that can have a button over the chat.
+List<InstalledPlugin> _dockable(WidgetRef ref) => [
+  for (final x in ref.watch(pluginLibraryProvider).value ?? const [])
+    if (x.hasChatPanels) x,
+];
 
 /// Export, data and uninstall for one plugin of the list.
 void _showPluginMenu(
