@@ -133,6 +133,18 @@ void main() {
     expect((s.scanDepth, s.vectorScanDepth), (20, 12));
   });
 
+  testWidgets('says so while lorebooks do not search by meaning', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    expect(find.text('embeddings_keys_only_hint'), findsOneWidget);
+
+    container.read(lorebookSettingsProvider.notifier).state =
+        const LorebookGlobalSettings(searchType: 'both');
+    await tester.pump();
+    expect(find.text('embeddings_keys_only_hint'), findsNothing);
+  });
+
   testWidgets('rebuild options survive folding the section', (tester) async {
     await pumpEditor(tester);
     await tap(tester, find.text('section_advanced'));

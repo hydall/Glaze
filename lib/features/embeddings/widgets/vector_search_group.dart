@@ -54,7 +54,11 @@ class _VectorSearchGroupState extends ConsumerState<VectorSearchGroup> {
       items: [
         MenuSelectorItem(
           label: 'label_search_type'.tr(),
-          description: lorebookSearchTypeHint(searchType),
+          // Embeddings can be on while lorebooks still search by keys alone,
+          // which is the default — say so instead of describing the mode.
+          description: configured && searchType == 'keyword'
+              ? 'embeddings_keys_only_hint'.tr()
+              : lorebookSearchTypeHint(searchType),
           currentValue: lorebookSearchTypeLabel(searchType),
           onTap: () =>
               showLorebookSearchTypeSheet(context, ref, current: searchType),
@@ -110,6 +114,7 @@ class _VectorSearchLimitsGroupState
       items: [
         MenuRangeItem(
           label: 'label_similarity_threshold'.tr(),
+          description: 'hint_similarity_threshold'.tr(),
           value: s.vectorThreshold,
           min: 0,
           max: 1,
@@ -121,6 +126,7 @@ class _VectorSearchLimitsGroupState
         ),
         _NumberField(
           label: 'label_top_k'.tr(),
+          description: 'hint_top_k'.tr(),
           controller: _topKCtrl,
           max: 50,
           onChanged: (n) =>

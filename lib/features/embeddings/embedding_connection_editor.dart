@@ -262,8 +262,8 @@ class _EmbeddingConnectionEditorState
               placeholder: 'My embeddings',
             ),
             MenuSwitchItem(
-              label: 'search_type_vector'.tr(),
-              description: 'settings_enable_vector_desc'.tr(),
+              label: 'embeddings_enable'.tr(),
+              description: 'embeddings_enable_desc'.tr(),
               value: _enabled,
               onChanged: (v) {
                 setState(() => _enabled = v);
