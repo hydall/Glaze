@@ -257,6 +257,10 @@ bool providerReadsReferenceText(ImageGenSettings settings) =>
 bool providerTakesPlainAppearanceText(ImageGenSettings settings) =>
     settings.apiType == ImageGenApiType.novelai;
 
+/// A Stable Diffusion backend the user runs: it reads the prompt as tags.
+bool isLocalDiffusion(ImageGenApiType type) =>
+    type == ImageGenApiType.a1111 || type == ImageGenApiType.comfyui;
+
 /// How many reference images the active provider/model accepts per request.
 /// 0 — references are unsupported and the UI hides the reference sections.
 int providerMaxReferences(ImageGenSettings settings) {

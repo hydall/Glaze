@@ -1360,6 +1360,7 @@
   "imggen_enabled": "Enable image generation",
   "imggen_enabled_desc": "Auto-generate images from AI tags",
   "imggen_api_type": "API Type",
+  "imggen_use_llm_api_desc": "Send pictures to the same address and with the same key as the chat model",
   "imggen_endpoint": "Endpoint URL",
   "imggen_api_key": "API Key",
   "imggen_api_key_optional": "API Key (optional)",

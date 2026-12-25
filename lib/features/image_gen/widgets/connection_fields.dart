@@ -169,7 +169,7 @@ List<Widget> buildOpenaiConnectionFields(
   return [
     MenuSwitchItem(
       label: 'settings_use_llm_api'.tr(),
-      description: 'settings_use_llm_api_desc'.tr(),
+      description: 'imggen_use_llm_api_desc'.tr(),
       value: s.useSameEndpoint,
       onChanged: (v) => onUpdate(s.copyWith(useSameEndpoint: v)),
     ),
