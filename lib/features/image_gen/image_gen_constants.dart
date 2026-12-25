@@ -223,6 +223,38 @@ class NaisteraConstants {
   static bool supportsNegativePrompt(String? model) =>
       isNovelAIModel(normalizeModel(model));
 
+  /// The NovelAI model behind a Naistera id, whose quality tags and
+  /// undesired-content presets apply.
+  static String novelAIModelFor(String? model) =>
+      normalizeModel(model).contains('4.5')
+      ? 'nai-diffusion-4-5-full'
+      : 'nai-diffusion-5-full';
+
+  static final _sceneEnd = RegExp(
+    r'\\?\||\btext\s*:',
+    caseSensitive: false,
+  );
+
+  /// Adds NovelAI's quality tags to the scene, ahead of the character lines
+  /// (`\| ...`) and of a `Text:` line: NovelAI draws whatever follows that one.
+  /// `no text` stays out when the prompt asks for text.
+  static String withQualityTags(String prompt, String? model) {
+    var tags = NovelAIConstants.qualityTagsFor(novelAIModelFor(model));
+    if (RegExp(r'\btext\s*:', caseSensitive: false).hasMatch(prompt)) {
+      tags = tags.split(', ').where((tag) => tag != 'no text').join(', ');
+    }
+    final end = _sceneEnd.firstMatch(prompt)?.start ?? prompt.length;
+    final scene = prompt
+        .substring(0, end)
+        .trim()
+        .replaceFirst(RegExp(r'[\s,]+$'), '');
+    final rest = prompt.substring(end).trim();
+    return [
+      if (scene.isEmpty) tags else '$scene, $tags',
+      if (rest.isNotEmpty) rest,
+    ].join('\n');
+  }
+
   /// NovelAI models take the style as a plain prefix — the `[STYLE: ...]`
   /// wrapper reaches the sampler as literal tokens and poisons the image.
   static bool isNovelAIModel(String? model) => RegExp(

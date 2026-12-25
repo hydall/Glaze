@@ -105,24 +105,12 @@ class ImageGenDispatcher {
           cancelToken,
         );
       case ImageGenApiType.naistera:
-        return NaisteraImageProvider().generate(
-          apiKey: settings.naisteraApiKey,
-          model: settings.naisteraModel,
-          prompt: prompt,
-          aspectRatio: _validOverride(
-            instructionAspectRatio,
-            NaisteraConstants.aspectRatios,
-            settings.naisteraAspectRatio,
-          ),
-          references: references.isEmpty ? null : references,
-          supportsReferences: settings.naisteraSupportsReferences,
-          negativePrompt: settings.naisteraSupportsNegativePrompt
-              ? resolveEffectiveNegativePrompt(
-                  settings.naisteraNegativePrompt,
-                  settings,
-                )
-              : '',
-          cancelToken: cancelToken,
+        return _naistera(
+          settings,
+          prompt,
+          references,
+          instructionAspectRatio,
+          cancelToken,
         );
       case ImageGenApiType.routmy:
         return _routmy(
@@ -228,6 +216,43 @@ class ImageGenDispatcher {
               ? settings.apiType.name
               : settings.customModel,
       };
+
+  Future<Uint8List> _naistera(
+    ImageGenSettings settings,
+    String prompt,
+    List<Map<String, String>> references,
+    String? instructionAspectRatio,
+    CancelToken? cancelToken,
+  ) {
+    final model = settings.naisteraModel;
+    final config = settings.naisteraGeneration;
+    final isNovelAI = NaisteraConstants.isNovelAIModel(model);
+    return NaisteraImageProvider().generate(
+      apiKey: settings.naisteraApiKey,
+      model: model,
+      prompt: isNovelAI && config.qualityTags
+          ? NaisteraConstants.withQualityTags(prompt, model)
+          : prompt,
+      aspectRatio: _validOverride(
+        instructionAspectRatio,
+        NaisteraConstants.aspectRatios,
+        settings.naisteraAspectRatio,
+      ),
+      references: references.isEmpty ? null : references,
+      supportsReferences: settings.naisteraSupportsReferences,
+      negativePrompt: naisteraNegativePrompt(settings),
+      parameters: isNovelAI
+          ? settings.naisteraGenerationRules?.requestFields(
+                  steps: config.steps,
+                  sampler: config.sampler,
+                  scale: config.scale,
+                  cfgRescale: config.cfgRescale,
+                ) ??
+                const {}
+          : const {},
+      cancelToken: cancelToken,
+    );
+  }
 
   Future<Uint8List> _openai(
     ImageGenSettings settings,

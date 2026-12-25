@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/menu_group.dart';
 import '../image_gen_models.dart';
+import 'naistera_generation_fields.dart';
 import 'rows.dart' as rows;
 
 /// Callback for showing a single-select options bottom sheet from a
@@ -88,6 +89,11 @@ List<Widget> buildNaisteraModelFields(
         clearable: true,
         onChanged: (v) => onUpdate(s.copyWith(naisteraNegativePrompt: v)),
       ),
+    ...buildNaisteraGenerationFields(
+      s,
+      onUpdate: onUpdate,
+      showOptions: showOptions,
+    ),
     MenuSelectorItem(
       label: 'imggen_char_descriptions'.tr(),
       description: 'imggen_char_descriptions_desc'.tr(),

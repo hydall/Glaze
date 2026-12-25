@@ -36,6 +36,7 @@ class ImageGenSettingsCodec {
     'naisteraModel': s.naisteraModel,
     'naisteraAspectRatio': s.naisteraAspectRatio,
     'naisteraNegativePrompt': s.naisteraNegativePrompt,
+    'naisteraGeneration': _naisteraGenerationToJson(s.naisteraGeneration),
     'naisteraModels': s.naisteraModels.map(_naisteraModelToJson).toList(),
     'naisteraCharacterDescriptionsMode':
         s.naisteraCharacterDescriptionsMode.name,
@@ -90,6 +91,7 @@ class ImageGenSettingsCodec {
         m['naisteraModel'] as String? ?? NaisteraConstants.defaultModel,
     naisteraAspectRatio: m['naisteraAspectRatio'] as String? ?? '1:1',
     naisteraNegativePrompt: m['naisteraNegativePrompt'] as String? ?? '',
+    naisteraGeneration: _naisteraGenerationFromJson(m['naisteraGeneration']),
     naisteraModels: _naisteraModelsFromJson(m['naisteraModels']),
     naisteraCharacterDescriptionsMode: _descriptionsMode(
       m['naisteraCharacterDescriptionsMode'],
@@ -335,7 +337,34 @@ class ImageGenSettingsCodec {
     'name': m.name,
     'references': m.references,
     'negativePrompt': m.negativePrompt,
+    'parameters': m.parameters,
   };
+
+  static Map<String, dynamic> _naisteraGenerationToJson(
+    NaisteraGenerationSettings s,
+  ) => {
+    'steps': s.steps,
+    'sampler': s.sampler,
+    'scale': s.scale,
+    'cfgRescale': s.cfgRescale,
+    'ucPreset': s.ucPreset,
+    'qualityTags': s.qualityTags,
+  };
+
+  static NaisteraGenerationSettings _naisteraGenerationFromJson(dynamic value) {
+    if (value is! Map) return const NaisteraGenerationSettings();
+    num? number(String key) => value[key] is num ? value[key] as num : null;
+    String text(String key, String fallback) =>
+        value[key] is String ? value[key] as String : fallback;
+    return NaisteraGenerationSettings(
+      steps: number('steps')?.round(),
+      sampler: text('sampler', ''),
+      scale: number('scale')?.toDouble(),
+      cfgRescale: number('cfgRescale')?.toDouble(),
+      ucPreset: text('ucPreset', NovelAIConstants.ucPresetNone),
+      qualityTags: castBool(value['qualityTags'], false),
+    );
+  }
 
   static List<NaisteraModelInfo> _naisteraModelsFromJson(dynamic value) {
     if (value is! List) return const [];
@@ -351,6 +380,9 @@ class ImageGenSettingsCodec {
           name: m['name'] as String? ?? '',
           references: castBool(m['references'], true),
           negativePrompt: castBool(m['negativePrompt'], false),
+          parameters: m['parameters'] is Map
+              ? Map<String, dynamic>.from(m['parameters'] as Map)
+              : const {},
         ),
       );
     }
