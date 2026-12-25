@@ -15,6 +15,9 @@ import '../../../core/state/active_regex_provider.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/utils/error_format.dart';
 import '../../image_gen/services/image_tag_markup.dart';
+import '../../plugins/compat/tavo/tavo_manifest_converter.dart';
+import '../../plugins/models/plugin_manifest.dart';
+import '../../plugins/providers/plugin_library_provider.dart';
 import '../../settings/api_list_provider.dart';
 import '../models/block_config.dart';
 import '../models/extension_preset.dart';
@@ -28,6 +31,7 @@ import 'block_request_macros.dart';
 import 'block_context_builder.dart';
 import 'ext_blocks_prompt_injection.dart';
 import 'macro_expander.dart';
+import 'plugin_block_notes.dart';
 import 'extension_context_assembler.dart';
 import 'runtime_prompt_injection_service.dart';
 import '../models/profile_params.dart';
@@ -227,9 +231,11 @@ class InfoBlockService {
               ));
     // A caller's own preamble (a rewrite's diff protocol) leads the block's
     // instructions, the way the original prepends it to the request.
-    final systemContent = leadingSystemPrompt == null
-        ? blockSystemContent
-        : '$leadingSystemPrompt\n\n$blockSystemContent';
+    final systemContent = [
+      ?leadingSystemPrompt,
+      blockSystemContent,
+      ?_pluginNotes(sessionVars),
+    ].join('\n\n');
     final supplementalContent = _buildSupplementalMessage(
       blockConfig: blockConfig,
       character: character,
@@ -473,6 +479,18 @@ class InfoBlockService {
       sessionVars: sessionVars,
       globalVars: globalVars,
     );
+  }
+
+  /// What the plugins that are on tell the blocks, or null.
+  String? _pluginNotes(Map<String, String> sessionVars) {
+    if (!hasPluginBlockNotes(sessionVars)) return null;
+    final notes = pluginBlockNotes(sessionVars, [
+      for (final plugin in _ref.read(enabledPluginsProvider))
+        if (plugin.manifest.compat == kTavoCompat &&
+            plugin.allows(PluginPermission.variables))
+          plugin.id,
+    ]);
+    return notes.isEmpty ? null : notes;
   }
 
   /// Loads up to [BlockConfig.previousBlocksCount] of this block's own prior
