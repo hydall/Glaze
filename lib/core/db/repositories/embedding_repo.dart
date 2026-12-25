@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../app_db.dart';
 import '../tables.dart';
+import '../../llm/lorebook_vector_status.dart';
 import '../../llm/vector_math.dart';
 import '../../utils/time_helpers.dart';
 import '../../application/sync_repo_interfaces.dart';
@@ -68,6 +69,52 @@ class EmbeddingRepo extends DatabaseAccessor<AppDatabase>
           ..where((e) => e.sourceType.equals(sourceType))
           ..where((e) => e.sourceId.equals(sourceId)))
         .get();
+  }
+
+  /// The state of every vector of a source, live. The vectors themselves are
+  /// left in the database: a list of lorebooks only needs to know that they
+  /// are there.
+  Stream<List<StoredVectorInfo>> watchVectorInfo(
+    String sourceType,
+    String sourceId,
+  ) {
+    final blobLength = embeddings.vectorsBlob.length;
+    final query = selectOnly(embeddings)
+      ..addColumns([
+        embeddings.entryId,
+        embeddings.textHash,
+        embeddings.retrievalHintsJson,
+        embeddings.errorJson,
+        blobLength,
+      ])
+      ..where(embeddings.sourceType.equals(sourceType))
+      ..where(embeddings.sourceId.equals(sourceId));
+    return query.watch().map(
+      (rows) => [
+        for (final row in rows)
+          StoredVectorInfo(
+            entryId: row.read(embeddings.entryId)!,
+            textHash: row.read(embeddings.textHash) ?? '',
+            modelSignature: _signatureOf(
+              row.read(embeddings.retrievalHintsJson),
+            ),
+            usable:
+                row.read(embeddings.errorJson) == null &&
+                (row.read(blobLength) ?? 0) > 4,
+          ),
+      ],
+    );
+  }
+
+  static String? _signatureOf(String? metadataJson) {
+    if (metadataJson == null) return null;
+    try {
+      final decoded = jsonDecode(metadataJson);
+      final signature = decoded is Map ? decoded['embeddingSignature'] : null;
+      return signature is String ? signature : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<List<EmbeddingRow>> getBySourceIds(

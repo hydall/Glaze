@@ -94,6 +94,17 @@ Future<void> saveLorebookSettings(
   await prefs.setString('lorebookSettings', jsonEncode(settings.toJson()));
 }
 
+/// The overrides a book starts from when it first gets settings of its own:
+/// the global values it was following.
+LorebookSettings lorebookSettingsFromGlobal(LorebookGlobalSettings g) =>
+    LorebookSettings(
+      recursiveScan: g.recursiveScan,
+      caseSensitive: g.caseSensitive,
+      matchWholeWords: g.matchWholeWords ? 'true' : 'false',
+      vectorThreshold: g.vectorThreshold,
+      vectorTopK: g.vectorTopK,
+    );
+
 class LorebooksNotifier extends AsyncNotifier<List<Lorebook>> {
   @override
   Future<List<Lorebook>> build() async {
@@ -148,6 +159,23 @@ class LorebooksNotifier extends AsyncNotifier<List<Lorebook>> {
   /// the global "Auto-index vectors" switch is on.
   void _autoIndex(String lorebookId) =>
       ref.read(lorebookAutoIndexerProvider.notifier).schedule(lorebookId);
+
+  /// Rewrites the settings of the stored book, starting from the global values
+  /// when it has none of its own. Returns the saved book, or null when it is
+  /// gone.
+  Future<Lorebook?> updateSettings(
+    String id,
+    LorebookSettings Function(LorebookSettings settings) change,
+  ) async {
+    final book = await ref.read(lorebookRepoProvider).getById(id);
+    if (book == null || !ref.mounted) return null;
+    final settings =
+        book.settings ??
+        lorebookSettingsFromGlobal(ref.read(lorebookSettingsProvider));
+    final updated = book.copyWith(settings: change(settings));
+    await updateLorebook(updated);
+    return updated;
+  }
 
   Future<void> _syncActivationToPrefs(Lorebook lorebook) =>
       _syncActivationsToPrefs([lorebook]);

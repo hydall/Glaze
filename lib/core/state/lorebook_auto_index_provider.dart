@@ -39,7 +39,7 @@ class LorebookAutoIndexer extends Notifier<Set<String>> {
 
   /// Settings first: with the switch off (the default) nothing else is read,
   /// so callers on the save path pay nothing for it.
-  bool get _enabled {
+  bool get enabled {
     final settings = ref.read(lorebookSettingsProvider);
     return settings.autoIndexVectors &&
         settings.searchType != 'keyword' &&
@@ -48,7 +48,7 @@ class LorebookAutoIndexer extends Notifier<Set<String>> {
 
   /// Indexes [lorebookId] shortly after its last save.
   void schedule(String lorebookId) {
-    if (!_enabled) return;
+    if (!enabled) return;
     _timers.remove(lorebookId)?.cancel();
     _timers[lorebookId] = Timer(_debounce, () {
       _timers.remove(lorebookId);
@@ -59,7 +59,7 @@ class LorebookAutoIndexer extends Notifier<Set<String>> {
   /// Indexes every lorebook — run when auto-indexing is switched on, so books
   /// saved before that do not wait for their next edit.
   Future<void> scheduleAll() async {
-    if (!_enabled) return;
+    if (!enabled) return;
     final books = await ref.read(lorebookRepoProvider).getAll();
     if (!ref.mounted) return;
     for (final book in books) {
@@ -97,7 +97,7 @@ class LorebookAutoIndexer extends Notifier<Set<String>> {
   }
 
   Future<void> _index(String lorebookId) async {
-    if (!_enabled) return;
+    if (!enabled) return;
     await ref.read(apiListProvider.future);
     if (!ref.mounted) return;
     final config = ref.read(embeddingConfigProvider);

@@ -82,17 +82,7 @@ class _LorebookBookSettingsViewState
   /// What the rows show: the book's own overrides, or the global values it is
   /// currently following.
   LorebookSettings get _effective =>
-      widget.settings ?? _fromGlobal(ref.read(lorebookSettingsProvider));
-
-  static LorebookSettings _fromGlobal(LorebookGlobalSettings g) {
-    return LorebookSettings(
-      recursiveScan: g.recursiveScan,
-      caseSensitive: g.caseSensitive,
-      matchWholeWords: g.matchWholeWords ? 'true' : 'false',
-      vectorThreshold: g.vectorThreshold,
-      vectorTopK: g.vectorTopK,
-    );
-  }
+      widget.settings ?? lorebookSettingsFromGlobal(ref.read(lorebookSettingsProvider));
 
   void _update(LorebookSettings s) => widget.onChanged(s);
 
