@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -77,100 +78,37 @@ class _PostGenStatusCardState extends ConsumerState<PostGenStatusCard> {
       }
     }
 
-    final String label;
-    final IconData icon;
-    final Color accent;
-    final bool showSpinner;
-
-    switch (state.task) {
-      case PostGenTask.ledgerReconciliation:
-        if (state.phase == PostGenTaskPhase.running) {
-          label = 'Ledger reconciliation running...';
-          icon = Icons.fact_check_outlined;
-          accent = cs.primary;
-          showSpinner = true;
-        } else if (state.phase == PostGenTaskPhase.done) {
-          label = state.detail ?? 'Ledger reconciliation done';
-          icon = Icons.check_circle_outline;
-          accent = Colors.green;
-          showSpinner = false;
-        } else {
-          label = state.detail ?? 'Ledger reconciliation failed';
-          icon = Icons.error_outline;
-          accent = Colors.redAccent;
-          showSpinner = false;
-        }
-      case PostGenTask.ledger:
-        if (state.phase == PostGenTaskPhase.running) {
-          label = state.detail ?? 'Ledger running...';
-          icon = Icons.menu_book_outlined;
-          accent = cs.primary;
-          showSpinner = true;
-        } else if (state.phase == PostGenTaskPhase.done) {
-          label = state.detail ?? 'Ledger done';
-          icon = Icons.check_circle_outline;
-          accent = Colors.green;
-          showSpinner = false;
-        } else {
-          label = state.detail ?? 'Ledger failed';
-          icon = Icons.error_outline;
-          accent = Colors.redAccent;
-          showSpinner = false;
-        }
-      case PostGenTask.cardEvolutionObservation:
-        if (state.phase == PostGenTaskPhase.running) {
-          label = 'Card evolution observations running...';
-          icon = Icons.manage_search_outlined;
-          accent = cs.primary;
-          showSpinner = true;
-        } else if (state.phase == PostGenTaskPhase.done) {
-          label = state.detail ?? 'Card evolution observations done';
-          icon = Icons.check_circle_outline;
-          accent = Colors.green;
-          showSpinner = false;
-        } else {
-          label = state.detail ?? 'Card evolution observations failed';
-          icon = Icons.error_outline;
-          accent = Colors.redAccent;
-          showSpinner = false;
-        }
-      case PostGenTask.cardRewriter:
-        if (state.phase == PostGenTaskPhase.running) {
-          label = 'Card Rewriter running...';
-          icon = Icons.auto_fix_high_outlined;
-          accent = cs.primary;
-          showSpinner = true;
-        } else if (state.phase == PostGenTaskPhase.done) {
-          label = state.detail ?? 'Card Rewriter done';
-          icon = Icons.check_circle_outline;
-          accent = Colors.green;
-          showSpinner = false;
-        } else {
-          label = state.detail ?? 'Card Rewriter failed';
-          icon = Icons.error_outline;
-          accent = Colors.redAccent;
-          showSpinner = false;
-        }
-      case PostGenTask.extBlocks:
-        if (state.phase == PostGenTaskPhase.running) {
-          label = 'Extension blocks running...';
-          icon = Icons.extension_outlined;
-          accent = cs.primary;
-          showSpinner = true;
-        } else if (state.phase == PostGenTaskPhase.done) {
-          label = state.detail ?? 'Extension blocks done';
-          icon = Icons.check_circle_outline;
-          accent = Colors.green;
-          showSpinner = false;
-        } else {
-          label = 'Extension blocks failed';
-          icon = Icons.error_outline;
-          accent = Colors.redAccent;
-          showSpinner = false;
-        }
-      case PostGenTask.none:
-        return const SizedBox.shrink();
-    }
+    final (keyPrefix, runningIcon) = switch (state.task) {
+      PostGenTask.ledgerReconciliation => (
+        'post_gen_reconcile',
+        Icons.fact_check_outlined,
+      ),
+      PostGenTask.ledger => ('post_gen_tracker', Icons.menu_book_outlined),
+      PostGenTask.cardEvolutionObservation => (
+        'post_gen_observations',
+        Icons.manage_search_outlined,
+      ),
+      PostGenTask.cardRewriter => (
+        'post_gen_card',
+        Icons.auto_fix_high_outlined,
+      ),
+      PostGenTask.extBlocks => (
+        'post_gen_ext_blocks',
+        Icons.extension_outlined,
+      ),
+      PostGenTask.none => ('', Icons.circle_outlined),
+    };
+    final (suffix, icon, accent) = switch (state.phase) {
+      PostGenTaskPhase.running => ('running', runningIcon, cs.primary),
+      PostGenTaskPhase.done => (
+        'done',
+        Icons.check_circle_outline,
+        Colors.green,
+      ),
+      _ => ('failed', Icons.error_outline, Colors.redAccent),
+    };
+    final showSpinner = state.phase == PostGenTaskPhase.running;
+    final label = state.detail ?? '${keyPrefix}_$suffix'.tr();
 
     return ChatStatusCardShell(
       channel: widget.channel,
@@ -182,7 +120,7 @@ class _PostGenStatusCardState extends ConsumerState<PostGenStatusCard> {
       action: showSpinner
           ? ChatStatusCardAction(
               icon: Icons.close,
-              tooltip: 'Hide status',
+              tooltip: 'post_gen_hide'.tr(),
               size: 16,
               // Hides the indicator only. The underlying task keeps running and
               // is cancelled from its own control, so this can never leave the

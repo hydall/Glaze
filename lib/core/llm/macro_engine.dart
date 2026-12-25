@@ -512,6 +512,15 @@ MacroResult replaceMacros(String text, MacroContext ctx) {
 
   result = result.replaceAll('\\{', '{').replaceAll('\\}', '}');
 
+  // Last: the reply is text to work on, not a template to expand.
+  final response = ctx.extBlocks[responseMacroKey];
+  if (response != null) {
+    result = result.replaceAllMapped(
+      RegExp(r'\{\{\s*response\s*\}\}', caseSensitive: false),
+      (_) => response,
+    );
+  }
+
   return MacroResult(
     text: result,
     sessionVars: sessionVars,
@@ -730,3 +739,17 @@ String replaceAgentMacros(String text, Map<String, String> values) {
     (m) => values[agentMacroKey(m.group(1)!.trim())] ?? '',
   );
 }
+
+/// Key of the reply a post agent works on, in [MacroContext.extBlocks].
+/// `{{response}}` stands for it; without the key the macro is left alone.
+const responseMacroKey = 'agent-response';
+
+/// The [MacroContext.extBlocks] values of an agent's prompt: the answers of
+/// the turn's other agents and, for a post agent, the reply.
+Map<String, String> agentMacroValues(
+  Map<String, String> outputs, {
+  String? response,
+}) => {
+  for (final entry in outputs.entries) agentMacroKey(entry.key): entry.value,
+  responseMacroKey: ?response,
+};

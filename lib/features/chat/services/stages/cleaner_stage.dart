@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,6 +29,8 @@ import '../../state/agent_operations_log_provider.dart';
 import '../../state/post_cleaner_state_provider.dart';
 import '../../chat_provider.dart' show streamingStateProvider;
 import '../../chat_state.dart';
+import '../agents/agent_run_recorder.dart';
+import '../agents/post_agent_macro_context.dart';
 import '../cleaner_run_registry.dart';
 import '../pipeline_utils.dart';
 import 'ext_blocks_stage.dart';
@@ -82,6 +85,30 @@ class CleanerStage {
       ctx.ref.read(cleanerCancelTokenProvider.notifier).state = null;
     }
   }
+
+  /// Writes this run of the Post Clean agent to the agents' run log.
+  Future<void> _recordRun(
+    PostGenEngineConfig config, {
+    required String sessionId,
+    required String messageId,
+    required bool ok,
+    String? step,
+    String? error,
+    String output = '',
+    int completionTokens = 0,
+    int durationMs = 0,
+  }) => recordAgentRun(
+    ctx.ref,
+    config.rewriteAgent,
+    sessionId: sessionId,
+    messageId: messageId,
+    step: step,
+    ok: ok,
+    error: error,
+    output: output,
+    completionTokens: completionTokens,
+    durationMs: durationMs,
+  );
 
   /// Latest accumulated chunk from the cleaner's onCleanedChunk callback.
   /// Captured so we can persist partial text when the cleaner fails
@@ -280,6 +307,13 @@ class CleanerStage {
         );
       } catch (e) {
         debugPrint('[PostCleaner] slot resolution failed: $e');
+        await _recordRun(
+          turnConfig,
+          sessionId: sessionId,
+          messageId: lastAssistant.id,
+          ok: false,
+          error: '$e',
+        );
         return;
       }
       if (!ctx.ref.mounted ||
@@ -310,17 +344,15 @@ class CleanerStage {
       }
 
       // Build MacroContext for resolving preset-block macros.
-      final cleanerMacroCtx = MacroContext(
-        charName: effectiveChar?.name ?? '',
-        charDescription: effectiveChar?.description,
-        charScenario: effectiveChar?.scenario,
-        charPersonality: effectiveChar?.personality,
-        charMesExample: effectiveChar?.mesExample,
-        userName: 'User',
-        macroName: effectiveChar?.macroName,
-        sessionVars: sessionVars,
+      final cleanerMacroCtx = postAgentMacroContext(
+        ctx.ref,
         charId: ctx.charId,
         sessionId: sessionId,
+        character: effectiveChar,
+        messages: messages,
+        config: turnConfig,
+        response: lastAssistant.content,
+        sessionVars: sessionVars,
       );
 
       await _executeAndApplyCleaner(
@@ -612,6 +644,18 @@ class CleanerStage {
           issues: auditIssues,
           model: cleanerConfig.model,
         );
+        await _recordRun(
+          engineConfig,
+          sessionId: sessionId,
+          messageId: targetMessage.id,
+          step: 'agents_step_fact_check'.tr(),
+          ok: auditIssues != null,
+          error: auditIssues == null ? 'fact check failed' : null,
+          output: auditIssues?.join('\n') ?? '',
+          durationMs:
+              DateTime.now().millisecondsSinceEpoch -
+              (auditStartedAt ?? DateTime.now().millisecondsSinceEpoch),
+        );
         debugPrint(
           '[PostCleaner] audit session=$sessionId '
           'issues=${auditIssues?.length ?? "null(timeout/failed)"} '
@@ -761,6 +805,23 @@ class CleanerStage {
                 result.status == 'skipped',
           ),
         );
+
+    await _recordRun(
+      engineConfig,
+      sessionId: sessionId,
+      messageId: targetMessage.id,
+      ok: result.status == 'ok',
+      error: result.status == 'ok' ? null : result.error ?? result.status,
+      output: result.wasCleaned
+          ? result.cleanedText
+          : result.status == 'ok'
+          ? 'agents_result_no_change'.tr()
+          : _lastStreamedText,
+      completionTokens: estimateTokens(
+        result.wasCleaned ? result.cleanedText : _lastStreamedText,
+      ),
+      durationMs: result.totalElapsedMs,
+    );
 
     // ── Swipe-first finalization (Fix 1) ─────────────────────────────────
     final genTime = '${(result.totalElapsedMs / 1000).toStringAsFixed(1)}s';
@@ -1089,6 +1150,13 @@ class CleanerStage {
       );
     } catch (e) {
       debugPrint('[PostCleaner] rerun slot resolution failed: $e');
+      await _recordRun(
+        turnConfig,
+        sessionId: sessionId,
+        messageId: messageId,
+        ok: false,
+        error: '$e',
+      );
       return;
     }
     if (!ctx.ref.mounted || !_ownsRun) return;
@@ -1115,17 +1183,15 @@ class CleanerStage {
     if (!ctx.ref.mounted || !_ownsRun) return;
 
     // Build MacroContext for resolving preset-block macros (rerun path).
-    final cleanerMacroCtx = MacroContext(
-      charName: character?.name ?? '',
-      charDescription: character?.description,
-      charScenario: character?.scenario,
-      charPersonality: character?.personality,
-      charMesExample: character?.mesExample,
-      userName: 'User',
-      macroName: character?.macroName,
-      sessionVars: sessionVars,
+    final cleanerMacroCtx = postAgentMacroContext(
+      ctx.ref,
       charId: ctx.charId,
       sessionId: sessionId,
+      character: character,
+      messages: session.messages,
+      config: turnConfig,
+      response: finalText,
+      sessionVars: sessionVars,
     );
 
     try {

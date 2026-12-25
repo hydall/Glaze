@@ -203,6 +203,11 @@ void main() {
       requestStageFamily('studio.post_processing'),
       RequestStageFamily.agent,
     );
+    expect(
+      requestStageFamily('agent.pre_generation'),
+      RequestStageFamily.agent,
+    );
+    expect(requestStageFamily('agent.batch'), RequestStageFamily.agent);
     expect(requestStageFamily('cleaner.audit'), RequestStageFamily.cleaner);
     expect(requestStageFamily('ledger.turn_repair'), RequestStageFamily.ledger);
     expect(requestStageFamily('extblock.status'), RequestStageFamily.extBlock);

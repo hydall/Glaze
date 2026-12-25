@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 
 import '../db/app_db.dart'
     show CardEvolutionDebugRunRow, RewriteJobRow, SessionLorebookEvolutionRow;
 import '../../features/settings/api_list_provider.dart';
 import '../llm/card_rewrite_slot_resolver.dart';
+import '../llm/agents/agent_engine_settings.dart';
 import '../llm/aux_llm_client.dart';
 import '../llm/post_gen_engine_config.dart';
 import '../models/api_config.dart';
@@ -13,20 +15,28 @@ import 'db_provider.dart';
 import 'agent_providers.dart';
 import '../models/agent_definition.dart';
 
+/// The `card_update_proposal` agent of the turn that last ran the lane.
+final cardRewriterAgentIdProvider = StateProvider<String?>((_) => null);
+
 /// The Card Rewriter settings the lane runs on.
 ///
 /// Every reader — the services below, the Agent Ops management tab, the
 /// post-generation status card — goes through this one place. Whether the
 /// lane runs in a turn is decided by the turn's plan (a `card_update_proposal`
-/// agent), so the lane itself is always enabled here; its connection and model
-/// come from the first such agent in the library.
+/// agent), so the lane itself is always enabled here; its connection, model
+/// and settings come from the agent of the last such turn
+/// ([cardRewriterAgentIdProvider]), or the first such agent in the library.
 final cardRewriterSettingsProvider = Provider<CardRewriterSettings>((ref) {
   final pipeline = ref.watch(pipelineSettingsProvider);
-  final agent = ref
-      .watch(agentLibraryProvider)
-      .value
-      ?.where((a) => a.resultType == AgentResultType.cardUpdateProposal)
-      .firstOrNull;
+  final candidates = [
+    for (final a
+        in ref.watch(agentLibraryProvider).value ?? const <AgentDefinition>[])
+      if (a.resultType == AgentResultType.cardUpdateProposal) a,
+  ];
+  final chosenId = ref.watch(cardRewriterAgentIdProvider);
+  final agent =
+      candidates.where((a) => a.id == chosenId).firstOrNull ??
+      candidates.firstOrNull;
   var settings = pipeline.cardRewriter.copyWith(enabled: true);
   if (agent == null) return settings;
   final activeId = ref.watch(activeApiConfigProvider)?.id ?? '';
@@ -48,6 +58,13 @@ final cardRewriterSettingsProvider = Provider<CardRewriterSettings>((ref) {
   if (agent.params.timeoutMs != null) {
     settings = settings.copyWith(timeoutMs: agent.params.timeoutMs!);
   }
+  final own = CardAgentSettings.of(agent);
+  settings = settings.copyWith(
+    lorebookEvolutionEnabled:
+        own.lorebookEvolution ?? settings.lorebookEvolutionEnabled,
+    observationPromotionThreshold:
+        own.promotionThreshold ?? settings.observationPromotionThreshold,
+  );
   return settings;
 });
 

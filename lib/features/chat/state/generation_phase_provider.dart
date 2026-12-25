@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
 import '../../../core/llm/generation_phase.dart';
+import '../../../core/models/agent_definition.dart';
+import '../../../core/state/agent_providers.dart';
 
 /// Live phase of the chat generation for one character, keyed by `charId`.
 ///
@@ -26,6 +28,36 @@ void setGenerationPhase(Ref ref, String charId, GenerationPhase phase) {
 
 /// Localized label for the typing bubble. Empty for [GenerationPhase.idle] —
 /// the page falls back to its own default text, so a bubble left on screen by
-/// a settled run never shows the last phase of that run.
-String generationPhaseLabel(GenerationPhase phase) =>
-    phase == GenerationPhase.idle ? '' : phase.translationKey.tr();
+/// a settled run never shows the last phase of that run. While the reply waits
+/// for agents, the label names them ([agents]).
+String generationPhaseLabel(
+  GenerationPhase phase, {
+  List<RunningAgent> agents = const [],
+}) {
+  if (phase == GenerationPhase.idle) return '';
+  final names = [
+    for (final agent in agents)
+      if (agent.phase == AgentPhase.preGeneration) agent.name,
+  ];
+  if (phase == GenerationPhase.agents && names.isNotEmpty) {
+    return 'gen_phase_agents_named'.tr(
+      args: [
+        names.length <= _maxNamedAgents
+            ? names.join(', ')
+            : '${names.take(_maxNamedAgents).join(', ')} '
+                  '+${names.length - _maxNamedAgents}',
+      ],
+    );
+  }
+  return phase.translationKey.tr();
+}
+
+const _maxNamedAgents = 2;
+
+/// The live label of [generationPhaseProvider] for one character.
+final generationPhaseLabelProvider = Provider.family<String, String>(
+  (ref, charId) => generationPhaseLabel(
+    ref.watch(generationPhaseProvider(charId)),
+    agents: ref.watch(runningAgentsProvider(charId)),
+  ),
+);

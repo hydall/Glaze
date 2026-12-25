@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/llm/agents/agent_engine_settings.dart';
 import '../../core/models/agent_definition.dart';
 import '../../core/state/agent_providers.dart';
 import '../../shared/widgets/glaze_bottom_sheet.dart';
@@ -56,6 +57,18 @@ class AgentEditorBodyState extends ConsumerState<AgentEditorBody> {
   );
   late final _depth = TextEditingController(text: '${_agent.injection.depth}');
 
+  // Settings of the post agents' engines.
+  late final _rewrite = RewriteAgentSettings.of(_agent);
+  late final _bannedWords = TextEditingController(text: _rewrite.bannedWords);
+  late final _avoid = TextEditingController(text: _rewrite.avoid);
+  late final _prefer = TextEditingController(text: _rewrite.prefer);
+  late final _historyMessages = TextEditingController(
+    text: _rewrite.historyMessages?.toString() ?? '',
+  );
+  late final _promotionThreshold = TextEditingController(
+    text: CardAgentSettings.of(_agent).promotionThreshold?.toString() ?? '',
+  );
+
   @override
   void dispose() {
     flush();
@@ -70,6 +83,11 @@ class AgentEditorBodyState extends ConsumerState<AgentEditorBody> {
       _keywords,
       _scanDepth,
       _depth,
+      _bannedWords,
+      _avoid,
+      _prefer,
+      _historyMessages,
+      _promotionThreshold,
     ]) {
       controller.dispose();
     }
@@ -90,6 +108,9 @@ class AgentEditorBodyState extends ConsumerState<AgentEditorBody> {
     _dirty = false;
     unawaited(ref.read(agentLibraryProvider.notifier).save(_agent));
   }
+
+  void _set(String key, Object? value) =>
+      _update(withAgentSetting(_agent, key, value));
 
   static int? _int(String text) => int.tryParse(text.trim());
   static double? _double(String text) =>
@@ -145,6 +166,9 @@ class AgentEditorBodyState extends ConsumerState<AgentEditorBody> {
         ),
         if (agent.resultType == AgentResultType.contextInjection)
           _injectionGroup(context),
+        if (agent.resultType == AgentResultType.textRewrite) _rewriteGroup(),
+        if (agent.resultType == AgentResultType.cardUpdateProposal)
+          _cardGroup(),
         _connectionGroup(context),
         MenuGroup(
           header: 'agents_section_params'.tr(),
@@ -187,13 +211,14 @@ class AgentEditorBodyState extends ConsumerState<AgentEditorBody> {
                 ),
               );
             }),
-            MenuSwitchItem(
-              label: 'agents_run_alone'.tr(),
-              description: 'agents_run_alone_hint'.tr(),
-              value: agent.runAlone,
-              onChanged: (v) => _update(_agent.copyWith(runAlone: v)),
-            ),
-            if (agent.phase != AgentPhase.postProcessing)
+            // Post agents never share a request.
+            if (agent.phase != AgentPhase.postProcessing) ...[
+              MenuSwitchItem(
+                label: 'agents_run_alone'.tr(),
+                description: 'agents_run_alone_hint'.tr(),
+                value: agent.runAlone,
+                onChanged: (v) => _update(_agent.copyWith(runAlone: v)),
+              ),
               MenuSwitchItem(
                 label: 'agents_param_reasoning'.tr(),
                 value: agent.params.requestReasoning ?? false,
@@ -203,6 +228,7 @@ class AgentEditorBodyState extends ConsumerState<AgentEditorBody> {
                   ),
                 ),
               ),
+            ],
           ],
         ),
         MenuGroup(
@@ -309,6 +335,58 @@ class AgentEditorBodyState extends ConsumerState<AgentEditorBody> {
         library.where((a) => a.id == id).firstOrNull?.displayName ?? id,
     ].join(', ');
   }
+
+  Widget _rewriteGroup() => MenuGroup(
+    header: 'agents_section_rewrite'.tr(),
+    items: [
+      MenuFieldItem(
+        label: 'post_building_cleaner_banned_words'.tr(),
+        description: 'post_building_cleaner_banned_words_desc'.tr(),
+        controller: _bannedWords,
+        minLines: 1,
+        maxLines: 5,
+        onChanged: (v) => _set(RewriteAgentSettings.bannedWordsKey, v),
+      ),
+      MenuFieldItem(
+        label: 'post_building_cleaner_avoid_instructions'.tr(),
+        description: 'post_building_cleaner_avoid_instructions_desc'.tr(),
+        controller: _avoid,
+        minLines: 1,
+        maxLines: 5,
+        onChanged: (v) => _set(RewriteAgentSettings.avoidKey, v),
+      ),
+      MenuFieldItem(
+        label: 'post_building_cleaner_style_instructions'.tr(),
+        description: 'post_building_cleaner_style_instructions_desc'.tr(),
+        controller: _prefer,
+        minLines: 1,
+        maxLines: 5,
+        onChanged: (v) => _set(RewriteAgentSettings.preferKey, v),
+      ),
+      _numberField(
+        'agents_context_size'.tr(),
+        _historyMessages,
+        (v) => _set(RewriteAgentSettings.historyMessagesKey, _int(v)),
+      ),
+    ],
+  );
+
+  Widget _cardGroup() => MenuGroup(
+    header: 'agents_section_card'.tr(),
+    items: [
+      MenuSwitchItem(
+        label: 'agents_card_lorebook'.tr(),
+        description: 'agents_card_lorebook_desc'.tr(),
+        value: CardAgentSettings.of(_agent).lorebookEvolution ?? true,
+        onChanged: (v) => _set(CardAgentSettings.lorebookEvolutionKey, v),
+      ),
+      _numberField(
+        'agents_card_threshold'.tr(),
+        _promotionThreshold,
+        (v) => _set(CardAgentSettings.promotionThresholdKey, _int(v)),
+      ),
+    ],
+  );
 
   Widget _injectionGroup(BuildContext context) {
     final injection = _agent.injection;

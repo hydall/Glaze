@@ -18,20 +18,23 @@ import '../../shared/widgets/glaze_sheet.dart';
 import '../../shared/widgets/glaze_spinner.dart';
 import '../../shared/widgets/glaze_switch.dart';
 import '../../shared/widgets/glaze_toast.dart';
+import '../../shared/widgets/help_tip.dart';
 import '../../shared/widgets/menu_group.dart';
 import '../../shared/widgets/sheet_view.dart';
 import 'agent_bindings_sheet.dart';
 import 'agent_editor.dart';
 import 'agent_labels.dart';
 
-/// Opens the agent library as a sheet over the current screen.
-Future<void> showAgentsSheet(BuildContext context) => showGlazeSheet<void>(
-  context: context,
-  useRootNavigator: true,
-  isScrollControlled: true,
-  backgroundColor: Colors.transparent,
-  builder: (_) => const AgentsScreen(),
-);
+/// Opens the agent library as a sheet over the current screen, on the editor
+/// of [editId] when given.
+Future<void> showAgentsSheet(BuildContext context, {String? editId}) =>
+    showGlazeSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => AgentsScreen(initialEditId: editId),
+    );
 
 /// The agent library: every agent grouped by when it runs, with its global
 /// switch, its bindings and an editor. Reached from Tools (`/tools/agents`)
@@ -39,14 +42,21 @@ Future<void> showAgentsSheet(BuildContext context) => showGlazeSheet<void>(
 class AgentsScreen extends ConsumerStatefulWidget {
   final bool startExpanded;
 
-  const AgentsScreen({super.key, this.startExpanded = false});
+  /// Agent whose editor opens first.
+  final String? initialEditId;
+
+  const AgentsScreen({
+    super.key,
+    this.startExpanded = false,
+    this.initialEditId,
+  });
 
   @override
   ConsumerState<AgentsScreen> createState() => _AgentsScreenState();
 }
 
 class _AgentsScreenState extends ConsumerState<AgentsScreen> {
-  String? _editingId;
+  late String? _editingId = widget.initialEditId;
   final _editorKey = GlobalKey<AgentEditorBodyState>();
 
   void _goBack() {
@@ -111,9 +121,19 @@ class _AgentsScreenState extends ConsumerState<AgentsScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Text(
-            'agents_intro'.tr(),
-            style: TextStyle(fontSize: 13, color: context.cs.onSurfaceVariant),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'agents_intro'.tr(),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: context.cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const HelpTip(term: 'agents'),
+            ],
           ),
         ),
         if (agents.isEmpty)
@@ -136,14 +156,20 @@ class _AgentsScreenState extends ConsumerState<AgentsScreen> {
               description: agentPhaseHint(phase),
               headerIcon: agentPhaseIcon(phase),
               items: [
-                for (final agent in groups[phase]!) _agentRow(context, agent),
+                for (final agent in groups[phase]!)
+                  _agentRow(context, agent, groups[phase]!),
               ],
             ),
       ],
     );
   }
 
-  Widget _agentRow(BuildContext context, AgentDefinition agent) {
+  /// [group] is the agents of this phase, in order.
+  Widget _agentRow(
+    BuildContext context,
+    AgentDefinition agent,
+    List<AgentDefinition> group,
+  ) {
     final subtitle = [
       agentResultLabel(agent.resultType),
       if (agent.description.trim().isNotEmpty) agent.description.trim(),
@@ -165,7 +191,7 @@ class _AgentsScreenState extends ConsumerState<AgentsScreen> {
           const SizedBox(width: 4),
           InkResponse(
             radius: 20,
-            onTap: () => _showAgentMenu(context, agent),
+            onTap: () => _showAgentMenu(context, agent, group),
             child: Padding(
               padding: const EdgeInsets.all(6),
               child: Icon(
@@ -246,7 +272,19 @@ class _AgentsScreenState extends ConsumerState<AgentsScreen> {
     if (mounted) setState(() => _editingId = agent.id);
   }
 
-  void _showAgentMenu(BuildContext context, AgentDefinition agent) {
+  void _showAgentMenu(
+    BuildContext context,
+    AgentDefinition agent,
+    List<AgentDefinition> group,
+  ) {
+    BottomSheetItem move({required bool up}) => BottomSheetItem(
+      icon: up ? Icons.arrow_upward : Icons.arrow_downward,
+      label: up ? 'agents_move_up'.tr() : 'agents_move_down'.tr(),
+      onTap: () {
+        Navigator.of(context, rootNavigator: true).pop();
+        ref.read(agentLibraryProvider.notifier).move(agent.id, up: up);
+      },
+    );
     GlazeBottomSheet.show<void>(
       context,
       title: agent.displayName,
@@ -267,12 +305,19 @@ class _AgentsScreenState extends ConsumerState<AgentsScreen> {
             showAgentBindingsSheet(context, agent.id);
           },
         ),
+        if (group.first.id != agent.id) move(up: true),
+        if (group.last.id != agent.id) move(up: false),
         BottomSheetItem(
           icon: Icons.copy_outlined,
           label: 'agents_duplicate'.tr(),
           onTap: () {
             Navigator.of(context, rootNavigator: true).pop();
-            ref.read(agentLibraryProvider.notifier).duplicate(agent);
+            ref
+                .read(agentLibraryProvider.notifier)
+                .duplicate(
+                  agent,
+                  name: '${agent.displayName} (${'agents_copy_suffix'.tr()})',
+                );
           },
         ),
         BottomSheetItem(

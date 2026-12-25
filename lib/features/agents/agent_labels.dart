@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/agent_binding.dart';
 import '../../core/models/agent_definition.dart';
+import '../../core/models/agent_run.dart';
 
 String agentPhaseLabel(String phase) => switch (phase) {
   AgentPhase.parallel => 'agents_phase_parallel'.tr(),
@@ -48,10 +49,30 @@ String agentSourceLabel(AgentStateSource source) => switch (source) {
   AgentStateSource.global => 'agents_source_global'.tr(),
 };
 
-/// Requests one agent adds to a reply, averaged over its cadence.
-double agentRequestsPerReply(AgentDefinition agent) {
-  final everyN = agent.cadence.everyN < 1 ? 1 : agent.cadence.everyN;
-  return 1 / everyN;
+/// When a recorded run happened, for the run log: a phase or "by hand".
+String agentRunPhaseLabel(AgentRun run) =>
+    run.isManual ? 'agents_phase_manual'.tr() : agentPhaseLabel(run.phase);
+
+/// Why [agent] does nothing although it is on, given the agents that are
+/// [active] in library order; null when it runs. Only post agents clash: each
+/// kind has one engine.
+String? agentIdleReason(AgentDefinition agent, List<AgentDefinition> active) {
+  if (agent.phase != AgentPhase.postProcessing) return null;
+  final first = active
+      .where(
+        (a) =>
+            a.phase == AgentPhase.postProcessing &&
+            a.resultType == agent.resultType,
+      )
+      .firstOrNull;
+  if (first != null && first.id != agent.id) {
+    return 'agents_idle_duplicate'.tr(args: [first.displayName]);
+  }
+  if (agent.resultType == AgentResultType.cardUpdateProposal &&
+      !active.any((a) => a.resultType == AgentResultType.ledgerUpdate)) {
+    return 'agents_idle_needs_tracker'.tr();
+  }
+  return null;
 }
 
 /// "+1.5" style count for the cost badge.

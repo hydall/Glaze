@@ -1,7 +1,22 @@
+import 'dart:convert';
+
 import '../../models/agent_definition.dart';
 import '../../models/chat_message.dart';
+import '../aux_llm_client.dart' show AuxApiConfig;
 import '../macro_engine.dart';
 import 'agent_prompt_builder.dart';
+
+/// What must match for two agents to share a request: everything that decides
+/// where the request goes and what the connection adds to it.
+String batchConnectionKey(AuxApiConfig config) => jsonEncode([
+  config.protocol,
+  config.endpoint,
+  config.model,
+  config.apiKey,
+  config.useResponsesApi,
+  config.omitTemperature,
+  [for (final p in config.extraRequestParameters) p.toJson()],
+]);
 
 /// Agents that may share one request: same phase, same resolved connection
 /// and model, none asking to run alone. One agent alone is not a batch.

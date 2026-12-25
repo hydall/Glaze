@@ -1302,13 +1302,15 @@ class MenuSelectorItem extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                 ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: isIncluded
-                        ? context.cs.onSurfaceVariant
-                        : context.cs.onSurfaceVariant.withValues(alpha: 0.4),
-                    fontSize: 13,
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: isIncluded
+                          ? context.cs.onSurfaceVariant
+                          : context.cs.onSurfaceVariant.withValues(alpha: 0.4),
+                      fontSize: 13,
+                    ),
                   ),
                 ),
                 if (helpTerm != null) HelpTip(term: helpTerm!, size: 14),

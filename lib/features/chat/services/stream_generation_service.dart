@@ -205,24 +205,28 @@ class StreamGenerationService {
           : await agentService.planFor(
               charId: _charId,
               session: session,
-              history: inputs.history,
+              // Not `inputs.history`: summarized messages are gone from it.
+              history: session.messages,
             );
-      _ref.read(agentTurnRegistryProvider).put(_charId, _genId, agentPlan);
-      final agentAnchorId = inputs.history.lastOrNull?.id ?? '';
+      final agentTurns = _ref.read(agentTurnRegistryProvider);
+      agentTurns.put(_charId, _genId, agentPlan);
+      final agentAnchorId = session.messages.lastOrNull?.id ?? '';
       var agentBlocks = const <RuntimePromptBlock>[];
-      if (agentPlan.preGenerationWaves.isNotEmpty ||
-          agentPlan.parallel.isNotEmpty) {
+      if (agentPlan.touchesPrompt) {
         if (agentPlan.preGenerationWaves.isNotEmpty) {
           _phase(GenerationPhase.agents);
         }
-        agentBlocks = await agentService.runBeforeReply(
+        final additions = await agentService.runBeforeReply(
           plan: agentPlan,
           inputs: inputs,
+          history: session.messages,
           sessionId: session.id,
           anchorMessageId: agentAnchorId,
           cancelToken: cancelToken,
           isAborted: _isAborted,
         );
+        agentBlocks = additions.blocks;
+        agentTurns.put(_charId, _genId, agentPlan, outputs: additions.outputs);
         if (_isAborted()) {
           return ChatState(
             session: saveSession ?? session,

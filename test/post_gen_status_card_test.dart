@@ -40,7 +40,7 @@ void main() {
       ),
     );
 
-    expect(label(channel), 'Ledger reconciliation running...');
+    expect(label(channel), 'post_gen_reconcile_running');
     expect(spinning(channel), isTrue);
   });
 
@@ -120,7 +120,7 @@ void main() {
       ),
     );
 
-    expect(label(channel), 'Card evolution observations running...');
+    expect(label(channel), 'post_gen_observations_running');
     expect(spinning(channel), isTrue);
   });
 
@@ -146,7 +146,7 @@ void main() {
       ),
     );
 
-    expect(label(channel), 'Card Rewriter running...');
+    expect(label(channel), 'post_gen_card_running');
     expect(spinning(channel), isTrue);
   });
 
@@ -173,7 +173,7 @@ void main() {
         ),
       ),
     );
-    expect(label(channel), 'Ledger running...');
+    expect(label(channel), 'post_gen_tracker_running');
 
     // The page draws the close button; its tap comes back as an intent.
     expect((card(channel)?['action'] as Map?)?['id'], 'statusPostGen');
@@ -209,7 +209,7 @@ void main() {
         ),
       ),
     );
-    expect(label(channel), 'Ledger running...');
+    expect(label(channel), 'post_gen_tracker_running');
 
     await tester.pump(kPostGenRunningWatchdog + const Duration(seconds: 1));
     await tester.pump();
@@ -256,7 +256,7 @@ void main() {
       container.read(postGenStatusProvider).task,
       PostGenTask.cardRewriter,
     );
-    expect(label(channel), 'Card Rewriter running...');
+    expect(label(channel), 'post_gen_card_running');
 
     // Drain the rescheduled timer so the test does not end with one pending.
     await tester.pump(kPostGenRunningWatchdog);

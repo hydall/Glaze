@@ -636,19 +636,32 @@ continuation runs no agents.
 1. *Before the reply:* pre-generation agents run wave by wave
    (`AgentPromptBuilder` → `AgentCallRunner` → `AuxLlmClient`, capped by
    `AgentsSettings.maxConcurrent`). Agents of one wave on the same protocol,
-   endpoint and model share one request (`agent_batch.dart`): each task goes in
+   endpoint, model, key and extra parameters (`batchConnectionKey`) share one
+   request (`agent_batch.dart`): each task goes in
    an `<agent_task agent="id">` section and each answer comes back in a
    `<result agent="id">` tag; an agent whose answer is missing runs again on
    its own. `runAlone` keeps an agent out of shared requests. Each result becomes runtime prompt blocks
    (`injectionBlocksFor`): a `{{agent::id}}` macro value and, unless the agent
    is macro-only, a block placed at its depth or around the main prompt. The
-   ordinary payload gets them through `withExtraRuntimePromptBlocks`. Parallel
-   agents' answers from earlier turns are added the same way, skipping answers
-   recorded against the message the reply follows (a regeneration).
+   ordinary payload gets them through `withExtraRuntimePromptBlocks`. Earlier
+   answers that belong to this reply are added the same way: `carriedOutputs`
+   (`agent_carry_over.dart`) picks them for the plan's `carriers`.
 2. *With the reply:* parallel agents start beside the stream and are recorded;
-   their answers reach the next turn.
+   each answer reaches the one reply after it, whether or not the agent is due
+   then.
 3. *After the reply:* `PostGenCoordinator` turns the post agents into a
-   `PostGenEngineConfig` (`buildEngineConfig`) and runs the engines below.
+   `PostGenEngineConfig` (`buildEngineConfig`) and runs the engines below. The
+   engines record their runs in `agent_runs` too (`recordAgentRun`); their
+   requests themselves are in the request inspector.
+
+**Run now.** `ChatNotifier.runAgentNow` runs one agent whatever its cadence. A
+context agent's answer is recorded with the phase `manual` and waits for the
+next reply; a rewrite or Tracker agent works on the last reply. Card Rewriter
+has no run by hand: it reads what a Tracker reconciliation settled.
+
+**Status.** `runningAgentsProvider` holds the context agents at work; the
+typing bubble names the ones the reply waits for
+(`generationPhaseLabelProvider`). Post agents show through the status cards.
 
 A failed agent is recorded and skipped; it never blocks the reply. Stop cancels
 every agent of the turn through the turn's `CancelToken`.
@@ -657,14 +670,20 @@ every agent of the turn through the turn's `CancelToken`.
 disabled folder left out — `AgentDefinition.activeBlocks`), macros resolved against the turn
 (character, persona, memory, tracker state, `{{agent::id}}` of results so far).
 `{{history}}` stands for the last `contextSize` messages as a `Name: text`
-transcript; without it the transcript is sent as a closing user message.
+transcript; without it the transcript is sent as a closing user message. In a
+post agent's prompt `{{response}}` is the reply and `{{agent::id}}` the answers
+given before it (`postAgentMacroContext`).
 
 **UI.** Tools → Agents (`features/agents/agents_screen.dart`): library,
 templates, editor, bindings, import/export (`.glazeagent.json`). The editor's
 prompt card (`agent_prompt_card.dart`) reuses the preset block list: drag
 order, checklist and pick-one folders, stash. Chat drawer → Agents
-(`chat_agents_sheet.dart`): the chat switch, per-agent state with its source,
-the requests a reply costs, the run log. API sheet → Agents tab: the helper
+(`chat_agents_sheet.dart`): the chat switch, per-agent state with its source
+and why an enabled agent does not run, run now, the requests and instruction
+tokens a reply costs (`agentTurnCost`), what the agents did around the last
+reply, the run log. The library menu moves an agent up or down within its
+phase; settings of one result type (`agent_engine_settings.dart`) show in the
+editor only for it. API sheet → Agents tab: the helper
 connection.
 
 ### Post-generation engines (Post Clean, Tracker, Card Rewriter)

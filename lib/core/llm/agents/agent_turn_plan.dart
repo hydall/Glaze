@@ -10,10 +10,16 @@ class AgentTurnPlan {
   final List<AgentDefinition> parallel;
   final List<AgentDefinition> postProcessing;
 
+  /// Enabled context agents whose earlier answer may still reach this reply
+  /// (`carriedOutputs`): every parallel agent, due or not, and the
+  /// pre-generation agents that do not run this turn.
+  final List<AgentDefinition> carriers;
+
   const AgentTurnPlan({
     this.preGenerationWaves = const [],
     this.parallel = const [],
     this.postProcessing = const [],
+    this.carriers = const [],
   });
 
   static const empty = AgentTurnPlan();
@@ -28,8 +34,13 @@ class AgentTurnPlan {
     ...postProcessing,
   ];
 
+  /// No agent runs this turn. [carriers] may still add earlier answers.
   bool get isEmpty =>
       preGenerationWaves.isEmpty && parallel.isEmpty && postProcessing.isEmpty;
+
+  /// Something may be added to the prompt before the reply.
+  bool get touchesPrompt =>
+      preGenerationWaves.isNotEmpty || carriers.isNotEmpty;
 
   /// The first post agent with [resultType] this turn — the one that drives
   /// that engine (Post Clean for `text_rewrite`, the Tracker for
@@ -43,13 +54,24 @@ class AgentTurnPlan {
   static AgentTurnPlan build({
     required List<AgentDefinition> enabled,
     required List<ChatMessage> history,
+  }) => forReply(
+    enabled: enabled,
+    history: history,
+    turnNumber: replyNumber(history),
+  );
+
+  /// [build] for the reply numbered [turnNumber].
+  static AgentTurnPlan forReply({
+    required List<AgentDefinition> enabled,
+    required List<ChatMessage> history,
+    required int turnNumber,
   }) {
-    final turnNumber = replyNumber(history);
     var due = [
       for (final agent in enabled)
         if (_validShape(agent) && agentDue(agent, history, turnNumber)) agent,
     ];
     due = _withDependencies(due);
+    final dueIds = {for (final agent in due) agent.id};
     return AgentTurnPlan(
       preGenerationWaves: _waves([
         for (final agent in due)
@@ -63,11 +85,20 @@ class AgentTurnPlan {
         for (final agent in due)
           if (agent.phase == AgentPhase.postProcessing) agent,
       ],
+      carriers: [
+        for (final agent in enabled)
+          if (_validShape(agent) &&
+              (agent.phase == AgentPhase.parallel ||
+                  (agent.phase == AgentPhase.preGeneration &&
+                      !dueIds.contains(agent.id))))
+            agent,
+      ],
     );
   }
 
   /// 1-based number of the reply about to be written: replies already in the
-  /// chat (error bubbles excluded) plus one.
+  /// chat (error bubbles excluded) plus one. [history] must be the whole chat,
+  /// not the part a summary left in the prompt.
   static int replyNumber(List<ChatMessage> history) =>
       history
           .where((m) => m.role == 'assistant' && !m.isError && !m.isTyping)

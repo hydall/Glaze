@@ -1,3 +1,4 @@
+import '../models/agent_definition.dart';
 import '../models/api_config.dart';
 import '../models/ledger_prompt_injection_mode.dart';
 import '../models/ledger_prompt_injection_policy.dart';
@@ -42,6 +43,15 @@ class PostGenEngineConfig {
 
   final LedgerPromptInjectionPolicy ledgerPromptInjectionPolicy;
 
+  /// The agents the engines run for — whose runs they record. Null when the
+  /// engine does not run.
+  final AgentDefinition? rewriteAgent;
+  final AgentDefinition? trackerAgent;
+  final AgentDefinition? cardRewriterAgent;
+
+  /// Answers of the turn's earlier agents, by agent id (`{{agent::id}}`).
+  final Map<String, String> agentOutputs;
+
   const PostGenEngineConfig({
     required this.pipelineSettings,
     required this.apiConfigs,
@@ -57,6 +67,10 @@ class PostGenEngineConfig {
       presetOptIn: true,
       mode: LedgerPromptInjectionMode.legacy,
     ),
+    this.rewriteAgent,
+    this.trackerAgent,
+    this.cardRewriterAgent,
+    this.agentOutputs = const {},
   });
 
   /// Any engine runs this turn.

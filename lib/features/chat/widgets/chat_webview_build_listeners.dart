@@ -4,7 +4,6 @@ import 'package:collection/collection.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/llm/generation_phase.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/preset.dart';
 import '../../../core/state/active_regex_provider.dart';
@@ -204,10 +203,9 @@ class ChatWebViewBuildListeners {
   }
 
   void _listenGenerationPhase() {
-    ref.listen<GenerationPhase>(generationPhaseProvider(charId), (prev, next) {
+    ref.listen<String>(generationPhaseLabelProvider(charId), (prev, label) {
       final b = bridge;
       if (b == null || !ready() || isCurrentBridge?.call(b) == false) return;
-      final label = generationPhaseLabel(next);
       if (label == b.generationPhaseLabel) return;
       unawaited(b.setGenerationPhase(label));
     });

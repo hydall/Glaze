@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/llm/agents/agent_batch.dart';
 import '../../../../core/llm/agents/agent_call_runner.dart';
+import '../../../../core/llm/agents/agent_carry_over.dart';
+import '../../../../core/llm/agents/agent_engine_settings.dart';
 import '../../../../core/llm/aux_llm_client.dart';
 import '../../../../core/llm/agents/agent_prompt_builder.dart';
 import '../../../../core/llm/agents/agent_turn_plan.dart';
@@ -14,6 +16,7 @@ import '../../../../core/llm/generation_context_inputs.dart';
 import '../../../../core/llm/macro_engine.dart';
 import '../../../../core/llm/post_gen_engine_config.dart';
 import '../../../../core/llm/prompt/runtime_prompt_block.dart';
+import '../../../../core/llm/st_macro_values_builder.dart';
 import '../../../../core/models/agent_binding.dart';
 import '../../../../core/models/agent_definition.dart';
 import '../../../../core/models/agent_run.dart';
@@ -24,6 +27,8 @@ import '../../../../core/models/preset.dart';
 import '../../../../core/state/agent_providers.dart';
 import '../../../../core/state/db_provider.dart';
 import '../../../settings/api_list_provider.dart';
+import '../../providers/prompt_build_providers.dart';
+import 'agent_run_recorder.dart';
 
 /// Runs the agents of one turn around the ordinary reply.
 ///
@@ -41,7 +46,8 @@ class AgentTurnService {
 
   AgentTurnService(this._ref, {this._runner = const AgentCallRunner()});
 
-  /// The plan for the reply after [history] in [session].
+  /// The plan for the reply after [history] — the whole chat, summarized
+  /// messages included — in [session].
   Future<AgentTurnPlan> planFor({
     required String charId,
     required ChatSession session,
@@ -66,12 +72,14 @@ class AgentTurnService {
   }
 
   /// Runs the pre-generation agents and returns the blocks to add to the main
-  /// prompt. [anchorMessageId] is the last message before the reply; runs are
-  /// recorded against it, and parallel answers recorded against it (on a
-  /// regeneration they came after the reply being replaced) are not reused.
-  Future<List<RuntimePromptBlock>> runBeforeReply({
+  /// prompt, with the answers behind them. Earlier answers that belong to this
+  /// reply (`carriedOutputs`) are added too. [history] is the whole chat before
+  /// the reply; [anchorMessageId] is its last message, which runs are recorded
+  /// against.
+  Future<AgentPromptAdditions> runBeforeReply({
     required AgentTurnPlan plan,
     required GenerationContextInputs inputs,
+    required List<ChatMessage> history,
     required String sessionId,
     required String anchorMessageId,
     required CancelToken cancelToken,
@@ -80,24 +88,18 @@ class AgentTurnService {
     final outputs = <String, String>{};
     final blocks = <RuntimePromptBlock>[];
 
-    if (plan.parallel.isNotEmpty) {
-      final previous = await _ref
-          .read(agentRunRepoProvider)
-          .latestOutputs(
-            sessionId,
-            plan.parallel.map((agent) => agent.id),
-            excludingMessageId: anchorMessageId,
-          );
-      for (final agent in plan.parallel) {
-        final text = previous[agent.id];
-        if (text == null || text.trim().isEmpty) continue;
+    if (plan.carriers.isNotEmpty) {
+      final carried = await _carried(plan.carriers, sessionId, history);
+      for (final agent in plan.carriers) {
+        final text = carried[agent.id];
+        if (text == null) continue;
         outputs[agent.id] = text;
         blocks.addAll(injectionBlocksFor(agent, text));
       }
     }
 
     for (final wave in plan.preGenerationWaves) {
-      if (isAborted()) return blocks;
+      if (isAborted()) break;
       final results = await _runAgents(
         wave,
         inputs: inputs,
@@ -112,7 +114,69 @@ class AgentTurnService {
         blocks.addAll(injectionBlocksFor(result.agent, result.output));
       }
     }
-    return blocks;
+    return AgentPromptAdditions(blocks: blocks, outputs: outputs);
+  }
+
+  Future<Map<String, String>> _carried(
+    List<AgentDefinition> carriers,
+    String sessionId,
+    List<ChatMessage> history,
+  ) async {
+    try {
+      final runs = await _ref
+          .read(agentRunRepoProvider)
+          .recentAnswers(sessionId, carriers.map((agent) => agent.id));
+      return carriedOutputs(carriers: carriers, runs: runs, history: history);
+    } catch (error) {
+      debugPrint('[Agents] earlier answers unavailable: $error');
+      return const {};
+    }
+  }
+
+  /// Runs one context agent now, outside a turn. The answer is recorded as a
+  /// run by hand against the chat's last message and reaches the next reply
+  /// (`carriedOutputs`).
+  Future<AgentCallResult> runNow({
+    required AgentDefinition agent,
+    required String charId,
+    required ChatSession session,
+    CancelToken? cancelToken,
+  }) async {
+    final token = cancelToken ?? CancelToken();
+    final messageId = session.messages.lastOrNull?.id ?? '';
+    try {
+      final inputs = await _ref
+          .read(promptPayloadBuilderProvider)
+          .collectGenerationContext(
+            charId: charId,
+            session: session,
+            apiConfigOverride: _ref.read(activeApiConfigProvider),
+            cancelToken: token,
+          );
+      final seen = [
+        for (final other in await _ref.read(agentLibraryProvider.future))
+          if (agent.seesOutputsOf.contains(other.id)) other,
+      ];
+      final results = await _runAgents(
+        [agent],
+        inputs: inputs,
+        sessionId: session.id,
+        messageId: messageId,
+        outputs: await _carried(seen, session.id, session.messages),
+        cancelToken: token,
+        recordedPhase: AgentRun.manualPhase,
+      );
+      return results.firstOrNull ??
+          AgentCallResult(agent: agent, ok: false, error: 'cancelled');
+    } catch (error) {
+      final failed = AgentCallResult(agent: agent, ok: false, error: '$error');
+      return _record(
+        failed,
+        sessionId: session.id,
+        messageId: messageId,
+        phase: AgentRun.manualPhase,
+      );
+    }
   }
 
   /// Runs the parallel agents beside the reply. Their answers are recorded
@@ -141,6 +205,8 @@ class AgentTurnService {
     );
   }
 
+  /// Runs [agents] together and records each answer. They show as running
+  /// (`runningAgentsProvider`) until they are done.
   Future<List<AgentCallResult>> _runAgents(
     List<AgentDefinition> agents, {
     required GenerationContextInputs inputs,
@@ -148,6 +214,61 @@ class AgentTurnService {
     required String messageId,
     required Map<String, String> outputs,
     required CancelToken cancelToken,
+    String? recordedPhase,
+  }) async {
+    final running = [
+      for (final agent in agents)
+        RunningAgent(
+          id: agent.id,
+          name: agent.displayName,
+          phase: recordedPhase ?? agent.phase,
+        ),
+    ];
+    final charId = inputs.character.id;
+    void setRunning(
+      List<RunningAgent> Function(List<RunningAgent> current) change,
+    ) {
+      if (!_ref.mounted) return;
+      final notifier = _ref.read(runningAgentsProvider(charId).notifier);
+      notifier.state = change(notifier.state);
+    }
+
+    setRunning((current) => [...current, ...running]);
+    try {
+      return await _sendAgents(
+        agents,
+        inputs: inputs,
+        sessionId: sessionId,
+        messageId: messageId,
+        outputs: outputs,
+        cancelToken: cancelToken,
+        recordedPhase: recordedPhase,
+        onDone: (agent) => setRunning(
+          (current) => [
+            for (final entry in current)
+              if (!(entry.id == agent.id && running.contains(entry))) entry,
+          ],
+        ),
+      );
+    } finally {
+      setRunning(
+        (current) => [
+          for (final entry in current)
+            if (!running.contains(entry)) entry,
+        ],
+      );
+    }
+  }
+
+  Future<List<AgentCallResult>> _sendAgents(
+    List<AgentDefinition> agents, {
+    required GenerationContextInputs inputs,
+    required String sessionId,
+    required String messageId,
+    required Map<String, String> outputs,
+    required CancelToken cancelToken,
+    required String? recordedPhase,
+    required void Function(AgentDefinition agent) onDone,
   }) async {
     final pipeline = _ref.read(pipelineSettingsProvider);
     final apiConfigs = await _apiConfigs();
@@ -183,18 +304,23 @@ class AgentTurnService {
           AgentCallResult(agent: agent, ok: false, error: '$error'),
           sessionId: sessionId,
           messageId: messageId,
+          phase: recordedPhase,
         );
       }
       if (cancelToken.isCancelled) return result;
-      return _record(result, sessionId: sessionId, messageId: messageId);
+      return _record(
+        result,
+        sessionId: sessionId,
+        messageId: messageId,
+        phase: recordedPhase,
+      );
     }
 
     // Agents on the same connection and model share one request; a lone agent,
     // or one whose answer the batch lost, runs on its own.
     final groups = groupForBatching(agents, (agent) {
       try {
-        final config = configFor(agent);
-        return '${config.protocol}|${config.endpoint}|${config.model}';
+        return batchConnectionKey(configFor(agent));
       } catch (_) {
         return 'unresolved:${agent.id}';
       }
@@ -207,7 +333,11 @@ class AgentTurnService {
           items: groups,
           limit: limit,
           run: (group) async {
-            if (group.length == 1) return [await runAlone(group.single)];
+            if (group.length == 1) {
+              final result = await runAlone(group.single);
+              onDone(group.single);
+              return [result];
+            }
             Map<String, AgentCallResult> batched;
             try {
               batched = await _runner.runBatch(
@@ -237,8 +367,10 @@ class AgentTurnService {
                         answer,
                         sessionId: sessionId,
                         messageId: messageId,
+                        phase: recordedPhase,
                       ),
               );
+              onDone(agent);
             }
             return results;
           },
@@ -257,31 +389,22 @@ class AgentTurnService {
     AgentCallResult result, {
     required String sessionId,
     required String messageId,
+    String? phase,
   }) async {
-    try {
-      await _ref
-          .read(agentRunRepoProvider)
-          .insert(
-            AgentRun(
-              sessionId: sessionId,
-              messageId: messageId,
-              agentId: result.agent.id,
-              agentName: result.agent.displayName,
-              phase: result.agent.phase,
-              resultType: result.agent.resultType,
-              ok: result.ok,
-              error: result.error,
-              output: result.output,
-              promptJson: result.promptJson,
-              promptTokens: result.promptTokens,
-              completionTokens: result.completionTokens,
-              durationMs: result.durationMs,
-              createdAt: DateTime.now().millisecondsSinceEpoch,
-            ),
-          );
-    } catch (error) {
-      debugPrint('[Agents] run log write failed: $error');
-    }
+    await recordAgentRun(
+      _ref,
+      result.agent,
+      sessionId: sessionId,
+      messageId: messageId,
+      phase: phase,
+      ok: result.ok,
+      error: result.error,
+      output: result.output,
+      promptJson: result.promptJson,
+      promptTokens: result.promptTokens,
+      completionTokens: result.completionTokens,
+      durationMs: result.durationMs,
+    );
     return result;
   }
 
@@ -293,8 +416,12 @@ class AgentTurnService {
   }
 
   /// The settings Post Clean and the Tracker run on this turn, or null when
-  /// neither runs.
-  Future<PostGenEngineConfig?> engineConfigFor(AgentTurnPlan plan) async {
+  /// neither runs. [outputs] are the answers of the turn's earlier agents,
+  /// for `{{agent::id}}` in the post agents' prompts.
+  Future<PostGenEngineConfig?> engineConfigFor(
+    AgentTurnPlan plan, {
+    Map<String, String> outputs = const {},
+  }) async {
     final rewrite = plan.firstOfType(AgentResultType.textRewrite);
     final tracker = plan.firstOfType(AgentResultType.ledgerUpdate);
     final cardRewriter = plan.firstOfType(AgentResultType.cardUpdateProposal);
@@ -306,8 +433,19 @@ class AgentTurnService {
       pipelineSettings: _ref.read(pipelineSettingsProvider),
       apiConfigs: await _apiConfigs(),
       activeApiConfig: _ref.read(activeApiConfigProvider),
+      agentOutputs: outputs,
     );
   }
+}
+
+/// What the agents add to the prompt of one reply.
+class AgentPromptAdditions {
+  final List<RuntimePromptBlock> blocks;
+
+  /// The answers behind [blocks], by agent id.
+  final Map<String, String> outputs;
+
+  const AgentPromptAdditions({this.blocks = const [], this.outputs = const {}});
 }
 
 /// Folds the post agents into the engine config: Post Clean (or a user agent
@@ -320,6 +458,7 @@ PostGenEngineConfig buildEngineConfig({
   required PipelineSettings pipelineSettings,
   required List<ApiConfig> apiConfigs,
   required ApiConfig? activeApiConfig,
+  Map<String, String> agentOutputs = const {},
 }) {
   var pipeline = pipelineSettings.copyWith(
     cardRewriter: pipelineSettings.cardRewriter.copyWith(
@@ -327,9 +466,16 @@ PostGenEngineConfig buildEngineConfig({
     ),
   );
   if (rewrite != null) {
+    final settings = RewriteAgentSettings.of(rewrite);
     pipeline = pipeline.copyWith(
       cleaner: pipeline.cleaner.copyWith(
         postCleanerEnabled: true,
+        postCleanerBannedWords: settings.bannedWords,
+        postCleanerAvoidInstructions: settings.avoid,
+        postCleanerStyleInstructions: settings.prefer,
+        postCleanerHistoryMessages:
+            settings.historyMessages ??
+            pipeline.cleaner.postCleanerHistoryMessages,
         postCleanerModel: _modelFor(rewrite, pipeline),
         postCleanerTemperature:
             rewrite.params.temperature ??
@@ -377,6 +523,10 @@ PostGenEngineConfig buildEngineConfig({
         : (_connectionIdFor(tracker, pipeline).isNotEmpty
               ? _connectionIdFor(tracker, pipeline)
               : (activeApiConfig?.id ?? '')),
+    rewriteAgent: rewrite,
+    trackerAgent: tracker,
+    cardRewriterAgent: cardRewriter,
+    agentOutputs: agentOutputs,
   );
 }
 
@@ -467,27 +617,57 @@ MacroContext macroContextFor(
   gameDate: inputs.gameDate,
   gameDay: inputs.gameDay,
   extBlocks: {
-    for (final entry in outputs.entries) agentMacroKey(entry.key): entry.value,
+    ...extBlocksMacroValues(inputs.runtimePromptBlocks),
+    ...agentMacroValues(outputs),
   },
+  st: stMacroValuesFor(
+    character: inputs.character,
+    history: inputs.history,
+    apiConfig: inputs.apiConfig,
+  ),
 );
 
 final agentTurnServiceProvider = Provider<AgentTurnService>(
   (ref) => AgentTurnService(ref),
 );
 
+/// How a run by hand (`ChatNotifier.runAgentNow`) ended.
+enum AgentRunNowOutcome {
+  done,
+  failed,
+
+  /// Something else is running in the chat, or this agent already is.
+  busy,
+
+  /// A post agent with no reply to work on.
+  noReply,
+
+  /// Finished, and its own status card said how.
+  shown,
+}
+
+/// The plan of a turn and the answers its agents gave before the reply.
+typedef AgentTurn = ({AgentTurnPlan plan, Map<String, String> outputs});
+
 /// The plan of the turn in flight, per chat, so the post-generation stage runs
 /// exactly the agents the turn started with.
 class AgentTurnRegistry {
-  final Map<String, (int, AgentTurnPlan)> _plans = {};
+  final Map<String, (int, AgentTurn)> _turns = {};
 
-  void put(String charId, int genId, AgentTurnPlan plan) =>
-      _plans[charId] = (genId, plan);
+  void put(
+    String charId,
+    int genId,
+    AgentTurnPlan plan, {
+    Map<String, String> outputs = const {},
+  }) => _turns[charId] = (genId, (plan: plan, outputs: outputs));
 
-  /// The plan recorded for [genId], or [AgentTurnPlan.empty].
-  AgentTurnPlan take(String charId, int genId) {
-    final entry = _plans[charId];
-    if (entry == null || entry.$1 != genId) return AgentTurnPlan.empty;
-    _plans.remove(charId);
+  /// The turn recorded for [genId], or an empty one.
+  AgentTurn take(String charId, int genId) {
+    final entry = _turns[charId];
+    if (entry == null || entry.$1 != genId) {
+      return (plan: AgentTurnPlan.empty, outputs: const {});
+    }
+    _turns.remove(charId);
     return entry.$2;
   }
 }

@@ -102,7 +102,6 @@ abstract class AgentConnection with _$AgentConnection {
 abstract class AgentParams with _$AgentParams {
   const factory AgentParams({
     double? temperature,
-    double? topP,
     int? maxTokens,
     int? timeoutMs,
     bool? requestReasoning,

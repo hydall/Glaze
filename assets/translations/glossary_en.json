@@ -250,6 +250,12 @@
                     "desc": "A short note you can write separately for each [[chat-session]]. It's placed near the very end of the conversation in the AI's view, giving it strong influence over the next reply. Great for current plot reminders, style directions, or anything the AI should keep in mind right now."
                 },
                 {
+                    "id": "agents",
+                    "name": "Agents",
+                    "alt": "Helpers",
+                    "desc": "Small helpers that run around the reply with their own prompt and [[api|connection]]: before it (and steer it), alongside it, or after it. The reply itself is still built from your [[preset]]. Each agent adds requests to every reply it runs on. Turn them on in Tools → Agents, for all chats, one [[character]] or one chat; the chat's own list and the run log are in the chat menu → Agents."
+                },
+                {
                     "id": "guided",
                     "name": "Guided Generation",
                     "desc": "Sends a one-time instruction alongside the next message to steer the AI's reply — for example, directing the plot, tone, or writing style. Also refers to the sampling settings that shape how the AI picks words: [[temperature]], [[top-p]], and similar parameters."

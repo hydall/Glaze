@@ -681,6 +681,32 @@ class GenerationPipeline {
     );
   }
 
+  /// Runs the Tracker again on an existing reply.
+  Future<void> rerunTracker({
+    required String sessionId,
+    required String messageId,
+    required List<AgentDefinition> postAgents,
+  }) async {
+    final engineConfig = await ctx.ref
+        .read(agentTurnServiceProvider)
+        .engineConfigFor(AgentTurnPlan(postProcessing: postAgents));
+    if (engineConfig == null || !engineConfig.ledgerEnabled) return;
+    final session = await ctx.ref.read(chatRepoProvider).getById(sessionId);
+    final target = session?.messages
+        .where((m) => m.id == messageId)
+        .firstOrNull;
+    if (session == null || target == null || !ctx.ref.mounted) return;
+    await LedgerStage(ctx).run(
+      sessionId: sessionId,
+      messages: session.messages,
+      genId: -1,
+      finalAssistantText: target.content,
+      targetMessage: target,
+      isManualRerun: true,
+      engineConfig: engineConfig,
+    );
+  }
+
   Future<void> _handlePipelineError(
     Object e,
     int genId, {

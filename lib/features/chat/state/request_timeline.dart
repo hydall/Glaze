@@ -20,7 +20,10 @@ enum RequestStageFamily {
 RequestStageFamily requestStageFamily(String? stage) {
   if (stage == null || stage.isEmpty) return RequestStageFamily.other;
   if (stage == 'main') return RequestStageFamily.main;
-  if (stage.startsWith('studio.')) return RequestStageFamily.agent;
+  // `studio.` is what captures from before the agents carry.
+  if (stage.startsWith('agent.') || stage.startsWith('studio.')) {
+    return RequestStageFamily.agent;
+  }
   if (stage.startsWith('cleaner')) return RequestStageFamily.cleaner;
   if (stage.startsWith('ledger')) return RequestStageFamily.ledger;
   if (stage.startsWith('extblock')) return RequestStageFamily.extBlock;

@@ -1105,7 +1105,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     Future<void> reconcile() async {
       if (!isCurrent()) return;
       await bridge.setGenerationPhase(
-        generationPhaseLabel(ref.read(generationPhaseProvider(charId))),
+        ref.read(generationPhaseLabelProvider(charId)),
       );
       if (!isCurrent()) return;
       await reconcileActiveGenerationBridge(

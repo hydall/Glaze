@@ -139,14 +139,14 @@ class PostGenCoordinator {
     final sessionId = result.session!.id;
     // The post agents this turn started with (Post Clean, Tracker, Card
     // Rewriter). Taken before the first await: the plan belongs to [genId].
-    final agentPlan = ctx.ref
+    final agentTurn = ctx.ref
         .read(agentTurnRegistryProvider)
         .take(ctx.charId, genId);
-    final engineConfig = agentPlan.postProcessing.isEmpty
+    final engineConfig = agentTurn.plan.postProcessing.isEmpty
         ? null
         : await ctx.ref
               .read(agentTurnServiceProvider)
-              .engineConfigFor(agentPlan);
+              .engineConfigFor(agentTurn.plan, outputs: agentTurn.outputs);
     if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) return;
     final enginesRun = engineConfig != null;
     // Reserve the memory session before the first await so another memory

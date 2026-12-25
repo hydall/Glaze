@@ -255,7 +255,7 @@ class ChatWebViewInitializer {
     // Seed the phase before rendering an active typing node. The renderer uses
     // this value while constructing the node, not only on later transitions.
     await bridge.setGenerationPhase(
-      generationPhaseLabel(ref.read(generationPhaseProvider(input.charId))),
+      ref.read(generationPhaseLabelProvider(input.charId)),
     );
     // Before the first paint, and before the retire below can read them: the
     // page starts the elapsed clock off these two, and a chat reopened mid-run

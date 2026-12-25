@@ -613,8 +613,9 @@ path writes MemoryBook entries.
 `StreamGenerationService` builds one `AgentTurnPlan` per turn
 (`AgentTurnService.planFor`) and records it in `AgentTurnRegistry` under the
 turn's genId; `PostGenCoordinator` takes that plan and nothing else. Library,
-binding or settings edits made mid-turn apply from the next turn. A
-continuation runs no agents.
+binding or settings edits made mid-turn apply from the next turn. The reply
+number behind "every N-th reply" is counted over the whole chat, not the history
+a summary left in the prompt. A continuation runs no agents.
 
 ### INV-AG2: Agents never block the reply on failure ✅ ENFORCED
 
@@ -633,9 +634,12 @@ lease and the existing post-generation abort rules.
 A `context_injection` result is added to the ordinary payload through
 `PromptPayload.withExtraRuntimePromptBlocks`: a macro value keyed
 `agent:<id>` (read by `{{agent::id}}`) and, unless the agent is macro-only, one
-placed block. The chat's preset is never modified. Parallel answers recorded
-against the message the reply follows are not reused (a regeneration must not
-read an answer written about the reply it replaces).
+placed block. The chat's preset is never modified. An earlier answer is
+reused only through `carriedOutputs`: its anchor must still be in the chat; a
+parallel answer reaches exactly the one reply after its turn (so a regeneration
+never reads one written beside the reply it replaces); an answer by hand reaches
+the next reply and is spent by it. Covered by
+`test/agents/agent_turn_behavior_test.dart`.
 
 ### INV-AG5: Binding priority ✅ ENFORCED
 
@@ -650,7 +654,8 @@ There are no built-in agents; any agent may take any result type its phase
 allows (`AgentResultType.allowedFor`), and `AgentTurnPlan` drops any other
 shape. Each post engine runs once per turn, for the first enabled agent of its
 result type in library order (`AgentTurnPlan.firstOfType`); further agents of
-that type are skipped. In a shared batch request, an agent whose `<result>` is
+that type are skipped, and the chat's agents sheet says so. Every engine run is
+recorded in `agent_runs` for its agent. In a shared batch request, an agent whose `<result>` is
 missing is run again on its own, never left without an answer.
 
 ## 4b. Post-generation Engine Invariants

@@ -2,9 +2,8 @@
 /// bubble can name the work in progress instead of claiming "Generating…"
 /// while the prompt is still being assembled.
 ///
-/// The order below is the order a normal turn walks through. Studio turns
-/// replace [waiting]/[reasoning]/[streaming] with [agents] until the final
-/// writer starts streaming.
+/// The order below is the order a normal turn walks through;
+/// [agents] appears only when agents run before the reply.
 enum GenerationPhase {
   /// Nothing is running for this character.
   idle,
@@ -25,7 +24,7 @@ enum GenerationPhase {
   /// Compiling the payload into provider messages (`buildPromptInIsolate`).
   prompt,
 
-  /// Studio tracker agents are running before the final writer.
+  /// Pre-generation agents are running; the reply waits for them.
   agents,
 
   /// Request sent; no token has come back yet.

@@ -1,10 +1,15 @@
 /// One recorded agent run (see `agent_runs`).
 class AgentRun {
+  /// [phase] of a run the user started by hand ("run now").
+  static const manualPhase = 'manual';
+
   final int? id;
   final String sessionId;
   final String messageId;
   final String agentId;
   final String agentName;
+
+  /// When it ran: an `AgentPhase`, or [manualPhase].
   final String phase;
   final String resultType;
   final bool ok;
@@ -37,4 +42,6 @@ class AgentRun {
     this.durationMs = 0,
     required this.createdAt,
   });
+
+  bool get isManual => phase == manualPhase;
 }

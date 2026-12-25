@@ -23,6 +23,18 @@ Future<void> showAgentRunLogSheet(BuildContext context, String sessionId) =>
       child: AgentRunLogPanel(sessionId: sessionId),
     );
 
+/// "~tokens in → out · seconds" of one run; the engines of the post agents do
+/// not report the size of their request.
+String agentRunStats(AgentRun run) {
+  final seconds = (run.durationMs / 1000).toStringAsFixed(1);
+  if (run.promptTokens == 0) {
+    return 'agents_run_seconds'.tr(args: [seconds]);
+  }
+  return 'agents_run_tokens'.tr(
+    args: ['${run.promptTokens}', '${run.completionTokens}', seconds],
+  );
+}
+
 class AgentRunLogPanel extends ConsumerWidget {
   final String sessionId;
 
@@ -61,13 +73,6 @@ class _RunTile extends StatelessWidget {
     final stamp =
         '${time.hour.toString().padLeft(2, '0')}:'
         '${time.minute.toString().padLeft(2, '0')}';
-    final stats = 'agents_run_tokens'.tr(
-      args: [
-        '${run.promptTokens}',
-        '${run.completionTokens}',
-        (run.durationMs / 1000).toStringAsFixed(1),
-      ],
-    );
     return GlazeExpansionTile(
       leading: Icon(
         run.ok ? agentPhaseIcon(run.phase) : Icons.error_outline,
@@ -75,13 +80,16 @@ class _RunTile extends StatelessWidget {
         size: 20,
       ),
       title: Text(run.agentName.isEmpty ? run.agentId : run.agentName),
-      subtitle: Text('$stamp · ${agentPhaseLabel(run.phase)} · $stats'),
+      subtitle: Text(
+        '$stamp · ${agentRunPhaseLabel(run)} · ${agentRunStats(run)}',
+      ),
       children: [
         if (run.error != null && run.error!.isNotEmpty)
           _Section(label: 'agents_run_error'.tr(), text: run.error!),
         if (run.output.isNotEmpty)
           _Section(label: 'agents_run_answer'.tr(), text: run.output),
-        _Section(label: 'agents_run_request'.tr(), text: _prompt(run)),
+        if (run.promptJson != '[]')
+          _Section(label: 'agents_run_request'.tr(), text: _prompt(run)),
       ],
     );
   }

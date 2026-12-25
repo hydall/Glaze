@@ -20,6 +20,7 @@ import 'abort_handler.dart';
 import 'chat_session_service.dart';
 import 'chat_state.dart';
 import '../../core/state/agent_providers.dart';
+import 'services/agents/agent_turn_service.dart';
 import '../../core/models/agent_binding.dart';
 import '../../core/models/agent_definition.dart';
 import 'editing_message_provider.dart';
@@ -1384,7 +1385,71 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
   /// 'cleaned' blue sub-swipe built from the final (agentSwipes[0]) text. See
   /// [GenerationPipeline.rerunCleaner].
   Future<void> rerunCleaner(String messageId) async {
+    final session = _idleSessionForAgents();
+    if (session == null) return;
+    final postAgents = await _enabledPostAgents(session.id);
     if (!ref.mounted) return;
+    await _agentPipeline().rerunCleaner(
+      sessionId: session.id,
+      messageId: messageId,
+      postAgents: postAgents,
+    );
+  }
+
+  /// Context agents running by hand, so a second tap does not repeat one.
+  final _manualAgentRuns = <String>{};
+
+  /// Runs [agent] by hand, whatever its cadence. A context agent's answer
+  /// waits for the next reply; a `text_rewrite` or `ledger_update` agent works
+  /// on the last reply. The outcome is in the run log.
+  Future<AgentRunNowOutcome> runAgentNow(AgentDefinition agent) async {
+    final session = _idleSessionForAgents();
+    if (session == null) return AgentRunNowOutcome.busy;
+    if (agent.resultType == AgentResultType.contextInjection) {
+      if (!_manualAgentRuns.add(agent.id)) return AgentRunNowOutcome.busy;
+      try {
+        final result = await ref
+            .read(agentTurnServiceProvider)
+            .runNow(agent: agent, charId: arg, session: session);
+        return result.ok ? AgentRunNowOutcome.done : AgentRunNowOutcome.failed;
+      } finally {
+        _manualAgentRuns.remove(agent.id);
+      }
+    }
+    final target = session.messages.lastOrNull;
+    if (target == null || target.role != 'assistant' || target.isError) {
+      return AgentRunNowOutcome.noReply;
+    }
+    final others = await _enabledPostAgents(session.id);
+    if (!ref.mounted) return AgentRunNowOutcome.busy;
+    // First of its type, so its engine runs on this agent.
+    final postAgents = [
+      agent,
+      for (final other in others)
+        if (other.resultType != agent.resultType) other,
+    ];
+    final pipeline = _agentPipeline();
+    switch (agent.resultType) {
+      case AgentResultType.textRewrite:
+        await pipeline.rerunCleaner(
+          sessionId: session.id,
+          messageId: target.id,
+          postAgents: postAgents,
+        );
+      case AgentResultType.ledgerUpdate:
+        await pipeline.rerunTracker(
+          sessionId: session.id,
+          messageId: target.id,
+          postAgents: postAgents,
+        );
+    }
+    // The status card over the chat already told how it went.
+    return AgentRunNowOutcome.shown;
+  }
+
+  /// The open chat, when agents may run in it outside a turn.
+  ChatSession? _idleSessionForAgents() {
+    if (!ref.mounted) return null;
     final current = state.value;
     final session = current?.session;
     if (current == null ||
@@ -1392,35 +1457,34 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         current.isGenerating ||
         current.isPostGenRunning ||
         agentsOffInSession(session.sessionVars)) {
-      return;
+      return null;
     }
+    return session;
+  }
+
+  Future<List<AgentDefinition>> _enabledPostAgents(String sessionId) async {
     final library = await ref.read(agentLibraryProvider.future);
     final bindings = await ref.read(agentBindingRepoProvider).getAll();
-    if (!ref.mounted) return;
-    final postAgents = [
+    return [
       for (final agent in agentsEnabledFor(
         library,
         bindings,
         charId: arg,
-        sessionId: session.id,
+        sessionId: sessionId,
       ))
         if (agent.phase == AgentPhase.postProcessing) agent,
     ];
-    final pipeline = GenerationPipeline(
-      ref: ref,
-      charId: arg,
-      abortHandler: _abortHandler,
-      setState: (s) {
-        state = s;
-      },
-      getState: () => state,
-    );
-    await pipeline.rerunCleaner(
-      sessionId: session.id,
-      messageId: messageId,
-      postAgents: postAgents,
-    );
   }
+
+  GenerationPipeline _agentPipeline() => GenerationPipeline(
+    ref: ref,
+    charId: arg,
+    abortHandler: _abortHandler,
+    setState: (s) {
+      state = s;
+    },
+    getState: () => state,
+  );
 
   /// Switches every agent off (or back on) in the open chat, without touching
   /// their bindings. Stored as a session variable.

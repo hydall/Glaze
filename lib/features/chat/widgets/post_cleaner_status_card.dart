@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -50,26 +51,28 @@ class _PostCleanerStatusCardState extends ConsumerState<PostCleanerStatusCard> {
     final Color accent;
 
     if (isFactChecking) {
-      label = 'Fact checking…';
+      label = 'cleaner_status_fact_check'.tr();
       icon = Icons.fact_check_outlined;
       accent = cs.primary;
     } else if (isRunning) {
-      label = 'Cleaning…';
+      label = 'cleaner_status_running'.tr();
       icon = Icons.cleaning_services_outlined;
       accent = cs.primary;
     } else if (state.phase == PostCleanerPhase.done) {
       final delta = state.charDelta;
       label = delta != null
-          ? 'Cleaned (${delta >= 0 ? '+' : ''}$delta chars)'
-          : 'Cleaned';
+          ? 'cleaner_status_done_delta'.tr(
+              args: ['${delta >= 0 ? '+' : ''}$delta'],
+            )
+          : 'cleaner_status_done'.tr();
       icon = Icons.check_circle_outline;
       accent = Colors.green;
     } else if (isError) {
-      label = 'Cleaner failed';
+      label = 'cleaner_status_failed'.tr();
       icon = Icons.error_outline;
       accent = Colors.orange;
     } else {
-      label = 'Cleaner skipped';
+      label = 'cleaner_status_skipped'.tr();
       icon = Icons.skip_next_outlined;
       accent = Colors.grey;
     }
@@ -90,7 +93,7 @@ class _PostCleanerStatusCardState extends ConsumerState<PostCleanerStatusCard> {
                 }
               },
               icon: Icons.stop_circle_outlined,
-              tooltip: 'Stop cleaner',
+              tooltip: 'cleaner_status_stop'.tr(),
               color: cs.error,
             )
           : null,

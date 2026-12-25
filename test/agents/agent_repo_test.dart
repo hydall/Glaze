@@ -1,5 +1,8 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/state/db_provider.dart';
+import 'package:glaze_flutter/core/state/agent_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/db/repositories/agent_binding_repo.dart';
 import 'package:glaze_flutter/core/db/repositories/agent_repo.dart';
@@ -48,30 +51,66 @@ void main() {
     expect(await bindings.getAll(), isEmpty);
   });
 
-  test('latest outputs skip failed runs and the excluded message', () async {
+  test('recent answers are successful context runs, newest first', () async {
     final runs = AgentRunRepo(db);
-    AgentRun run(String message, String output, int at, {bool ok = true}) =>
-        AgentRun(
-          sessionId: 's',
-          messageId: message,
-          agentId: 'p',
-          phase: AgentPhase.parallel,
-          resultType: AgentResultType.contextInjection,
-          ok: ok,
-          output: output,
-          createdAt: at,
-        );
+    AgentRun run(
+      String message,
+      String output,
+      int at, {
+      bool ok = true,
+      String agent = 'p',
+      String type = AgentResultType.contextInjection,
+    }) => AgentRun(
+      sessionId: 's',
+      messageId: message,
+      agentId: agent,
+      phase: AgentPhase.parallel,
+      resultType: type,
+      ok: ok,
+      output: output,
+      promptJson: '["long"]',
+      createdAt: at,
+    );
     await runs.insert(run('m1', 'old', 1));
     await runs.insert(run('m2', 'newer', 2));
     await runs.insert(run('m3', 'failed', 3, ok: false));
-    await runs.insert(run('m4', 'regen target', 4));
+    await runs.insert(run('m4', 'rewrite', 4, type: 'text_rewrite'));
+    await runs.insert(run('m5', 'someone else', 5, agent: 'q'));
 
-    expect(await runs.latestOutputs('s', ['p'], excludingMessageId: 'm4'), {
-      'p': 'newer',
-    });
-    expect(await runs.latestOutputs('s', ['p']), {'p': 'regen target'});
-    expect(await runs.latestOutputs('s', ['other']), isEmpty);
+    final answers = await runs.recentAnswers('s', ['p']);
+    expect(answers.map((r) => r.output), ['newer', 'old']);
+    expect(answers.first.messageId, 'm2');
+    expect(answers.first.promptJson, '[]');
+    expect(await runs.recentAnswers('s', ['other']), isEmpty);
+    expect(await runs.recentAnswers('other', ['p']), isEmpty);
   });
+
+  test(
+    'moving an agent swaps it with its neighbour of the same phase',
+    () async {
+      final container = ProviderContainer(
+        overrides: [appDbProvider.overrideWithValue(db)],
+      );
+      addTearDown(container.dispose);
+      final repo = container.read(agentRepoProvider);
+      AgentDefinition agent(String id, int order, String phase) =>
+          AgentDefinition(id: id, name: id, order: order, phase: phase);
+      await repo.put(agent('a', 0, AgentPhase.postProcessing));
+      await repo.put(agent('x', 1, AgentPhase.preGeneration));
+      await repo.put(agent('b', 2, AgentPhase.postProcessing));
+      final notifier = container.read(agentLibraryProvider.notifier);
+      Future<List<String>> ids() async => [
+        for (final a in await container.read(agentLibraryProvider.future)) a.id,
+      ];
+
+      await notifier.move('b', up: true);
+      expect(await ids(), ['b', 'x', 'a']);
+      await notifier.move('b', up: true);
+      expect(await ids(), ['b', 'x', 'a']);
+      await notifier.move('b', up: false);
+      expect(await ids(), ['a', 'x', 'b']);
+    },
+  );
 
   test('the run log keeps a bounded number of rows per chat', () async {
     final runs = AgentRunRepo(db);

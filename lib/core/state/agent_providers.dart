@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 
 import '../db/repositories/agent_binding_repo.dart';
 import '../db/repositories/agent_repo.dart';
@@ -46,7 +47,7 @@ class AgentLibraryNotifier extends AsyncNotifier<List<AgentDefinition>> {
   }
 
   /// A new user agent, placed after every existing one.
-  Future<AgentDefinition> create({String name = 'New agent'}) async {
+  Future<AgentDefinition> create({required String name}) async {
     final current = state.value ?? await future;
     final now = DateTime.now().millisecondsSinceEpoch;
     final agent = AgentDefinition(
@@ -78,13 +79,16 @@ class AgentLibraryNotifier extends AsyncNotifier<List<AgentDefinition>> {
     return agent;
   }
 
-  /// A copy of [source], off everywhere.
-  Future<AgentDefinition> duplicate(AgentDefinition source) async {
+  /// A copy of [source] named [name], off everywhere.
+  Future<AgentDefinition> duplicate(
+    AgentDefinition source, {
+    required String name,
+  }) async {
     final current = state.value ?? await future;
     final now = DateTime.now().millisecondsSinceEpoch;
     final copy = source.copyWith(
       id: 'agent_$now',
-      name: '${source.displayName} (copy)',
+      name: name,
       enabledGlobally: false,
       order: _nextOrder(current),
     );
@@ -96,6 +100,26 @@ class AgentLibraryNotifier extends AsyncNotifier<List<AgentDefinition>> {
     await _repo.delete(id);
     ref.invalidateSelf();
     await future;
+  }
+
+  /// Moves [id] one place up (or down) among the agents of its phase. The
+  /// order decides which of several post agents of one kind runs.
+  Future<void> move(String id, {required bool up}) async {
+    final ordered = [...state.value ?? await future];
+    final from = ordered.indexWhere((agent) => agent.id == id);
+    if (from < 0) return;
+    final step = up ? -1 : 1;
+    var to = from + step;
+    while (to >= 0 &&
+        to < ordered.length &&
+        ordered[to].phase != ordered[from].phase) {
+      to += step;
+    }
+    if (to < 0 || to >= ordered.length) return;
+    final moved = ordered[from];
+    ordered[from] = ordered[to];
+    ordered[to] = moved;
+    await reorder(ordered);
   }
 
   /// Persists [ordered] as the new library order.
@@ -147,6 +171,27 @@ final agentBindingsProvider = StreamProvider<List<AgentBinding>>(
 final agentRunsProvider = StreamProvider.family<List<AgentRun>, String>(
   (ref, sessionId) =>
       ref.watch(agentRunRepoProvider).watchForSession(sessionId),
+);
+
+/// One agent at work right now.
+class RunningAgent {
+  final String id;
+  final String name;
+
+  /// An `AgentPhase`, or `AgentRun.manualPhase`.
+  final String phase;
+
+  const RunningAgent({
+    required this.id,
+    required this.name,
+    required this.phase,
+  });
+}
+
+/// The context agents at work in the chats of one character, by character id.
+/// Display only. Post agents show through the post-generation status instead.
+final runningAgentsProvider = StateProvider.family<List<RunningAgent>, String>(
+  (ref, _) => const [],
 );
 
 /// Session variable that switches every agent off in one chat without

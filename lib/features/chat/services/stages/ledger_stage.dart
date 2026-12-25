@@ -1,16 +1,17 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/llm/aux_llm_client.dart' show AuxApiConfig;
 import '../../../../core/llm/game_time.dart';
 import '../../../../core/llm/ledger/ledger_turn_runner.dart';
-import '../../../../core/llm/macro_engine.dart';
 import '../../../../core/llm/studio_ledger_service.dart';
 import '../../../../core/llm/studio_ledger_reconciliation.dart';
 import '../../../../core/llm/post_gen_engine_config.dart';
+import '../../../../core/models/agent_definition.dart';
 import '../../../../core/models/agent_operation_record.dart';
 import '../../../../core/models/chat_message.dart';
 import '../../../../core/navigation/rewrite_review_navigation.dart';
@@ -19,13 +20,14 @@ import '../../../../core/state/db_provider.dart';
 import '../../../../core/state/memory_agent_providers.dart';
 import '../../../../core/state/character_provider.dart';
 import '../../../../core/state/card_rewriter_providers.dart';
-import '../../../../core/state/persona_resolution.dart';
 import '../../../../core/utils/time_helpers.dart';
 import '../../../../shared/widgets/glaze_toast.dart';
 import '../../chat_session_service.dart';
 import '../../../card_rewrite/card_rewriter_recovery_view_service.dart';
 import '../../state/agent_operations_log_provider.dart';
 import '../../state/post_gen_status_provider.dart';
+import '../agents/agent_run_recorder.dart';
+import '../agents/post_agent_macro_context.dart';
 import '../collector_view_service.dart';
 import '../pipeline_utils.dart';
 import '../game_time_message_stamp.dart';
@@ -176,6 +178,12 @@ class LedgerStage {
           targetMessage: targetMessage,
           reason: 'skipped, slot resolution failed: $e',
         );
+        await _recordRun(
+          turnConfig.trackerAgent,
+          sessionId: sessionId,
+          targetMessage: targetMessage,
+          result: LedgerRunResult(status: 'error', error: '$e'),
+        );
         return;
       }
 
@@ -189,25 +197,14 @@ class LedgerStage {
 
       // Build MacroContext for resolving preset-block macros.
       final character = ctx.ref.read(characterByIdProvider(ctx.charId));
-      final persona = ctx.ref.read(
-        effectivePersonaForChatProvider((
-          charId: ctx.charId,
-          sessionId: sessionId,
-        )),
-      );
-      final focalUserName = persona?.name.trim().isNotEmpty == true
-          ? persona!.name
-          : _personaName(messages);
-      final ledgerMacroCtx = MacroContext(
-        charName: character?.name ?? '',
-        charDescription: character?.description,
-        charScenario: character?.scenario,
-        charPersonality: character?.personality,
-        charMesExample: character?.mesExample,
-        userName: focalUserName,
-        macroName: character?.macroName,
+      final ledgerMacroCtx = postAgentMacroContext(
+        ctx.ref,
         charId: ctx.charId,
         sessionId: sessionId,
+        character: character,
+        messages: messages,
+        config: turnConfig,
+        response: finalAssistantText,
       );
 
       LedgerRunResult? reconciliationResult;
@@ -263,10 +260,19 @@ class LedgerStage {
                 'ops=${reconciliationResult.opsApplied}',
             canRegenerate: false,
           );
+          await _recordRun(
+            turnConfig.trackerAgent,
+            sessionId: sessionId,
+            targetMessage: targetMessage,
+            result: reconciliationResult,
+            step: 'agents_step_reconcile'.tr(),
+          );
           if (ctx.ref.mounted) {
-            final detail =
-                'Ledger reconciliation ${reconciliationResult.status} '
-                '(ops=${reconciliationResult.opsApplied})';
+            final detail = reconciliationResult.status == 'ok'
+                ? 'post_gen_reconcile_changes'.tr(
+                    args: ['${reconciliationResult.opsApplied}'],
+                  )
+                : null;
             if (reconciliationResult.status == 'aborted') {
               clearOwnedStatus();
             } else {
@@ -311,6 +317,11 @@ class LedgerStage {
                     charId: ctx.charId,
                     sessionId: sessionId,
                   );
+              // The lane runs on the connection and settings of the agent
+              // this turn picked.
+              ctx.ref.read(cardRewriterAgentIdProvider.notifier).state =
+                  turnConfig.cardRewriterAgent?.id;
+              final rewriteStartedAt = DateTime.now();
               final rewriteOutcome = await ctx.ref
                   .read(automatedCardEvolutionServiceProvider)
                   .runAfterReconciliation(
@@ -334,27 +345,28 @@ class LedgerStage {
                 outcome: rewriteOutcome,
                 capturedAuthority: rewriteReviewAuthority,
               );
+              final isFailure = _cardRewriterFailures.contains(
+                rewriteOutcome.kind,
+              );
+              final detail = switch (rewriteOutcome.kind) {
+                'persisted' => 'post_gen_card_proposal'.tr(),
+                'emptyModelProposal' => 'post_gen_card_nothing'.tr(),
+                final kind =>
+                  'Card Rewriter: ${[kind, ?rewriteOutcome.detail].join(' — ')}',
+              };
+              await recordAgentRun(
+                ctx.ref,
+                turnConfig.cardRewriterAgent,
+                sessionId: sessionId,
+                messageId: targetMessage.id,
+                ok: !isFailure,
+                error: isFailure ? detail : null,
+                output: isFailure ? '' : detail,
+                durationMs: DateTime.now()
+                    .difference(rewriteStartedAt)
+                    .inMilliseconds,
+              );
               if (ctx.ref.mounted && isCurrent()) {
-                final isFailure = const {
-                  'modelNotConfigured',
-                  'cardModelFailed',
-                  'lorebookModelFailed',
-                  'invalidCardOutput',
-                  'invalidLorebookOutput',
-                  'snapshotUnavailable',
-                  'snapshotTooLarge',
-                  'staleEvidence',
-                  'canonUnavailable',
-                  'fieldMismatch',
-                  'unexpectedFailure',
-                  'failed',
-                }.contains(rewriteOutcome.kind);
-                final detail = rewriteOutcome.kind == 'persisted'
-                    ? 'Card Rewriter created a review proposal'
-                    : rewriteOutcome.kind == 'emptyModelProposal'
-                    ? 'Card Rewriter found no durable card changes'
-                    : 'Card Rewriter: ${rewriteOutcome.kind}'
-                          '${rewriteOutcome.detail == null ? '' : ' — ${rewriteOutcome.detail}'}';
                 finishOwnedStatus(
                   isFailure
                       ? PostGenStatusState.error(
@@ -400,15 +412,14 @@ class LedgerStage {
             case LedgerAttemptPhase.initial:
               if (attempt > 1) {
                 updateOwnedStatusDetail(
-                  'Ledger running ${_ordinal(attempt)} attempt...',
+                  'post_gen_tracker_attempt'.tr(args: ['$attempt']),
                 );
               }
             case LedgerAttemptPhase.parserRepair:
               updateOwnedStatusDetail(
                 attempt == 1
-                    ? 'Ledger repairing rejected response...'
-                    : 'Ledger repair running '
-                          '${_ordinal(attempt)} attempt...',
+                    ? 'post_gen_tracker_repair'.tr()
+                    : 'post_gen_tracker_repair_attempt'.tr(args: ['$attempt']),
               );
           }
         },
@@ -419,9 +430,17 @@ class LedgerStage {
         targetMessage: targetMessage,
         result: result,
       );
+      await _recordRun(
+        turnConfig.trackerAgent,
+        sessionId: sessionId,
+        targetMessage: targetMessage,
+        result: result,
+      );
 
       if (ctx.ref.mounted) {
-        final detail = 'Ledger ${result.status} (ops=${result.opsApplied})';
+        final detail = result.status == 'ok'
+            ? 'post_gen_tracker_changes'.tr(args: ['${result.opsApplied}'])
+            : null;
         if (result.status == 'aborted') {
           clearOwnedStatus();
         } else {
@@ -456,14 +475,14 @@ class LedgerStage {
 
       if (ledgerStatusToOp(result.status).isFailure) {
         GlazeToast.showWithoutContext(
-          'Studio Ledger failed. Open Agentic Ops -> Last turn to inspect or rerun.',
+          'post_gen_tracker_failed_toast'.tr(),
           duration: 5000,
           position: ToastPosition.top,
           isError: true,
         );
       } else if (result.status == 'ok' && result.opsApplied > 0) {
         GlazeToast.showWithoutContext(
-          'Studio Ledger ok (ops=${result.opsApplied})',
+          'post_gen_tracker_changes'.tr(args: ['${result.opsApplied}']),
           duration: 3500,
           position: ToastPosition.top,
         );
@@ -490,7 +509,6 @@ class LedgerStage {
           PostGenStatusState.error(
             sessionId: sessionId,
             task: ownedRunningStatus!.task,
-            detail: 'Studio Ledger stopped: $e',
           ),
         );
       }
@@ -506,8 +524,14 @@ class LedgerStage {
         targetMessage: targetMessage,
         result: LedgerRunResult(status: 'error', error: 'trigger error: $e'),
       );
+      await _recordRun(
+        engineConfig.trackerAgent,
+        sessionId: sessionId,
+        targetMessage: targetMessage,
+        result: LedgerRunResult(status: 'error', error: '$e'),
+      );
       GlazeToast.showWithoutContext(
-        'Studio Ledger failed. Open Agentic Ops -> Last turn to inspect or rerun.',
+        'post_gen_tracker_failed_toast'.tr(),
         duration: 5000,
         position: ToastPosition.top,
         isError: true,
@@ -521,18 +545,58 @@ class LedgerStage {
           PostGenStatusState.error(
             sessionId: sessionId,
             task: ownedRunningStatus!.task,
-            detail: 'Studio Ledger stopped before completion',
           ),
         );
       }
     }
   }
 
-  static String _ordinal(int value) => switch (value) {
-    2 => '2nd',
-    3 => '3rd',
-    _ => '${value}th',
+  /// Card Rewriter outcomes the status card shows as a failure.
+  static const _cardRewriterFailures = {
+    'modelNotConfigured',
+    'cardModelFailed',
+    'lorebookModelFailed',
+    'invalidCardOutput',
+    'invalidLorebookOutput',
+    'snapshotUnavailable',
+    'snapshotTooLarge',
+    'staleEvidence',
+    'canonUnavailable',
+    'fieldMismatch',
+    'unexpectedFailure',
+    'failed',
   };
+
+  /// Writes this run of the Tracker agent to the agents' run log. A cancelled
+  /// or switched-off run is not one.
+  Future<void> _recordRun(
+    AgentDefinition? agent, {
+    required String sessionId,
+    required ChatMessage targetMessage,
+    required LedgerRunResult result,
+    String? step,
+  }) async {
+    if (result.status == 'aborted' || result.status == 'disabled') return;
+    final ok = result.status == 'ok';
+    final visible = result.visibleLedger?.trim() ?? '';
+    await recordAgentRun(
+      ctx.ref,
+      agent,
+      sessionId: sessionId,
+      messageId: targetMessage.id,
+      step: step,
+      ok: ok,
+      error: ok ? null : result.error ?? result.status,
+      output: [
+        if (ok) 'post_gen_tracker_changes'.tr(args: ['${result.opsApplied}']),
+        if (visible.isNotEmpty) visible,
+      ].join('\n\n'),
+      // The engine reports sizes in characters only.
+      promptTokens: (result.promptChars / 4).round(),
+      completionTokens: (result.responseChars / 4).round(),
+      durationMs: result.elapsedMs,
+    );
+  }
 
   void _invalidateAgentOpsViews(String sessionId) {
     if (!ctx.ref.mounted) return;
@@ -582,14 +646,6 @@ class LedgerStage {
     } catch (e) {
       debugPrint('[StudioLedger] game time sync failed session=$sessionId: $e');
     }
-  }
-
-  String _personaName(Iterable<ChatMessage> messages) {
-    for (final message in messages.toList().reversed) {
-      final name = message.personaName?.trim();
-      if (name != null && name.isNotEmpty) return name;
-    }
-    return 'User';
   }
 
   /// Stores the last run/skip reason for the Studio Ledger as a
