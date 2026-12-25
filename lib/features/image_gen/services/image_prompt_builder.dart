@@ -159,6 +159,34 @@ String appendPromptBlock(String prompt, String block) {
   return '$prompt\n\n$text'.trim();
 }
 
+final _lettering = RegExp(
+  r'\btext\s*:|\b(speech|thought) bubble|\bcomic\b|«[^»]+»|“[^”]+”|"[^"]+"',
+  caseSensitive: false,
+);
+
+/// Whether the picture is meant to carry written words: a speech line, a
+/// bubble or a comic page. Such a prompt often ends with the words to write.
+bool promptAsksForLettering(String prompt) => _lettering.hasMatch(prompt);
+
+/// Adds a [block] of notes about people and references to [prompt]. They
+/// normally follow the scene; when the scene asks for lettering they go in
+/// front of it, or the model writes them out right after the spoken line.
+String addReferenceNotes(
+  String prompt,
+  String block, {
+  required bool lettering,
+}) {
+  final text = block.trim();
+  if (text.isEmpty || !lettering) return appendPromptBlock(prompt, text);
+  return '$text\n\n$prompt'.trim();
+}
+
+/// Tells a picture with lettering which words are not part of it.
+const referenceNotesNotLettering =
+    '[Reference names, labels and descriptions only tell you who and what to '
+    'draw. Never write them in the image: the only text to draw is the text '
+    'the scene asks for.]';
+
 /// Replaces `{{char}}` / `{{user}}` with the participants' names.
 ///
 /// The final prompt goes to an image model verbatim, and a literal
@@ -201,13 +229,16 @@ String buildFinalGenerationPrompt({
       ? injectStyleBlock(prompt, style)
       : injectPlainStyle(prompt, style);
   if (settings.sendRefDescriptions && providerReadsReferenceText(settings)) {
-    fullPrompt = appendPromptBlock(
+    final lettering = promptAsksForLettering(prompt);
+    fullPrompt = addReferenceNotes(
       fullPrompt,
       buildReferenceDescriptionsBlock(references),
+      lettering: lettering,
     );
-    fullPrompt = appendPromptBlock(
+    fullPrompt = addReferenceNotes(
       fullPrompt,
       buildAvatarDescriptionsBlock(references),
+      lettering: lettering,
     );
   }
   return fullPrompt;

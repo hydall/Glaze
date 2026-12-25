@@ -1444,6 +1444,10 @@ appearance and the quality tags are inserted in front of that line
 (`addNovelAITags`), and `no text` is left out of the quality tags.
 Tags the model itself wrote behind the line are moved the same way when it is
 clear where the line ends (`moveTagsBeforeDrawnText`).
+For every other model a scene that asks for lettering (`Text:`, a bubble, a
+quoted line, a comic page) gets the reference notes in front of it instead of
+behind it, with a line telling the model not to write them
+(`addReferenceNotes`).
 In the sheet every reference setting sits in one References group, split into
 the character picker, the pictures sent as images and the text added to the
 prompt.

@@ -297,9 +297,17 @@ class ImageGenService {
     // Outside "as-is" the avatars travel without their caption: the
     // descriptions are carried by the prompt block instead, so leaving them on
     // the images would send each one twice.
-    final references = descriptionsMode == CharacterDescriptionsMode.asIs
+    //
+    // NovelAI gets no captions at all: whatever a service that resells it
+    // does with them, they can only end up drawn.
+    final references = drawsWithNovelAI(settings)
+        ? [
+            for (final ref in collected) {...ref, 'description': ''},
+          ]
+        : descriptionsMode == CharacterDescriptionsMode.asIs
         ? collected
         : _withoutAvatarDescriptions(collected);
+    final lettering = promptAsksForLettering(prompt);
 
     var finalPrompt = buildFinalGenerationPrompt(
       prompt: drawsWithNovelAI(settings)
@@ -341,7 +349,8 @@ class ImageGenService {
     final plainAppearance = providerTakesPlainAppearanceText(settings);
     String withAppearance(String block) => plainAppearance
         ? addNovelAITags(finalPrompt, block)
-        : appendPromptBlock(finalPrompt, block);
+        : addReferenceNotes(finalPrompt, block, lettering: lettering);
+    final scene = finalPrompt;
 
     if (isNaistera && settings.sendRefDescriptions && !sendAppearanceText) {
       final block = buildCharacterDescriptionPromptBlock(
@@ -368,6 +377,11 @@ class ImageGenService {
           plain: plainAppearance,
         ),
       );
+    }
+    if (lettering &&
+        providerReadsReferenceText(settings) &&
+        (references.isNotEmpty || finalPrompt != scene)) {
+      finalPrompt = '$referenceNotesNotLettering\n\n$finalPrompt';
     }
     finalPrompt = withReferenceInstruction(
       finalPrompt,
