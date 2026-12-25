@@ -1398,6 +1398,9 @@ feature-local adapters to `SyncService`.
 - `image_gen_settings_codec.dart` — settings JSON + migration off the per-provider reference lists
 - `image_style_io.dart` — style-library JSON export / import
 - `image_gen_http.dart` — HTTP client for image generation APIs
+- `novelai_characters.dart` — character prompts of NovelAI V4 and later. A `|` in the prompt starts a character;
+  the appearance text of the character and the persona becomes a part of its own, or joins the one that names them.
+  It stays in the scene when the scene counts fewer people than that would make
 - Provider adapters: `routmy_image_provider.dart`, `openai_image_provider.dart` (also serves Electron Hub),
   `gemini_image_provider.dart`, `naistera_image_provider.dart`, `openrouter_image_provider.dart`,
   `a1111_image_provider.dart`, `novelai_image_provider.dart`, `comfyui_image_provider.dart`
