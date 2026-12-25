@@ -16,6 +16,7 @@ import '../../../core/utils/error_format.dart';
 import '../../../core/utils/id_generator.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
+import '../novelai_prompt.dart';
 import 'image_gen_dispatcher.dart';
 import 'image_prompt_builder.dart';
 import 'image_reference_collector.dart';
@@ -296,21 +297,28 @@ class ImageGenService {
     // Outside "as-is" the avatars travel without their caption: the
     // descriptions are carried by the prompt block instead, so leaving them on
     // the images would send each one twice.
-    final references = descriptionsMode == CharacterDescriptionsMode.asIs
+    //
+    // NovelAI gets no captions at all: whatever a service that resells it
+    // does with them, they can only end up drawn.
+    final references = drawsWithNovelAI(settings)
+        ? [
+            for (final ref in collected) {...ref, 'description': ''},
+          ]
+        : descriptionsMode == CharacterDescriptionsMode.asIs
         ? collected
         : _withoutAvatarDescriptions(collected);
+    final lettering = promptAsksForLettering(prompt);
 
     var finalPrompt = buildFinalGenerationPrompt(
-      prompt: prompt,
+      prompt: drawsWithNovelAI(settings)
+          ? moveTagsBeforeDrawnText(prompt)
+          : prompt,
       tagStyle: tagStyle,
       settings: settings,
       references: references,
       // NovelAI parses the whole prompt as tags — the [STYLE: ...] wrapper
       // would reach the sampler verbatim.
-      wrapStyle:
-          !(settings.apiType == ImageGenApiType.novelai ||
-              (isNaistera &&
-                  NaisteraConstants.isNovelAIModel(settings.naisteraModel))),
+      wrapStyle: !drawsWithNovelAI(settings),
     );
     final charDescription = _appearanceOf(
       character?.name,
@@ -336,30 +344,44 @@ class ImageGenService {
         ? userDescription
         : '';
 
+    // NovelAI draws whatever follows a `Text:` line, so for it the appearance
+    // joins the scene tags instead of closing the prompt.
+    final plainAppearance = providerTakesPlainAppearanceText(settings);
+    String withAppearance(String block) => plainAppearance
+        ? addNovelAITags(finalPrompt, block)
+        : addReferenceNotes(finalPrompt, block, lettering: lettering);
+    final scene = finalPrompt;
+
     if (isNaistera && settings.sendRefDescriptions && !sendAppearanceText) {
-      finalPrompt = appendPromptBlock(
-        finalPrompt,
-        buildCharacterDescriptionPromptBlock(
-          mode: descriptionsMode,
-          references: references,
-          charDescription: charDescription,
-          userDescription: userDescription,
-        ),
+      final block = buildCharacterDescriptionPromptBlock(
+        mode: descriptionsMode,
+        references: references,
+        charDescription: charDescription,
+        userDescription: userDescription,
+        plain: plainAppearance,
       );
+      // Character-prompt lines are sections of their own and go last.
+      finalPrompt = descriptionsMode == CharacterDescriptionsMode.asIs
+          ? withAppearance(block)
+          : appendPromptBlock(finalPrompt, block);
     } else if (sendAppearanceText) {
       // Models without reference support — and an explicit "text description"
       // choice on a model that has them — carry the character card's
       // appearance in the prompt instead of as an image.
-      finalPrompt = appendPromptBlock(
-        finalPrompt,
+      finalPrompt = withAppearance(
         buildCharacterDescriptionPromptBlock(
           mode: CharacterDescriptionsMode.asIs,
           references: references,
           charDescription: charDescription,
           userDescription: userAppearanceText,
-          plain: providerTakesPlainAppearanceText(settings),
+          plain: plainAppearance,
         ),
       );
+    }
+    if (lettering &&
+        providerReadsReferenceText(settings) &&
+        (references.isNotEmpty || finalPrompt != scene)) {
+      finalPrompt = '$referenceNotesNotLettering\n\n$finalPrompt';
     }
     finalPrompt = withReferenceInstruction(
       finalPrompt,
