@@ -28,6 +28,7 @@ import '../../../shared/widgets/sheet_view.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
 import '../image_gen_provider.dart';
+import '../image_gen_services.dart';
 import '../services/image_gen_connection_service.dart';
 import '../services/naistera_image_provider.dart';
 import '../services/tensor_art_image_provider.dart';
@@ -169,14 +170,52 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
     );
   }
 
-  void _openApiTypeSelector() {
+  String _providerLabel(String provider) =>
+      ImageGenProvider.labels[provider] ?? 'provider_custom'.tr();
+
+  void _openProviderSelector() {
+    final current = _settings.provider;
+    GlazeBottomSheet.show<void>(
+      context,
+      title: 'settings_provider'.tr(),
+      items: [
+        for (final provider in ImageGenProvider.all)
+          BottomSheetItem(
+            label: _providerLabel(provider),
+            hint: provider == ImageGenProvider.custom
+                ? 'imggen_provider_custom_hint'.tr()
+                : null,
+            icon: provider == current ? Icons.check : null,
+            iconColor: context.cs.primary,
+            onTap: () {
+              Navigator.of(context, rootNavigator: true).pop();
+              _switchService(_settings.withProvider(provider));
+            },
+          ),
+      ],
+    );
+  }
+
+  void _openProtocolSelector() {
     _showOptions<ImageGenApiType>(
-      title: 'imggen_api_type'.tr(),
-      items: ImageGenApiType.values,
+      title: 'settings_protocol'.tr(),
+      items: [
+        ...ImageGenProvider.customProtocols,
+        // Reached only from settings saved with an address of their own for
+        // a protocol that is not offered any more.
+        if (!ImageGenProvider.customProtocols.contains(_settings.apiType))
+          _settings.apiType,
+      ],
       labelBuilder: (t) => t.label,
       isSelected: (t) => _settings.apiType == t,
-      onSelected: (t) => _update(_settings.copyWith(apiType: t)),
+      onSelected: (t) => _switchService(_settings.withCustomProtocol(t)),
     );
+  }
+
+  void _switchService(ImageGenSettings next) {
+    // An error about the service being left says nothing about the new one.
+    _modelFetchError = '';
+    _update(next);
   }
 
   @override
@@ -184,7 +223,9 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
     if (!_loaded) {
       final stored = ref.watch(imageGenSettingsProvider).value;
       if (stored == null) return _buildLoading();
-      _settings = stored;
+      // Pinned before the first edit: typing an official address under Custom
+      // must not turn it into that provider halfway through.
+      _settings = stored.copyWith(providerId: stored.provider);
       _loaded = true;
     }
     final s = _settings;
@@ -278,7 +319,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
                 status: _connectionStatus,
                 errorMessage: _connectionError,
                 onRetry: _checkConnection,
-                child: _buildPresetSelector(s.apiType),
+                child: const SizedBox.shrink(),
               ),
             ),
             // Right under the provider row, not under the Model group: the
@@ -295,11 +336,31 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
                 charId: character?.id,
                 personaId: persona?.id,
               ),
+            // Keyed by service: a field still in focus keeps its text, and
+            // would carry one service's key over to the next.
             MenuGroup(
+              key: ValueKey('connection-${s.serviceId}'),
               header: 'imggen_connection'.tr(),
-              items: _buildConnectionFields(s),
+              items: [
+                MenuSelectorItem(
+                  label: 'settings_provider'.tr(),
+                  currentValue: _providerLabel(s.provider),
+                  onTap: _openProviderSelector,
+                ),
+                if (s.isCustomProvider)
+                  MenuSelectorItem(
+                    label: 'settings_protocol'.tr(),
+                    currentValue: s.apiType.label,
+                    onTap: _openProtocolSelector,
+                  ),
+                ..._buildConnectionFields(s),
+              ],
             ),
-            MenuGroup(header: 'Model', items: _buildModelFields(s)),
+            MenuGroup(
+              key: ValueKey('model-${s.serviceId}'),
+              header: 'Model',
+              items: _buildModelFields(s),
+            ),
             MenuGroup(
               header: 'imggen_generation'.tr(),
               items: [
@@ -357,43 +418,6 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
                   ),
                 ),
               ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// The API-type pill. Sits left of the connection-status badge, mirroring
-  /// the preset pill in the API settings screen.
-  Widget _buildPresetSelector(ImageGenApiType selected) {
-    return InkWell(
-      mouseCursor: SystemMouseCursors.click,
-      onTap: _openApiTypeSelector,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: context.cs.primary.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: context.cs.primary.withValues(alpha: 0.2)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              selected.label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: context.cs.primary,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 20,
-              color: context.cs.primary,
             ),
           ],
         ),

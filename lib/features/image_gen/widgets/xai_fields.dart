@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/menu_group.dart';
 import '../image_gen_models.dart';
+import '../image_gen_services.dart';
 import 'model_fields.dart';
 import 'rows.dart' as rows;
 
-/// Connection-field rows for xAI Imagine. The endpoint is optional — empty
-/// falls back to `https://api.x.ai`, so an xAI-compatible proxy can be pointed
-/// at without any other change.
+/// Connection-field rows for xAI Imagine. The address is only asked for under
+/// Custom, for xAI-compatible proxies.
 List<Widget> buildXaiConnectionFields(
   ImageGenSettings s,
   ValueChanged<ImageGenSettings> onUpdate,
@@ -21,12 +21,13 @@ List<Widget> buildXaiConnectionFields(
       hint: 'xai-...',
       onChanged: (v) => onUpdate(s.copyWith(xai: s.xai.copyWith(apiKey: v))),
     ),
-    rows.ImageGenTextFieldItem(
-      label: 'imggen_endpoint'.tr(),
-      value: s.xai.endpoint,
-      hint: XaiConstants.defaultEndpoint,
-      onChanged: (v) => onUpdate(s.copyWith(xai: s.xai.copyWith(endpoint: v))),
-    ),
+    if (s.isCustomProvider)
+      rows.ImageGenTextFieldItem(
+        label: 'imggen_endpoint'.tr(),
+        value: s.xai.endpoint,
+        hint: XaiConstants.defaultEndpoint,
+        onChanged: (v) => onUpdate(s.copyWith(xai: s.xai.copyWith(endpoint: v))),
+      ),
   ];
 }
 

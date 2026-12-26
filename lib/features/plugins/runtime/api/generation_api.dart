@@ -16,8 +16,8 @@ import '../../../../core/state/persona_resolution.dart';
 import '../../../../core/utils/error_format.dart';
 import '../../../../core/utils/id_generator.dart';
 import '../../../chat/chat_provider.dart';
-import '../../../image_gen/image_gen_models.dart';
 import '../../../image_gen/image_gen_provider.dart';
+import '../../../image_gen/image_gen_services.dart';
 import '../../../settings/api_list_provider.dart';
 import '../../models/plugin_manifest.dart';
 import '../../models/plugin_settings_schema.dart';
@@ -223,10 +223,8 @@ Future<Object?> _image(PluginCall c) async {
   var settings = await c.ref.read(imageGenSettingsProvider.future);
   // The preset's image service; an unknown name (a newer Glaze's) follows
   // the image settings.
-  final provider = ImageGenApiType.values
-      .where((t) => t.name == preset.provider)
-      .firstOrNull;
-  if (provider != null) settings = settings.copyWith(apiType: provider);
+  final serviceId = settings.serviceIdFor(preset.provider);
+  if (serviceId != null) settings = settings.withService(serviceId);
   // The preset's style: follow the image settings (empty), force none, or
   // draw in a named one of the library.
   if (preset.style == kPluginNoImageStyle) {

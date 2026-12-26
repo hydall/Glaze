@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/menu_group.dart';
 import '../image_gen_models.dart';
+import '../image_gen_services.dart';
 import 'model_fields.dart';
 import 'rows.dart' as rows;
 
@@ -216,13 +217,14 @@ List<Widget> buildNovelAiConnectionFields(
       onChanged: (v) =>
           onUpdate(s.copyWith(novelai: s.novelai.copyWith(neverSpendAnlas: v))),
     ),
-    rows.ImageGenTextFieldItem(
-      label: 'imggen_endpoint'.tr(),
-      value: s.novelai.endpoint,
-      hint: NovelAIConstants.defaultEndpoint,
-      onChanged: (v) =>
-          onUpdate(s.copyWith(novelai: s.novelai.copyWith(endpoint: v))),
-    ),
+    if (s.isCustomProvider)
+      rows.ImageGenTextFieldItem(
+        label: 'imggen_endpoint'.tr(),
+        value: s.novelai.endpoint,
+        hint: NovelAIConstants.defaultEndpoint,
+        onChanged: (v) =>
+            onUpdate(s.copyWith(novelai: s.novelai.copyWith(endpoint: v))),
+      ),
   ];
 }
 

@@ -19,6 +19,10 @@ class ImageGenSettingsCodec {
     'enabled': s.enabled,
     'concurrentGeneration': s.concurrentGeneration,
     'apiType': s.apiType.name,
+    'providerId': s.providerId,
+    'connections': s.connections.map(
+      (id, connection) => MapEntry(id, _connectionToJson(connection)),
+    ),
     'useSameEndpoint': s.useSameEndpoint,
     'customEndpoint': s.customEndpoint,
     'customApiKey': s.customApiKey,
@@ -76,6 +80,8 @@ class ImageGenSettingsCodec {
     enabled: castBool(m['enabled'], false),
     concurrentGeneration: castBool(m['concurrentGeneration'], false),
     apiType: parseApiType(m['apiType'] as String?),
+    providerId: m['providerId'] as String? ?? '',
+    connections: _connectionsFromJson(m['connections']),
     useSameEndpoint: castBool(m['useSameEndpoint'], true),
     customEndpoint: m['customEndpoint'] as String? ?? '',
     customApiKey: m['customApiKey'] as String? ?? '',
@@ -310,6 +316,30 @@ class ImageGenSettingsCodec {
     }
     return styles;
   }
+
+  // ─── Connections of other services ───────────────────────────────────────
+
+  static Map<String, dynamic> _connectionToJson(ImageGenConnection c) => {
+    'endpoint': c.endpoint,
+    'apiKey': c.apiKey,
+    'model': c.model,
+    'useSameEndpoint': c.useSameEndpoint,
+    'googleKeyHeader': c.googleKeyHeader,
+  };
+
+  static Map<String, ImageGenConnection> _connectionsFromJson(dynamic value) =>
+      {
+        if (value is Map)
+          for (final MapEntry(:key, value: c) in value.entries)
+            if (key is String && c is Map)
+              key: ImageGenConnection(
+                endpoint: c['endpoint'] as String? ?? '',
+                apiKey: c['apiKey'] as String? ?? '',
+                model: c['model'] as String? ?? '',
+                useSameEndpoint: castBool(c['useSameEndpoint'], false),
+                googleKeyHeader: castBool(c['googleKeyHeader'], false),
+              ),
+      };
 
   // ─── Provider sub-settings ───────────────────────────────────────────────
 
