@@ -334,6 +334,9 @@ class ChatBridgeController {
   /// execution.
   void Function()? onMessageScriptBlocked;
   void Function(String url)? onLinkClick;
+
+  /// A message's own code asked for [url] to be opened.
+  void Function(String url)? onScriptLink;
   void Function(String url)? onImageClick;
   void Function(String src)? onImgDownload;
   void Function(String id, bool isUser, bool isSystem, String content)?
@@ -716,6 +719,8 @@ class ChatBridgeController {
     switch (name) {
       case 'onLinkClick':
         onLinkClick?.call(s);
+      case 'onScriptLink':
+        onScriptLink?.call(s);
       case 'onImageClick':
         onImageClick?.call(s);
       case 'onImgDownload':

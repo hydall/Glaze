@@ -327,6 +327,8 @@
   "label_first_message_n": "Первое сообщение #{}",
   "label_mes_example": "Примеры диалогов",
   "placeholder_greeting": "Приветствие...",
+  "script_link_title": "Открыть ссылку?",
+  "script_link_open": "Открыть",
   "btn_cancel": "Отмена",
   "section_block_params": "Параметры блока",
   "label_role": "Роль",
