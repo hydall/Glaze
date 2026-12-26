@@ -87,6 +87,7 @@ List<Widget> buildNaisteraModelFields(
         value: s.naisteraNegativePrompt,
         hint: 'lowres, bad anatomy',
         clearable: true,
+        maxLines: 6,
         onChanged: (v) => onUpdate(s.copyWith(naisteraNegativePrompt: v)),
       ),
     ...buildNaisteraGenerationFields(

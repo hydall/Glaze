@@ -200,6 +200,7 @@ List<Widget> buildComfyUiModelFields(
       value: config.negativePrompt,
       hint: 'lowres, bad anatomy',
       clearable: true,
+      maxLines: 6,
       onChanged: (v) => update(config.copyWith(negativePrompt: v)),
     ),
   ];

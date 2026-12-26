@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -427,7 +428,17 @@ class InfoBlockService {
       );
     } catch (e) {
       if (cancelToken?.isCancelled == true) return (content: null, error: null);
-      return (content: null, error: formatError(e));
+      // Some local servers answer with no model named, so an empty one is not
+      // stopped beforehand; a refusal then says where to pick it.
+      final noModel = [
+        blockConfig.model,
+        preset?.apiModel ?? '',
+        apiConfig.model,
+      ].every((model) => model.trim().isEmpty);
+      final hint = noModel
+          ? '\n${'ext_block_no_model'.tr(namedArgs: {'name': apiConfig.name})}'
+          : '';
+      return (content: null, error: '${formatError(e)}$hint');
     }
 
     if (cancelToken?.isCancelled == true) return (content: null, error: null);

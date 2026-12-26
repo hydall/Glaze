@@ -1403,6 +1403,7 @@
   "imggen_size_custom": "Свой размер",
   "imggen_width": "Ширина",
   "imggen_height": "Высота",
+  "ext_block_no_model": "В подключении «{name}» не выбрана модель. Выбери её там или в пресете блоков.",
   "imggen_no_models": "Модели генерации не найдены",
   "imggen_naistera_uc_desc": "Готовый негатив NovelAI, добавляется перед вашим",
   "imggen_naistera_hint": "Узнать о Naistera",

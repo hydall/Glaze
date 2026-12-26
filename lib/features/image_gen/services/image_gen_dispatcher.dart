@@ -8,6 +8,7 @@ import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
 import 'a1111_image_provider.dart';
 import 'comfyui_image_provider.dart';
+import 'ddt_novelai_image_provider.dart';
 import 'gemini_image_provider.dart';
 import 'image_prompt_builder.dart';
 import 'naistera_image_provider.dart';
@@ -270,6 +271,26 @@ class ImageGenDispatcher {
     final model = settings.customModel.isEmpty
         ? 'dall-e-3'
         : settings.customModel;
+
+    if (DdtNovelAIImageProvider.handles(endpoint, model)) {
+      return DdtNovelAIImageProvider().generate(
+        endpoint: endpoint,
+        apiKey: apiKey,
+        model: model,
+        prompt: prompt,
+        size:
+            NovelAIConstants.sizeForAspect(instructionAspectRatio) ??
+            NovelAIConstants.sizeWithinLimit(
+              _effectiveSize(
+                settings.openaiSize,
+                settings.openaiCustomWidth,
+                settings.openaiCustomHeight,
+              ),
+            ),
+        negativePrompt: resolveEffectiveNegativePrompt('', settings),
+        cancelToken: cancelToken,
+      );
+    }
 
     return OpenaiImageProvider().generate(
       endpoint: endpoint,

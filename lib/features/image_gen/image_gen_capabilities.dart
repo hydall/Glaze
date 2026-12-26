@@ -279,6 +279,9 @@ bool isLocalDiffusion(ImageGenApiType type) =>
 int providerMaxReferences(ImageGenSettings settings) {
   switch (settings.apiType) {
     case ImageGenApiType.openai:
+      // Resold NovelAI models take no references over the images API: at most
+      // they redraw the picture, which is not what an avatar is sent for.
+      if (isNovelAIModelId(settings.customModel)) return 0;
       return openAiMaxReferences(
         classifyOpenAiImageModel(settings.customModel),
       );
