@@ -1392,6 +1392,7 @@
   "imggen_size_custom": "Custom",
   "imggen_width": "Width",
   "imggen_height": "Height",
+  "ext_block_no_model": "No model is chosen in the connection \"{name}\". Pick one there or in the block preset.",
   "imggen_no_models": "No image models found",
   "imggen_naistera_uc_desc": "NovelAI's ready-made negative prompt, added in front of yours",
   "imggen_naistera_hint": "Learn about Naistera",

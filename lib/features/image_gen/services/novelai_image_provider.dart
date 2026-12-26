@@ -56,6 +56,12 @@ class NovelAIImageProvider {
         NovelAIConstants.sizeForAspect(instructionAspectRatio) ??
         (settings.width, settings.height);
 
+    // Services with NovelAI's API (AniworldAI) let V5 pick neither and refuse
+    // the request that tries.
+    final resold =
+        NovelAIConstants.isV5(model) &&
+        !NovelAIConstants.isOfficialEndpoint(settings.endpoint);
+
     final parameters = <String, dynamic>{
       'params_version': NovelAIConstants.isV5(model) ? 4 : 3,
       'width': size.$1.clamp(64, 1600),
@@ -68,7 +74,7 @@ class NovelAIImageProvider {
       'qualityToggle': quality,
       'dynamic_thresholding': false,
       'cfg_rescale': settings.cfgRescale.clamp(0, 1),
-      'noise_schedule': settings.noiseSchedule,
+      if (!resold) 'noise_schedule': settings.noiseSchedule,
       'seed': settings.seed < 0 ? Random().nextInt(0xFFFFFFFF) : settings.seed,
       'negative_prompt': negative,
       'legacy': false,
@@ -87,7 +93,7 @@ class NovelAIImageProvider {
             'enabled': true,
           },
       ],
-      if (settings.varietyBoost) 'skip_cfg_above_sigma': 58,
+      if (settings.varietyBoost && !resold) 'skip_cfg_above_sigma': 58,
     };
 
     if (isV4) {

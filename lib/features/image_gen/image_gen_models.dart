@@ -88,7 +88,7 @@ abstract class NaisteraModelInfo with _$NaisteraModelInfo {
   }) = _NaisteraModelInfo;
 }
 
-/// Sampling choices for the NovelAI models Naistera resells. A null number and
+/// Sampling choices for a NovelAI model another service resells. A null number and
 /// an empty sampler leave the value to the service.
 @freezed
 abstract class NaisteraGenerationSettings with _$NaisteraGenerationSettings {
@@ -474,6 +474,11 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     @Default([]) List<NaisteraModelInfo> naisteraModels,
     @Default(CharacterDescriptionsMode.asIs)
     CharacterDescriptionsMode naisteraCharacterDescriptionsMode,
+
+    /// For a NovelAI model picked under OpenAI or rout.my, see [ResoldNovelAI].
+    @Default(NaisteraGenerationSettings())
+    NaisteraGenerationSettings resoldNovelAI,
+    @Default('') String resoldNovelAINegative,
     @Default('') String routmyApiKey,
     @Default('google/gemini-3.1-flash-image-preview') String routmyModel,
     @Default('1:1') String routmyAspectRatio,

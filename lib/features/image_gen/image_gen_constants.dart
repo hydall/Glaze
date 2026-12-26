@@ -238,8 +238,13 @@ class NaisteraConstants {
   /// Adds NovelAI's quality tags to the scene, ahead of the character lines
   /// (`\| ...`) and of a `Text:` line: NovelAI draws whatever follows that one.
   /// `no text` stays out when the prompt asks for text.
-  static String withQualityTags(String prompt, String? model) {
-    var tags = NovelAIConstants.qualityTagsFor(novelAIModelFor(model));
+  static String withQualityTags(String prompt, String? model) => addSceneTags(
+    prompt,
+    NovelAIConstants.qualityTagsFor(novelAIModelFor(model)),
+  );
+
+  static String addSceneTags(String prompt, String qualityTags) {
+    var tags = qualityTags;
     if (RegExp(r'\btext\s*:', caseSensitive: false).hasMatch(prompt)) {
       tags = tags.split(', ').where((tag) => tag != 'no text').join(', ');
     }
@@ -859,9 +864,28 @@ class NovelAIConstants {
     return trimmed.isEmpty ? defaultModel : trimmed;
   }
 
+  /// [size] (`WIDTHxHEIGHT`) when it is no larger than a megapixel, the limit
+  /// of the services that resell NovelAI; otherwise the preset of that shape.
+  static (int, int) sizeWithinLimit(String size) {
+    final match = RegExp(r'^\s*(\d+)x(\d+)\s*$').firstMatch(size);
+    if (match == null) return (832, 1216);
+    final (width, height) = (
+      int.parse(match.group(1)!),
+      int.parse(match.group(2)!),
+    );
+    if (width * height <= freeMaxPixels) return (width, height);
+    if (width == height) return (1024, 1024);
+    return width > height ? (1216, 832) : (832, 1216);
+  }
+
   static String normalizeEndpoint(String? endpoint) {
     final trimmed = (endpoint ?? '').trim().replaceFirst(RegExp(r'/+$'), '');
     return trimmed.isEmpty ? defaultEndpoint : trimmed;
+  }
+
+  static bool isOfficialEndpoint(String? endpoint) {
+    final host = Uri.tryParse(normalizeEndpoint(endpoint))?.host ?? '';
+    return host == 'novelai.net' || host.endsWith('.novelai.net');
   }
 
   /// V4 / V4.5 / V5 models take the structured `v4_prompt` instead of a plain

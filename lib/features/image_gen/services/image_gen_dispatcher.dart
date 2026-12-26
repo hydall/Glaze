@@ -6,8 +6,10 @@ import '../../../core/llm/transport/llm_capture_context.dart';
 import '../../../core/llm/transport/llm_request_capture.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
+import '../resold_novelai.dart';
 import 'a1111_image_provider.dart';
 import 'comfyui_image_provider.dart';
+import 'ddt_novelai_image_provider.dart';
 import 'gemini_image_provider.dart';
 import 'image_prompt_builder.dart';
 import 'naistera_image_provider.dart';
@@ -271,23 +273,52 @@ class ImageGenDispatcher {
         ? 'dall-e-3'
         : settings.customModel;
 
-    return OpenaiImageProvider().generate(
-      endpoint: endpoint,
-      apiKey: apiKey,
-      model: model,
-      prompt: prompt,
-      // The configured size wins; a per-tag aspect ratio maps to the size the
-      // model family understands.
-      size:
-          _sizeForAspect(instructionAspectRatio, model) ??
-          _effectiveSize(
-            settings.openaiSize,
-            settings.openaiCustomWidth,
-            settings.openaiCustomHeight,
-          ),
-      quality: settings.openaiQuality,
-      referenceImages: _imagesOf(references),
-      cancelToken: cancelToken,
+    final resold = ResoldNovelAI.of(settings, chatEndpoint: endpoint);
+    if (DdtNovelAIImageProvider.handles(endpoint, model)) {
+      return DdtNovelAIImageProvider().generate(
+        endpoint: endpoint,
+        apiKey: apiKey,
+        model: model,
+        prompt: prompt,
+        size:
+            NovelAIConstants.sizeForAspect(instructionAspectRatio) ??
+            NovelAIConstants.sizeWithinLimit(
+              _effectiveSize(
+                settings.openaiSize,
+                settings.openaiCustomWidth,
+                settings.openaiCustomHeight,
+              ),
+            ),
+        negativePrompt: resold?.negativePrompt(settings) ?? '',
+        cancelToken: cancelToken,
+      );
+    }
+
+    return _withNovelAIFields(
+      settings,
+      resold,
+      prompt,
+      (text, fields) => OpenaiImageProvider().generate(
+        endpoint: endpoint,
+        apiKey: apiKey,
+        model: model,
+        prompt: text,
+        // The configured size wins; a per-tag aspect ratio maps to the size the
+        // model family understands.
+        size:
+            (resold == null
+                ? _sizeForAspect(instructionAspectRatio, model)
+                : _novelAISizeForAspect(instructionAspectRatio)) ??
+            _effectiveSize(
+              settings.openaiSize,
+              settings.openaiCustomWidth,
+              settings.openaiCustomHeight,
+            ),
+        quality: settings.openaiQuality,
+        referenceImages: _imagesOf(references),
+        novelAIFields: fields,
+        cancelToken: cancelToken,
+      ),
     );
   }
 
@@ -474,31 +505,72 @@ class ImageGenDispatcher {
     }
 
     final images = _imagesOf(references);
-    return RoutmyImageProvider(baseUrl: settings.routmyMirror.baseUrl).generate(
-      apiKey: settings.routmyApiKey,
-      model: settings.routmyModel,
-      // rout.my sends references without captions — name them in the prompt,
-      // unless the model would draw the labels.
-      prompt: providerReadsReferenceText(settings)
-          ? imagePromptWithReferenceLabels(prompt, references)
-          : prompt,
-      aspectRatio: _validOverride(
-        instructionAspectRatio,
-        RoutMyConstants.aspectRatios,
-        settings.routmyAspectRatio,
+    final resold = ResoldNovelAI.of(settings);
+    return _withNovelAIFields(
+      settings,
+      resold,
+      prompt,
+      (
+        text,
+        fields,
+      ) => RoutmyImageProvider(baseUrl: settings.routmyMirror.baseUrl).generate(
+        apiKey: settings.routmyApiKey,
+        model: settings.routmyModel,
+        // rout.my sends references without captions — name them in the prompt,
+        // unless the model would draw the labels.
+        prompt: providerReadsReferenceText(settings)
+            ? imagePromptWithReferenceLabels(prompt, references)
+            : text,
+        novelAIFields: fields,
+        aspectRatio: _validOverride(
+          instructionAspectRatio,
+          RoutMyConstants.aspectRatios,
+          settings.routmyAspectRatio,
+        ),
+        imageSize: _resolveSize(
+          override: instructionImageSize,
+          allowed: RoutMyConstants.imageSizes,
+          configured: settings.routmyImageSize,
+          width: settings.routmyCustomWidth,
+          height: settings.routmyCustomHeight,
+        ),
+        quality: settings.routmyQuality,
+        referenceImages: images,
+        supportsReferences: settings.routmySupportsReferences,
+        cancelToken: cancelToken,
       ),
-      imageSize: _resolveSize(
-        override: instructionImageSize,
-        allowed: RoutMyConstants.imageSizes,
-        configured: settings.routmyImageSize,
-        width: settings.routmyCustomWidth,
-        height: settings.routmyCustomHeight,
-      ),
-      quality: settings.routmyQuality,
-      referenceImages: images,
-      supportsReferences: settings.routmySupportsReferences,
-      cancelToken: cancelToken,
     );
+  }
+
+  /// Draws with the NovelAI fields of [resold]. A service that refuses them is
+  /// asked again without, unless the user set some of them: a chosen setting is
+  /// not dropped silently.
+  static Future<Uint8List> _withNovelAIFields(
+    ImageGenSettings settings,
+    ResoldNovelAI? resold,
+    String prompt,
+    Future<Uint8List> Function(String prompt, Map<String, Object> fields) draw,
+  ) async {
+    final (text, fields) =
+        resold?.request(settings, prompt) ?? (prompt, const <String, Object>{});
+    try {
+      return await draw(text, fields);
+    } on DioException catch (e) {
+      final chosen =
+          settings.resoldNovelAI != const NaisteraGenerationSettings() ||
+          settings.resoldNovelAINegative.trim().isNotEmpty;
+      if (fields.isEmpty ||
+          chosen ||
+          !const [400, 422].contains(e.response?.statusCode)) {
+        rethrow;
+      }
+      return draw(prompt, const {});
+    }
+  }
+
+  static String? _novelAISizeForAspect(String? aspect) {
+    final size = NovelAIConstants.sizeForAspect(aspect);
+    return size == null ? null : '${size.$1}x${size.$2}';
   }
 
   /// `size` for a per-tag aspect ratio on the OpenAI images API, or null when

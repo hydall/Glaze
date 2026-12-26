@@ -3,24 +3,63 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/menu_group.dart';
 import '../image_gen_models.dart';
+import '../resold_novelai.dart';
 import 'model_fields.dart';
 import 'novelai_fields.dart';
 import 'rows.dart' as rows;
 
-/// Rows for the NovelAI models Naistera resells, named as in the NovelAI
-/// settings. Only what the selected model takes is shown; an empty field
-/// leaves the value to the service.
+/// Rows for the NovelAI models Naistera resells.
 List<Widget> buildNaisteraGenerationFields(
   ImageGenSettings s, {
   required ValueChanged<ImageGenSettings> onUpdate,
   required ShowOptionsCallback showOptions,
 }) {
   if (!NaisteraConstants.isNovelAIModel(s.naisteraModel)) return const [];
-  final config = s.naisteraGeneration;
-  final rules = s.naisteraGenerationRules;
-  void update(NaisteraGenerationSettings next) =>
-      onUpdate(s.copyWith(naisteraGeneration: next));
+  return _generationFields(
+    config: s.naisteraGeneration,
+    rules: s.naisteraGenerationRules,
+    takesNegative: s.naisteraSupportsNegativePrompt,
+    qualityTagsOf: NaisteraConstants.novelAIModelFor(s.naisteraModel),
+    update: (next) => onUpdate(s.copyWith(naisteraGeneration: next)),
+    showOptions: showOptions,
+  );
+}
 
+/// Rows for a NovelAI model picked under OpenAI or rout.my.
+List<Widget> buildResoldNovelAIFields(
+  ImageGenSettings s,
+  ResoldNovelAI resold, {
+  required ValueChanged<ImageGenSettings> onUpdate,
+  required ShowOptionsCallback showOptions,
+}) => [
+  rows.ImageGenTextFieldItem(
+    label: 'Negative prompt',
+    value: s.resoldNovelAINegative,
+    hint: 'lowres, bad anatomy',
+    clearable: true,
+    maxLines: 6,
+    onChanged: (v) => onUpdate(s.copyWith(resoldNovelAINegative: v)),
+  ),
+  ..._generationFields(
+    config: s.resoldNovelAI,
+    rules: resold.rules,
+    takesNegative: true,
+    qualityTagsOf: resold.takesQualityTags ? resold.model : null,
+    update: (next) => onUpdate(s.copyWith(resoldNovelAI: next)),
+    showOptions: showOptions,
+  ),
+];
+
+/// Named as in the NovelAI settings. Only what the selected model takes is
+/// shown; an empty field leaves the value to the service.
+List<Widget> _generationFields({
+  required NaisteraGenerationSettings config,
+  required NaisteraGenerationRules? rules,
+  required bool takesNegative,
+  required String? qualityTagsOf,
+  required ValueChanged<NaisteraGenerationSettings> update,
+  required ShowOptionsCallback showOptions,
+}) {
   Widget number(
     String label,
     NaisteraRange range,
@@ -79,7 +118,7 @@ List<Widget> buildNaisteraGenerationFields(
         config.cfgRescale,
         (v) => update(config.copyWith(cfgRescale: v)),
       ),
-    if (s.naisteraSupportsNegativePrompt)
+    if (takesNegative)
       MenuSelectorItem(
         label: 'Undesired content',
         description: 'imggen_naistera_uc_desc'.tr(),
@@ -95,14 +134,13 @@ List<Widget> buildNaisteraGenerationFields(
           onSelected: (id) => update(config.copyWith(ucPreset: id)),
         ),
       ),
-    MenuSwitchItem(
-      label: 'Add quality tags',
-      description: NovelAIConstants.qualityTagsFor(
-        NaisteraConstants.novelAIModelFor(s.naisteraModel),
+    if (qualityTagsOf != null)
+      MenuSwitchItem(
+        label: 'Add quality tags',
+        description: NovelAIConstants.qualityTagsFor(qualityTagsOf),
+        value: config.qualityTags,
+        onChanged: (v) => update(config.copyWith(qualityTags: v)),
       ),
-      value: config.qualityTags,
-      onChanged: (v) => update(config.copyWith(qualityTags: v)),
-    ),
   ];
 }
 
