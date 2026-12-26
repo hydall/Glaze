@@ -102,6 +102,42 @@ void main() {
     expect(find.text('imggen_send_user_avatar'), findsNothing);
   });
 
+  testWidgets('a named provider asks for a key, Custom for the rest', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      settings: const ImageGenSettings(
+        useSameEndpoint: false,
+        customEndpoint: 'https://proxy.example/v1',
+        customApiKey: 'proxy-key',
+      ),
+    );
+    Finder key(String text) => find.byWidgetPredicate(
+      (w) => w is EditableText && w.controller.text == text,
+    );
+    expect(find.text('settings_protocol'), findsOneWidget);
+    expect(find.text('imggen_endpoint'), findsOneWidget);
+
+    // Left in focus: the field must not carry its text to the next service.
+    await tester.tap(key('proxy-key'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('settings_provider'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Google AI Studio'));
+    await tester.pumpAndSettle();
+    expect(find.text('settings_protocol'), findsNothing);
+    expect(find.text('imggen_endpoint'), findsNothing);
+    expect(key('proxy-key'), findsNothing);
+    expect(saved().customApiKey, isEmpty);
+
+    await tester.tap(find.text('settings_provider'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('provider_custom'));
+    await tester.pumpAndSettle();
+    expect(key('proxy-key'), findsOneWidget);
+  });
+
   testWidgets('NovelAI asks before pictures are sent', (tester) async {
     await pump(
       tester,

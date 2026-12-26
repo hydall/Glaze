@@ -54,8 +54,9 @@ class PluginPresetValue {
   /// Model on [api] (`apiPreset`).
   final String model;
 
-  /// [ImageGenApiType] name the `imagePreset` draws with; empty follows the
-  /// image generation settings.
+  /// Image service id the `imagePreset` draws with (`ImageGenServices`); empty
+  /// follows the image generation settings. Older presets hold a bare
+  /// `ImageGenApiType` name.
   final String provider;
 
   /// Image style id (`imagePreset`), or [kPluginNoImageStyle].

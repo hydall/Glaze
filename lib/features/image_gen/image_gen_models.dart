@@ -8,6 +8,8 @@ export 'naistera_generation_rules.dart';
 
 part 'image_gen_models.freezed.dart';
 
+/// The API a request is written for. Which service it goes to is the
+/// provider's business, see `ImageGenProvider`.
 enum ImageGenApiType {
   openai,
   xai,
@@ -23,11 +25,11 @@ enum ImageGenApiType {
 }
 
 extension ImageGenApiTypeLabel on ImageGenApiType {
-  /// Provider name shown in the settings sheet.
+  /// Protocol name shown in the settings sheet.
   String get label => switch (this) {
-    ImageGenApiType.openai => 'OpenAI',
+    ImageGenApiType.openai => 'OpenAI (Images)',
     ImageGenApiType.xai => 'xAI Imagine',
-    ImageGenApiType.gemini => 'Gemini',
+    ImageGenApiType.gemini => 'Google Gemini',
     ImageGenApiType.naistera => 'Naistera',
     ImageGenApiType.routmy => 'rout.my',
     ImageGenApiType.openrouter => 'OpenRouter',
@@ -477,6 +479,26 @@ abstract class TensorArtImageSettings with _$TensorArtImageSettings {
   }
 }
 
+/// The address, key and model of a service that is not in use. The one in use
+/// lives in the fields of its protocol.
+@freezed
+abstract class ImageGenConnection with _$ImageGenConnection {
+  const factory ImageGenConnection({
+    @Default('') String endpoint,
+    @Default('') String apiKey,
+    @Default('') String model,
+
+    /// OpenAI and Gemini only, like [googleKeyHeader].
+    @Default(false) bool useSameEndpoint,
+    @Default(false) bool googleKeyHeader,
+  }) = _ImageGenConnection;
+
+  const ImageGenConnection._();
+
+  bool get isBlank =>
+      endpoint.trim().isEmpty && apiKey.trim().isEmpty && !useSameEndpoint;
+}
+
 @freezed
 abstract class ImageGenSettings with _$ImageGenSettings {
   const factory ImageGenSettings({
@@ -487,6 +509,13 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     /// from start to end before the next one starts.
     @Default(false) bool concurrentGeneration,
     @Default(ImageGenApiType.openai) ImageGenApiType apiType,
+
+    /// See `ImageGenProvider`. Empty in settings saved before providers
+    /// existed; read `provider` instead, which works it out.
+    @Default('') String providerId,
+
+    /// Connections of the services not in use, by service id.
+    @Default({}) Map<String, ImageGenConnection> connections,
     @Default(true) bool useSameEndpoint,
     @Default('') String customEndpoint,
     @Default('') String customApiKey,

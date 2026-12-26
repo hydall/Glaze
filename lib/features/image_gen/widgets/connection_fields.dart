@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/menu_group.dart';
 import '../image_gen_models.dart';
+import '../image_gen_services.dart';
 import 'rows.dart' as rows;
 
 /// Connection-field rows for the Naistera image-gen API.
@@ -83,9 +84,8 @@ List<Widget> buildRoutmyConnectionFields(
   ];
 }
 
-/// Connection-field rows for OpenRouter. The endpoint is optional — empty
-/// falls back to `https://openrouter.ai/api/v1`, so OpenRouter-compatible
-/// proxies can be pointed at without any other change.
+/// Connection-field rows for OpenRouter. The address is only asked for under
+/// Custom, for OpenRouter-compatible proxies.
 List<Widget> buildOpenRouterConnectionFields(
   ImageGenSettings s,
   ValueChanged<ImageGenSettings> onUpdate,
@@ -99,13 +99,14 @@ List<Widget> buildOpenRouterConnectionFields(
       onChanged: (v) =>
           onUpdate(s.copyWith(openrouter: s.openrouter.copyWith(apiKey: v))),
     ),
-    rows.ImageGenTextFieldItem(
-      label: 'imggen_endpoint'.tr(),
-      value: s.openrouter.endpoint,
-      hint: OpenRouterConstants.defaultEndpoint,
-      onChanged: (v) =>
-          onUpdate(s.copyWith(openrouter: s.openrouter.copyWith(endpoint: v))),
-    ),
+    if (s.isCustomProvider)
+      rows.ImageGenTextFieldItem(
+        label: 'imggen_endpoint'.tr(),
+        value: s.openrouter.endpoint,
+        hint: OpenRouterConstants.defaultEndpoint,
+        onChanged: (v) =>
+            onUpdate(s.copyWith(openrouter: s.openrouter.copyWith(endpoint: v))),
+      ),
   ];
 }
 
@@ -123,14 +124,15 @@ List<Widget> buildElectronHubConnectionFields(
       onChanged: (v) =>
           onUpdate(s.copyWith(electronhub: s.electronhub.copyWith(apiKey: v))),
     ),
-    rows.ImageGenTextFieldItem(
-      label: 'imggen_endpoint'.tr(),
-      value: s.electronhub.endpoint,
-      hint: ElectronHubConstants.defaultEndpoint,
-      onChanged: (v) => onUpdate(
-        s.copyWith(electronhub: s.electronhub.copyWith(endpoint: v)),
+    if (s.isCustomProvider)
+      rows.ImageGenTextFieldItem(
+        label: 'imggen_endpoint'.tr(),
+        value: s.electronhub.endpoint,
+        hint: ElectronHubConstants.defaultEndpoint,
+        onChanged: (v) => onUpdate(
+          s.copyWith(electronhub: s.electronhub.copyWith(endpoint: v)),
+        ),
       ),
-    ),
   ];
 }
 
@@ -159,13 +161,24 @@ List<Widget> buildA1111ConnectionFields(
   ];
 }
 
-/// Connection-field rows for the OpenAI-compatible path. If [useSame]
-/// is true only the "Use LLM API" switch is shown — no endpoint or
-/// key fields. Otherwise both endpoint URL and API key are visible.
+/// Connection-field rows for the OpenAI and Gemini protocols. At OpenAI and
+/// Google themselves that is the key alone. Under Custom the connection can be
+/// the chat's, or an address and a key of its own.
 List<Widget> buildOpenaiConnectionFields(
   ImageGenSettings s,
   ValueChanged<ImageGenSettings> onUpdate,
 ) {
+  if (!s.isCustomProvider) {
+    return [
+      rows.ImageGenTextFieldItem(
+        label: 'imggen_api_key'.tr(),
+        value: s.customApiKey,
+        obscure: true,
+        hint: s.apiType == ImageGenApiType.gemini ? 'AIza...' : 'sk-...',
+        onChanged: (v) => onUpdate(s.copyWith(customApiKey: v)),
+      ),
+    ];
+  }
   return [
     MenuSwitchItem(
       label: 'settings_use_llm_api'.tr(),
@@ -177,7 +190,7 @@ List<Widget> buildOpenaiConnectionFields(
       rows.ImageGenTextFieldItem(
         label: 'imggen_endpoint'.tr(),
         value: s.customEndpoint,
-        hint: 'https://api.openai.com/v1',
+        hint: 'https://your-endpoint.example',
         onChanged: (v) => onUpdate(s.copyWith(customEndpoint: v)),
       ),
       rows.ImageGenTextFieldItem(

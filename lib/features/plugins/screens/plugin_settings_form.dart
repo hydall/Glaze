@@ -8,6 +8,7 @@ import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../image_gen/image_gen_models.dart';
 import '../../image_gen/image_gen_provider.dart';
+import '../../image_gen/image_gen_services.dart';
 import '../../settings/widgets/api_slot_group.dart';
 import '../models/installed_plugin.dart';
 import '../models/plugin_settings_schema.dart';
@@ -239,12 +240,14 @@ class _ImageProviderRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final active = ref.watch(imageGenSettingsProvider).value?.apiType;
-    final picked = ImageGenApiType.values
-        .where((t) => t.name == provider)
-        .firstOrNull;
+    final settings = ref.watch(imageGenSettingsProvider).value;
+    String? label(String? serviceId) => serviceId == null
+        ? null
+        : ImageGenServices.serviceLabel(serviceId, 'provider_custom'.tr());
+    final active = label(settings?.serviceId);
+    final picked = settings?.serviceIdFor(provider);
     final follow = 'plugins_generation_provider_settings'.tr(
-      args: [active?.label ?? '—'],
+      args: [active ?? '—'],
     );
     void pick(String name) {
       onChanged(name);
@@ -254,7 +257,7 @@ class _ImageProviderRow extends ConsumerWidget {
     return MenuSelectorItem(
       label: 'plugins_generation_provider'.tr(),
       description: 'plugins_generation_provider_desc'.tr(),
-      currentValue: picked?.label ?? follow,
+      currentValue: label(picked) ?? follow,
       onReset: picked == null ? null : () => onChanged(''),
       onTap: () => GlazeBottomSheet.show<void>(
         context,
@@ -265,11 +268,11 @@ class _ImageProviderRow extends ConsumerWidget {
             icon: picked == null ? Icons.check_rounded : null,
             onTap: () => pick(''),
           ),
-          for (final t in ImageGenApiType.values)
+          for (final id in ImageGenServices.allServiceIds)
             BottomSheetItem(
-              label: t.label,
-              icon: picked == t ? Icons.check_rounded : null,
-              onTap: () => pick(t.name),
+              label: label(id)!,
+              icon: picked == id ? Icons.check_rounded : null,
+              onTap: () => pick(id),
             ),
         ],
       ),

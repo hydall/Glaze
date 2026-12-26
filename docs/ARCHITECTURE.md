@@ -1394,6 +1394,7 @@ feature-local adapters to `SyncService`.
 
 ### Files
 - `image_gen_service.dart` — orchestrates: builds the prompt, collects references, saves images
+- `image_gen_services.dart` — who draws: named providers (protocol + official address) and Custom with a protocol of its own, like `LlmProvider` for the chat. Requests still follow `apiType`; switching a service puts its address, key and model away in `connections` and takes out the next one's
 - `image_gen_dispatcher.dart` — routes a prepared request to the provider adapter of the active API type
 - `image_prompt_builder.dart` — style (a `[STYLE: …]` block, or plain leading tags for NovelAI and local Stable Diffusion), reference descriptions, reference instruction
 - `reference_matcher.dart` — alias / word-boundary matching of the reference library against a prompt

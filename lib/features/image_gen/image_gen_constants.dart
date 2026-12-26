@@ -343,6 +343,8 @@ class XaiConstants {
 }
 
 class OpenAIConstants {
+  static const String defaultEndpoint = 'https://api.openai.com/v1';
+
   static const sizes = ['1024x1024', '1792x1024', '1024x1792', '512x512'];
   static const qualities = ['standard', 'hd'];
 
@@ -360,6 +362,9 @@ class OpenAIConstants {
 }
 
 class GeminiConstants {
+  static const String defaultEndpoint =
+      'https://generativelanguage.googleapis.com';
+
   static const aspectRatios = [
     '1:1',
     '9:16',
