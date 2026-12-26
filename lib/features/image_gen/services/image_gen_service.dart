@@ -341,17 +341,23 @@ class ImageGenService {
     // Nothing at all about someone the user switched off by name.
     final charDescription = charPerson?.mode == ImagePersonMode.off
         ? ''
-        : settings.appearanceOf(
-            character?.name,
-            own: character?.appearance,
-            charId: character?.id,
+        : settings.appearanceForModel(
+            words: settings.appearanceOf(
+              character?.name,
+              own: character?.appearance,
+              charId: character?.id,
+            ),
+            tags: charPerson?.tags ?? '',
           );
     final userDescription = userPerson?.mode == ImagePersonMode.off
         ? ''
-        : settings.appearanceOf(
-            persona?.name,
-            own: userPerson?.appearance,
-            charId: character?.id,
+        : settings.appearanceForModel(
+            words: settings.appearanceOf(
+              persona?.name,
+              own: userPerson?.appearance,
+              charId: character?.id,
+            ),
+            tags: userPerson?.tags ?? '',
           );
 
     // NovelAI V4 and later take every person apart from the scene.
@@ -365,11 +371,13 @@ class ImageGenService {
     final pictured = {for (final ref in references) ref['source']};
     final charAsText =
         charMode == ImagePersonMode.text ||
+        charMode == ImagePersonMode.both ||
         (charMode == ImagePersonMode.image &&
             !isNaistera &&
             !pictured.contains('char'));
     final userAsText =
         userMode == ImagePersonMode.text ||
+        userMode == ImagePersonMode.both ||
         (userMode == ImagePersonMode.image &&
             (!isNaistera || charAsText) &&
             !pictured.contains('user'));
@@ -380,7 +388,12 @@ class ImageGenService {
 
     // NovelAI draws whatever follows a `Text:` line, so for it the appearance
     // joins the scene tags instead of closing the prompt.
-    final plainAppearance = providerTakesPlainAppearanceText(settings);
+    // Tags written for any other model of tags join them just the same.
+    final plainAppearance =
+        providerTakesPlainAppearanceText(settings) ||
+        (readsPromptAsTags(settings) &&
+            ((charAsText && (charPerson?.tags.trim() ?? '').isNotEmpty) ||
+                (userAsText && (userPerson?.tags.trim() ?? '').isNotEmpty)));
     String withAppearance(String block) => plainAppearance
         ? addNovelAITags(finalPrompt, block)
         : addReferenceNotes(finalPrompt, block, lettering: lettering);
@@ -405,7 +418,8 @@ class ImageGenService {
       finalPrompt = withAppearance(
         buildCharacterDescriptionPromptBlock(
           mode: CharacterDescriptionsMode.asIs,
-          references: references,
+          // Who needs text next to their pictures is settled above.
+          references: const [],
           charDescription: charAppearanceText,
           userDescription: userAppearanceText,
           plain: plainAppearance,

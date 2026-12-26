@@ -19,11 +19,13 @@ ImagePerson _alice({
   ImagePersonMode? mode,
   bool avatar = true,
   List<String> pictures = const [],
+  String tags = '',
 }) => ImagePerson(
   id: characterPersonId('c'),
   mode: mode,
   avatar: avatar,
   pictures: pictures,
+  tags: tags,
 );
 
 ImagePerson _bob(ImagePersonMode? mode, [String appearance = '']) =>
@@ -33,7 +35,12 @@ void main() {
   test('people and the scope of an entry survive saving', () {
     final saved = ImageGenSettings(
       people: [
-        _alice(mode: ImagePersonMode.image, avatar: false, pictures: ['a.png']),
+        _alice(
+          mode: ImagePersonMode.both,
+          avatar: false,
+          pictures: ['a.png'],
+          tags: '1girl',
+        ),
         _bob(null, 'grey coat'),
       ],
       references: const [
@@ -155,18 +162,29 @@ void main() {
   });
 
   group('text', () {
-    Future<String> promptFor(List<ImagePerson> people) async {
+    /// Everything the image service was sent, pictures left out.
+    Future<String> promptFor(
+      List<ImagePerson> people, {
+      ImageGenApiType type = ImageGenApiType.openai,
+      String model = 'gpt-image-1',
+    }) async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
       late String prompt;
       server.listen((request) async {
-        final body = await utf8.decoder.bind(request).join();
-        prompt = (jsonDecode(body) as Map)['prompt'] as String;
+        final body = await request.fold<List<int>>(
+          [],
+          (all, b) => all..addAll(b),
+        );
+        prompt = utf8.decode(body, allowMalformed: true);
         request.response
           ..headers.contentType = ContentType.json
           ..write(
             jsonEncode({
               'images': ['iVBORw0KGgo='],
+              'data': [
+                {'b64_json': 'iVBORw0KGgo='},
+              ],
             }),
           );
         await request.response.close();
@@ -176,7 +194,11 @@ void main() {
       ).generateImage(
         settings: ImageGenSettings(
           enabled: true,
-          apiType: ImageGenApiType.a1111,
+          apiType: type,
+          customEndpoint: 'http://127.0.0.1:${server.port}',
+          customApiKey: 'k',
+          useSameEndpoint: false,
+          customModel: model,
           a1111: A1111ImageSettings(
             endpoint: 'http://127.0.0.1:${server.port}',
           ),
@@ -205,6 +227,55 @@ void main() {
       ]);
       expect(persona, contains('- Bob: grey coat'));
       expect(persona, isNot(contains('red hair')));
+    });
+
+    test('tags go to models of tags, words to the rest', () async {
+      final people = [
+        _alice(mode: ImagePersonMode.text, tags: '1girl, ginger'),
+      ];
+      for (final (type, model) in [
+        (ImageGenApiType.a1111, ''),
+        (ImageGenApiType.openai, 'nai-diffusion-4-5-full'),
+        (ImageGenApiType.openai, 'wai-nsfw-illustrious'),
+      ]) {
+        final sent = await promptFor(people, type: type, model: model);
+        expect(sent, contains('1girl, ginger'), reason: model);
+        expect(sent, isNot(contains('red hair')), reason: model);
+        expect(sent, isNot(contains('Character descriptions')), reason: model);
+      }
+      for (final model in ['gpt-image-1', 'gemini-3-pro-image', 'flux-2-pro']) {
+        final sent = await promptFor(people, model: model);
+        expect(sent, contains('- Alice: red hair'), reason: model);
+        expect(sent, isNot(contains('ginger')), reason: model);
+      }
+    });
+
+    test('one of the two stands in for the other', () async {
+      expect(
+        await promptFor([
+          _alice(mode: ImagePersonMode.text),
+        ], type: ImageGenApiType.a1111),
+        contains('red hair'),
+      );
+      expect(
+        await promptFor([
+          _bob(ImagePersonMode.text).copyWith(tags: '1boy, scar'),
+        ]),
+        contains('- Bob: 1boy, scar'),
+      );
+    });
+
+    test('a description can go next to the pictures', () async {
+      final picture = File(
+        '${Directory.systemTemp.createTempSync('people').path}/a.png',
+      )..writeAsBytesSync([1, 2, 3]);
+      Future<String> sent(ImagePersonMode mode) => promptFor([
+        _alice(mode: mode, avatar: false, pictures: [picture.path]),
+      ]);
+      expect(await sent(ImagePersonMode.image), isNot(contains('red hair')));
+      final both = await sent(ImagePersonMode.both);
+      expect(both, contains('- Alice: red hair'));
+      expect(both, contains('name="image'));
     });
   });
 }

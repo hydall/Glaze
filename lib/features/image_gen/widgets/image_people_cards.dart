@@ -173,6 +173,10 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
         final next = withAppearance(latest, text);
         return text.trim().isEmpty ? next : chosen(next, ImagePersonMode.text);
       }),
+      onTagsChanged: (text) => _save(id, (latest) {
+        final next = latest.copyWith(tags: text);
+        return text.trim().isEmpty ? next : chosen(next, ImagePersonMode.text);
+      }),
       onAddPicture: () async {
         final image = await widget.pickImage(
           offerAvatar: !person.avatar && (avatarPath ?? '').isNotEmpty,

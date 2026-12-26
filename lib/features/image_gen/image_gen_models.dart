@@ -157,7 +157,16 @@ abstract class ReferenceImage with _$ReferenceImage {
 }
 
 /// How a person reaches the image model.
-enum ImagePersonMode { image, text, off }
+enum ImagePersonMode {
+  image,
+
+  /// Pictures with the appearance next to them.
+  both,
+  text,
+  off;
+
+  bool get sendsPictures => this == image || this == both;
+}
 
 /// What the image model is given about one character or persona. [id] comes
 /// from `characterPersonId` / `personaPersonId`.
@@ -171,6 +180,9 @@ abstract class ImagePerson with _$ImagePerson {
 
     /// Only for a persona. A character's is a field of its card.
     @Default('') String appearance,
+
+    /// The same appearance as tags, for models that read the prompt as tags.
+    @Default('') String tags,
 
     /// Whether the avatar is one of the pictures.
     @Default(true) bool avatar,

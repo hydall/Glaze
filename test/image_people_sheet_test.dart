@@ -137,7 +137,7 @@ void main() {
     await pump(tester);
     await tester.tap(find.text('Bob'));
     await tester.pumpAndSettle();
-    await tester.enterText(field('Bob'), 'grey coat');
+    await tester.enterText(field('Bob').first, 'grey coat');
     await tester.pump();
     expect(saved().people, [
       ImagePerson(
@@ -159,9 +159,22 @@ void main() {
     );
     await tester.tap(find.text('Bob'));
     await tester.pumpAndSettle();
-    await tester.enterText(field('Bob'), 'grey coat');
+    await tester.enterText(field('Bob').first, 'grey coat');
     await tester.pump();
     expect(saved().people.single.mode, ImagePersonMode.off);
+  });
+
+  testWidgets('tags are kept apart from the words', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Alice').last, '1girl, ginger');
+    await tester.pump(const Duration(seconds: 1));
+    expect(saved().people.single.tags, '1girl, ginger');
+    expect(
+      container.read(charactersProvider).value!.single.appearance,
+      'red hair',
+    );
   });
 
   testWidgets("the character's appearance goes to the card", (tester) async {
@@ -169,7 +182,7 @@ void main() {
     await tester.tap(find.text('Alice'));
     await tester.pumpAndSettle();
     expect(find.text('red hair'), findsOneWidget);
-    await tester.enterText(field('Alice'), 'black hair');
+    await tester.enterText(field('Alice').first, 'black hair');
     await tester.pump(const Duration(seconds: 1));
     expect(
       container.read(charactersProvider).value!.single.appearance,
@@ -182,7 +195,7 @@ void main() {
     await pump(tester);
     await tester.tap(find.text('Alice'));
     await tester.pumpAndSettle();
-    await tester.enterText(field('Alice'), 'black hair');
+    await tester.enterText(field('Alice').first, 'black hair');
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
     expect(

@@ -107,8 +107,7 @@ class ImageReferenceCollector {
     }
 
     if (character != null &&
-        settings.characterMode(character.id, takesImages: true) ==
-            ImagePersonMode.image) {
+        settings.characterMode(character.id, takesImages: true).sendsPictures) {
       await addPerson(
         settings.person(characterPersonId(character.id)),
         name: character.name,
@@ -117,8 +116,7 @@ class ImageReferenceCollector {
       );
     }
     if (persona != null &&
-        settings.personaMode(persona.id, takesImages: true) ==
-            ImagePersonMode.image) {
+        settings.personaMode(persona.id, takesImages: true).sendsPictures) {
       await addPerson(
         settings.person(personaPersonId(persona.id)),
         name: persona.name,

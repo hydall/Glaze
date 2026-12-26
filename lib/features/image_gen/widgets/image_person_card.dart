@@ -28,6 +28,7 @@ class ImagePersonCard extends StatelessWidget {
     required this.appearance,
     required this.onChanged,
     required this.onAppearanceChanged,
+    required this.onTagsChanged,
     required this.onAddPicture,
     required this.onRemovePicture,
     this.initiallyExpanded = false,
@@ -50,6 +51,7 @@ class ImagePersonCard extends StatelessWidget {
   final String appearance;
   final ValueChanged<ImagePerson> onChanged;
   final ValueChanged<String> onAppearanceChanged;
+  final ValueChanged<String> onTagsChanged;
   final VoidCallback onAddPicture;
   final ValueChanged<String> onRemovePicture;
   final bool initiallyExpanded;
@@ -58,10 +60,14 @@ class ImagePersonCard extends StatelessWidget {
 
   String get _summary {
     final pictures = person.pictures.length + (_hasAvatar ? 1 : 0);
+    final undescribed = appearance.trim().isEmpty && person.tags.trim().isEmpty;
     final key = switch (mode) {
       ImagePersonMode.off => 'imggen_person_sends_nothing',
-      ImagePersonMode.image when pictures > 0 => 'imggen_person_sends_pictures',
-      _ when appearance.trim().isEmpty => 'imggen_person_empty',
+      ImagePersonMode.both when pictures > 0 && !undescribed =>
+        'imggen_person_sends_both',
+      ImagePersonMode.image ||
+      ImagePersonMode.both when pictures > 0 => 'imggen_person_sends_pictures',
+      _ when undescribed => 'imggen_person_empty',
       _ => 'imggen_person_sends_text',
     };
     return '$role · ${key.tr(args: ['$pictures'])}';
@@ -92,14 +98,27 @@ class ImagePersonCard extends StatelessWidget {
             title: 'imggen_person_mode'.tr(),
             items: [
               for (final it in ImagePersonMode.values)
-                if (takesImages || it != ImagePersonMode.image) it,
+                if (takesImages || !it.sendsPictures) it,
             ],
             labelBuilder: _modeLabel,
             isSelected: (it) => it == mode,
             onSelected: (it) => onChanged(person.copyWith(mode: it)),
           ),
         ),
-        _AppearanceField(value: appearance, onChanged: onAppearanceChanged),
+        _TextField(
+          label: 'imggen_person_words'.tr(),
+          note: 'imggen_person_words_desc'.tr(),
+          hint: 'imggen_person_words_hint'.tr(),
+          value: appearance,
+          onChanged: onAppearanceChanged,
+        ),
+        _TextField(
+          label: 'imggen_person_tags'.tr(),
+          note: 'imggen_person_tags_desc'.tr(),
+          hint: 'imggen_person_tags_hint'.tr(),
+          value: person.tags,
+          onChanged: onTagsChanged,
+        ),
         MenuSubHeader('imggen_refs'.tr()),
         if (!takesImages) rows.ImageGenCaption(noPicturesNote),
         _pictures(context),
@@ -111,6 +130,7 @@ class ImagePersonCard extends StatelessWidget {
 
   static String _modeLabel(ImagePersonMode mode) => switch (mode) {
     ImagePersonMode.image => 'imggen_person_mode_image'.tr(),
+    ImagePersonMode.both => 'imggen_person_mode_both'.tr(),
     ImagePersonMode.text => 'imggen_person_mode_text'.tr(),
     ImagePersonMode.off => 'imggen_person_mode_off'.tr(),
   };
@@ -119,7 +139,7 @@ class ImagePersonCard extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
     child: Opacity(
       // Kept, but not sent right now.
-      opacity: mode == ImagePersonMode.image ? 1 : 0.5,
+      opacity: mode.sendsPictures ? 1 : 0.5,
       child: Wrap(
         spacing: 10,
         runSpacing: 10,
@@ -230,22 +250,31 @@ class _PictureTile extends StatelessWidget {
   }
 }
 
-class _AppearanceField extends StatefulWidget {
-  const _AppearanceField({required this.value, required this.onChanged});
+class _TextField extends StatefulWidget {
+  const _TextField({
+    required this.label,
+    required this.note,
+    required this.hint,
+    required this.value,
+    required this.onChanged,
+  });
 
+  final String label;
+  final String note;
+  final String hint;
   final String value;
   final ValueChanged<String> onChanged;
 
   @override
-  State<_AppearanceField> createState() => _AppearanceFieldState();
+  State<_TextField> createState() => _TextFieldState();
 }
 
-class _AppearanceFieldState extends State<_AppearanceField> {
+class _TextFieldState extends State<_TextField> {
   late final _controller = TextEditingController(text: widget.value);
   final _focus = FocusNode();
 
   @override
-  void didUpdateWidget(_AppearanceField oldWidget) {
+  void didUpdateWidget(_TextField oldWidget) {
     super.didUpdateWidget(oldWidget);
     // The stored value lags behind the typing; it must not overwrite it.
     if (!_focus.hasFocus && widget.value != _controller.text) {
@@ -267,16 +296,20 @@ class _AppearanceFieldState extends State<_AppearanceField> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'label_appearance'.tr(),
-          style: TextStyle(fontSize: 13, color: context.cs.onSurfaceVariant),
+          widget.label,
+          style: TextStyle(fontSize: 13, color: context.cs.onSurface),
+        ),
+        Text(
+          widget.note,
+          style: TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant),
         ),
         const SizedBox(height: 6),
         GlazeTextField(
           controller: _controller,
           focusNode: _focus,
-          minLines: 3,
+          minLines: 2,
           maxLines: 8,
-          hint: 'imggen_person_appearance_hint'.tr(),
+          hint: widget.hint,
           onChanged: widget.onChanged,
         ),
       ],

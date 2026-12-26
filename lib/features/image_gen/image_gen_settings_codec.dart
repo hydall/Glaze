@@ -173,6 +173,7 @@ class ImageGenSettingsCodec {
     'id': p.id,
     'mode': ?p.mode?.name,
     if (p.appearance.isNotEmpty) 'appearance': p.appearance,
+    if (p.tags.isNotEmpty) 'tags': p.tags,
     'avatar': p.avatar,
     if (p.pictures.isNotEmpty) 'pictures': p.pictures,
   };
@@ -187,6 +188,7 @@ class ImageGenSettingsCodec {
                 .where((mode) => mode.name == it['mode'])
                 .firstOrNull,
             appearance: it['appearance'] as String? ?? '',
+            tags: it['tags'] as String? ?? '',
             avatar: castBool(it['avatar'], true),
             pictures: [
               if (it['pictures'] case final List<Object?> paths)

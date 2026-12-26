@@ -1,3 +1,4 @@
+import 'image_gen_capabilities.dart';
 import 'image_gen_models.dart';
 import 'services/reference_matcher.dart';
 
@@ -78,6 +79,15 @@ extension ImageGenPeople on ImageGenSettings {
     return '';
   }
 
+  /// What the active model is told about a person: their [tags] when it reads
+  /// the prompt as tags, their [words] otherwise. One stands in for the other.
+  String appearanceForModel({required String words, required String tags}) {
+    final (first, second) = readsPromptAsTags(this)
+        ? (tags, words)
+        : (words, tags);
+    return first.trim().isNotEmpty ? first.trim() : second.trim();
+  }
+
   /// Library entries that apply in a chat with [charId].
   List<ReferenceImage> referencesFor(String? charId) => [
     for (final ref in references)
@@ -86,4 +96,4 @@ extension ImageGenPeople on ImageGenSettings {
 }
 
 ImagePersonMode _fit(ImagePersonMode mode, bool takesImages) =>
-    mode == ImagePersonMode.image && !takesImages ? ImagePersonMode.text : mode;
+    mode.sendsPictures && !takesImages ? ImagePersonMode.text : mode;

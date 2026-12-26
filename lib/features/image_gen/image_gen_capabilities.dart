@@ -274,6 +274,27 @@ bool providerTakesPlainAppearanceText(ImageGenSettings settings) =>
 bool isLocalDiffusion(ImageGenApiType type) =>
     type == ImageGenApiType.a1111 || type == ImageGenApiType.comfyui;
 
+/// Anime checkpoints trained on Danbooru tags, by what their ids are called.
+final _tagModel = RegExp(
+  r'animagine|illustrious|noob-?ai|pony|wai-?nsfw',
+  caseSensitive: false,
+);
+
+/// Whether the active model reads the prompt as tags (NovelAI, Stable
+/// Diffusion) rather than as a description in words (GPT, Gemini, FLUX).
+bool readsPromptAsTags(ImageGenSettings settings) =>
+    drawsWithNovelAI(settings) ||
+    isLocalDiffusion(settings.apiType) ||
+    _tagModel.hasMatch(switch (settings.apiType) {
+      ImageGenApiType.openai => settings.customModel,
+      ImageGenApiType.naistera => settings.naisteraModel,
+      ImageGenApiType.routmy => settings.routmyModel,
+      ImageGenApiType.openrouter => settings.openrouter.model,
+      ImageGenApiType.electronhub => settings.electronhub.model,
+      ImageGenApiType.tensorart => settings.tensorart.toolName,
+      _ => '',
+    });
+
 /// Whether NovelAI would take reference pictures but the user has not turned
 /// them on ([NovelAIImageSettings.sendReferences]).
 bool novelAiReferencesOff(ImageGenSettings settings) =>
