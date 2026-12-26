@@ -16,18 +16,15 @@ import '../../llm/vector_math.dart';
 import '../../models/studio_agent_codec.dart';
 import '../../models/studio_preset_codec.dart';
 import '../image_storage_service.dart';
-import 'archive_stream.dart';
 import 'backup_cancel.dart';
 import 'backup_exporter.dart';
 import 'backup_helpers.dart';
 import 'backup_secrets.dart';
+import 'backup_storage.dart';
+import 'backup_table_reader.dart';
 
 class FlutterBackupImporter extends BackupHelpers {
   static const int _batchSize = 500;
-
-  /// Table entries larger than this are decompressed to a temp file and read
-  /// back from disk instead of being materialised in memory.
-  static const int _spillToDiskBytes = 8 * 1024 * 1024;
 
   @override
   final AppDatabase db;
@@ -404,20 +401,16 @@ class FlutterBackupImporter extends BackupHelpers {
     }
   }
 
-  /// Imports one `tables/<name>.jsonl` entry, row by row.
-  ///
-  /// The old path read the whole entry into memory, decoded it into one string,
-  /// split that into a list of every line, and then queued every INSERT into a
-  /// single batch (plus a second copy in a buffer that was never read) — four
-  /// simultaneous copies of a table that runs to hundreds of megabytes in a
-  /// chat-heavy library, which is where a restore ran out of memory. Lines are
-  /// now streamed and written [_batchSize] at a time, so peak memory is one
-  /// chunk plus one batch no matter how big the table is.
+  /// Imports one `tables/<name>.jsonl` entry in chunks bounded by row count and
+  /// by size (see [batchLines]), so peak memory does not grow with the table.
   Future<void> _importTableFromJsonl(
     ArchiveFile file,
     String tableName,
     Set<String> knownCols,
   ) async {
+    // Before the DELETE: opening a big compressed entry needs temp space, and
+    // failing on that must not cost the table that is there now.
+    var lines = openTableLines(file);
     try {
       await db.customStatement('DELETE FROM $tableName');
     } catch (_) {}
@@ -427,101 +420,14 @@ class FlutterBackupImporter extends BackupHelpers {
     // row per acceptance — nothing like the tables the streaming path exists
     // for.
     if (tableName == 'lorebook_use_acceptance_records') {
-      final lines = <String>[];
-      await for (final line in _tableLines(file)) {
-        lines.add(line);
-      }
-      lines.sort((a, b) => _acceptanceRank(a).compareTo(_acceptanceRank(b)));
-      var pending = <String>[];
-      for (final line in lines) {
-        pending.add(line);
-        if (pending.length >= _batchSize) {
-          _cancel.check();
-          await _insertJsonlRows(tableName, knownCols, pending);
-          pending = <String>[];
-        }
-      }
-      await _insertJsonlRows(tableName, knownCols, pending);
-      return;
+      final sorted = await lines.toList()
+        ..sort((a, b) => _acceptanceRank(a).compareTo(_acceptanceRank(b)));
+      lines = Stream.fromIterable(sorted);
     }
 
-    var pending = <String>[];
-    await for (final line in _tableLines(file)) {
-      pending.add(line);
-      if (pending.length >= _batchSize) {
-        _cancel.check();
-        await _insertJsonlRows(tableName, knownCols, pending);
-        pending = <String>[];
-      }
-    }
-    await _insertJsonlRows(tableName, knownCols, pending);
-  }
-
-  /// Streams the non-empty lines of a `.jsonl` archive entry.
-  ///
-  /// Entries past [_spillToDiskBytes] are decompressed straight to a temp file
-  /// and read back from there: `ArchiveFile` can only hand out its content as
-  /// one decompressed buffer it then caches, which for the chat tables is the
-  /// allocation that kills the import. Smaller entries take the in-memory path
-  /// and are released right after.
-  Stream<String> _tableLines(ArchiveFile file) async* {
-    final spill = _spillToDisk(file);
-    if (spill != null) {
-      try {
-        yield* spill
-            .openRead()
-            .transform(const Utf8Decoder(allowMalformed: true))
-            .transform(const LineSplitter())
-            .where((line) => line.trim().isNotEmpty);
-      } finally {
-        try {
-          if (spill.existsSync()) spill.deleteSync();
-        } catch (_) {}
-      }
-      return;
-    }
-
-    try {
-      yield* readArchiveFileLines(file).where((l) => l.trim().isNotEmpty);
-    } finally {
-      // ArchiveFile caches what it decompressed; drop it before the next table.
-      file.clear();
-    }
-  }
-
-  /// Decompresses [file] straight to a temp file when it is too big to hold in
-  /// memory, and returns that file.
-  ///
-  /// Returns null when the entry is small enough to read in memory, or when the
-  /// spill could not be written (no temp space, read-only tmp) — the caller
-  /// then falls back to the in-memory read, because a hungrier import still
-  /// beats a failed restore.
-  File? _spillToDisk(ArchiveFile file) {
-    if (file.size <= _spillToDiskBytes) return null;
-
-    final spill = File(
-      p.join(
-        Directory.systemTemp.path,
-        'glaze_restore_${DateTime.now().microsecondsSinceEpoch}_'
-        '${p.basename(file.name)}',
-      ),
-    );
-    try {
-      final sink = OutputFileStream(spill.path);
-      try {
-        // Streams the inflate straight into the file: nothing but the codec's
-        // own window is held in memory.
-        file.decompress(sink);
-      } finally {
-        sink.closeSync();
-      }
-      file.clear();
-      return spill;
-    } catch (_) {
-      try {
-        if (spill.existsSync()) spill.deleteSync();
-      } catch (_) {}
-      return null;
+    await for (final batch in batchLines(lines, maxRows: _batchSize)) {
+      _cancel.check();
+      await _insertJsonlRows(tableName, knownCols, batch);
     }
   }
 
@@ -860,7 +766,10 @@ class FlutterBackupImporter extends BackupHelpers {
             [savedPath, base],
           );
         }
-      } catch (_) {}
+      } catch (e) {
+        // One bad image is skipped; a full disk would skip all the rest.
+        if (isOutOfSpace(e)) rethrow;
+      }
     }
   }
 
@@ -891,7 +800,9 @@ class FlutterBackupImporter extends BackupHelpers {
           'characterId': charId,
           'imagePath': savedPath,
         });
-      } catch (_) {}
+      } catch (e) {
+        if (isOutOfSpace(e)) rethrow;
+      }
     }
     for (final e in grouped.entries) {
       try {
