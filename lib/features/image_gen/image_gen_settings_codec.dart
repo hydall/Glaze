@@ -23,6 +23,13 @@ class ImageGenSettingsCodec {
     'connections': s.connections.map(
       (id, connection) => MapEntry(id, _connectionToJson(connection)),
     ),
+    if (s.presets.isNotEmpty) ...{
+      'presets': [
+        for (final p in s.presets)
+          {'id': p.id, 'name': p.name, 'settings': p.settings},
+      ],
+      'activePresetId': s.activePresetId,
+    },
     'useSameEndpoint': s.useSameEndpoint,
     'customEndpoint': s.customEndpoint,
     'customApiKey': s.customApiKey,
@@ -82,6 +89,8 @@ class ImageGenSettingsCodec {
     apiType: parseApiType(m['apiType'] as String?),
     providerId: m['providerId'] as String? ?? '',
     connections: _connectionsFromJson(m['connections']),
+    presets: _presetsFromJson(m['presets']),
+    activePresetId: m['activePresetId'] as String? ?? '',
     useSameEndpoint: castBool(m['useSameEndpoint'], true),
     customEndpoint: m['customEndpoint'] as String? ?? '',
     customApiKey: m['customApiKey'] as String? ?? '',
@@ -316,6 +325,19 @@ class ImageGenSettingsCodec {
     }
     return styles;
   }
+
+  static List<ImageGenPreset> _presetsFromJson(dynamic value) => [
+    if (value is List)
+      for (final p in value.whereType<Map<Object?, Object?>>())
+        if (p['id'] case final String id when id.isNotEmpty)
+          ImageGenPreset(
+            id: id,
+            name: p['name'] as String? ?? '',
+            settings: p['settings'] is Map
+                ? Map<String, dynamic>.from(p['settings'] as Map)
+                : const {},
+          ),
+  ];
 
   // ─── Connections of other services ───────────────────────────────────────
 

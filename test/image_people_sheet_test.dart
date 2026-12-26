@@ -11,6 +11,8 @@ import 'package:glaze_flutter/features/image_gen/image_gen_models.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_people.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_provider.dart';
 import 'package:glaze_flutter/features/image_gen/widgets/image_gen_sheet.dart';
+import 'package:glaze_flutter/shared/widgets/glaze_list_item.dart';
+import 'package:glaze_flutter/shared/widgets/preset_switcher.dart';
 import 'package:glaze_flutter/features/image_gen/widgets/image_person_card.dart';
 import 'package:glaze_flutter/features/settings/api_list_provider.dart';
 
@@ -136,6 +138,50 @@ void main() {
     await tester.tap(find.text('provider_custom'));
     await tester.pumpAndSettle();
     expect(key('proxy-key'), findsOneWidget);
+  });
+
+  testWidgets('presets are created, switched and deleted', (tester) async {
+    await pump(
+      tester,
+      settings: const ImageGenSettings(
+        useSameEndpoint: false,
+        customEndpoint: 'https://proxy.example/v1',
+        customApiKey: 'proxy-key',
+      ),
+    );
+    Finder key(String text) => find.byWidgetPredicate(
+      (w) => w is EditableText && w.controller.text == text,
+    );
+    final pill = find.byType(PresetPill);
+
+    await tester.tap(key('proxy-key'));
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add_circle_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, 'Second');
+    await tester.tap(find.text('btn_create'));
+    await tester.pumpAndSettle();
+    expect(saved().presets, hasLength(2));
+    expect(saved().customApiKey, isEmpty);
+    expect(key('proxy-key'), findsNothing);
+    expect(tester.widget<PresetPill>(pill).label, 'Second');
+
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('provider_custom').last);
+    await tester.pumpAndSettle();
+    expect(key('proxy-key'), findsOneWidget);
+    expect(saved().presets.last.name, 'Second');
+
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(GlazeListMenuButton).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('action_delete'));
+    await tester.pumpAndSettle();
+    expect(saved().presets, hasLength(1));
+    expect(find.text('Second'), findsNothing);
   });
 
   testWidgets('NovelAI asks before pictures are sent', (tester) async {
