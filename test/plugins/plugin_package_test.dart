@@ -850,6 +850,17 @@ void main() {
       expect(updated.blockedHosts, {'api.io'});
     });
 
+    test('staying out of the button dock is kept across updates', () async {
+      final first = await store.install(package(['composer']));
+      expect(first.docked, isTrue);
+      await store.save(first.copyWith(docked: false));
+      expect((await store.loadAll()).single.docked, isFalse);
+      final updated = await store.install(package(['composer']));
+      expect(updated.docked, isFalse);
+      await store.save(updated.copyWith(docked: true));
+      expect((await store.loadAll()).single.docked, isTrue);
+    });
+
     test('a package from another author starts over', () async {
       final first = await store.install(package(['composer']));
       await store.save(

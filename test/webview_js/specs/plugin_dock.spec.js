@@ -238,6 +238,53 @@ test('without the dock flag every button stays its own', async ({ page }) => {
   expect((await fabState(page, 'a')).docked).toBe(null);
 });
 
+test('a plugin kept out of the dock keeps its button', async ({ page }) => {
+  await setup(page, [{ ...fab('a', 100, 200), dock: false }, fab('b', 300, 400), fab('c', 300, 200)]);
+  await expect.poll(async () => (await fabState(page, 'b')).docked).toBe('closed');
+  expect((await fabState(page, 'a')).docked).toBe(null);
+  await dockButton(page).click();
+  await expect(dockWindow(page)).toContainText('Plugin B');
+  await expect(dockWindow(page)).not.toContainText('Plugin A');
+  await page.mouse.click(20, 650);
+  await expect(dockWindow(page)).toBeHidden();
+  await page.mouse.click(124, 224);
+  await expect.poll(() => toasts(page)).toEqual(['a']);
+});
+
+test('the dock is switched and plugins taken out while they run', async ({ page }) => {
+  const errors = await setup(page, [fab('a', 100, 200), fab('b', 300, 400), fab('c', 300, 200)]);
+  const setDock = (enabled, out) => page.evaluate(([e, o]) => window.glazePlugins.setDock(e, o), [enabled, out]);
+  const docked = async () => [
+    (await fabState(page, 'a')).docked, (await fabState(page, 'b')).docked, (await fabState(page, 'c')).docked];
+  await expect.poll(docked).toEqual(['closed', 'closed', 'closed']);
+  // Marks the frames: none of them may be made anew.
+  await inner(page, 'a').locator('#fab').evaluate((el) => { el.dataset.same = '1'; });
+
+  await setDock(true, ['a']);
+  await expect.poll(docked).toEqual([null, 'closed', 'closed']);
+  await expect.poll(() => page.locator('iframe[data-glaze-plugin="a"]').evaluate((el) => el.style.clipPath)).toContain('path(');
+  await page.mouse.click(124, 224);
+  await expect.poll(() => toasts(page)).toEqual(['a']);
+  await expect(dockButton(page)).toBeVisible();
+
+  // One left in: nothing to gather.
+  await setDock(true, ['a', 'b']);
+  await expect.poll(docked).toEqual([null, null, null]);
+  await expect(dockButton(page)).toBeHidden();
+
+  await setDock(true, []);
+  await expect.poll(docked).toEqual(['closed', 'closed', 'closed']);
+  // Off with the window open: it goes too.
+  await dockButton(page).click();
+  await expect(dockWindow(page)).toBeVisible();
+  await setDock(false, []);
+  await expect.poll(docked).toEqual([null, null, null]);
+  await expect(dockButton(page)).toBeHidden();
+  await expect(dockWindow(page)).toBeHidden();
+  expect(await inner(page, 'a').locator('#fab').getAttribute('data-same')).toBe('1');
+  expect(errors).toEqual([]);
+});
+
 test('in the plugin layer the dock takes taps where it is', async ({ page }) => {
   await setupLayer(page, [fab('a', 100, 200), fab('b', 300, 400)]);
   await expect(dockButton(page)).toBeVisible();

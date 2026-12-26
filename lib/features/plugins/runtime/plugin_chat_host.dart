@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,7 @@ import '../../settings/app_settings_provider.dart';
 import '../compat/tavo/tavo_manifest_converter.dart';
 import '../models/installed_plugin.dart';
 import '../models/plugin_manifest.dart';
+import '../providers/plugin_dock_provider.dart';
 import '../providers/plugin_library_provider.dart';
 import '../providers/plugin_network_log_provider.dart';
 import 'api/chats_api.dart';
@@ -308,6 +310,7 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       locale: _locale ?? 'en',
       sdkSource: sdk,
       compatSources: compat,
+      dock: ref.read(pluginDockProvider),
       readVars: (plugin, scope) async => scope == 'chat' && sessionId == null
           ? <String, dynamic>{}
           : variables.read(
@@ -335,6 +338,8 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
     if (!mounted || epoch != _epoch) return;
     _hooks.register(widget.charId, runtime);
     _registry.state = runtime;
+    // Switched while the frames were being set up.
+    _pushDock();
     final state = ref.read(chatProvider(widget.charId)).value;
     final session = state?.session;
     _sessionId = session?.id;
@@ -394,6 +399,16 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
         },
     ]);
   }
+
+  void _pushDock() => _runtime?.setDock(
+    enabled: ref.read(pluginDockProvider),
+    out: _undocked(ref.read(enabledPluginsProvider)),
+  );
+
+  static List<String> _undocked(List<InstalledPlugin>? plugins) => [
+    for (final x in plugins ?? const <InstalledPlugin>[])
+      if (!x.docked) x.id,
+  ];
 
   void _pushMessages(ChatState? state) {
     final runtime = _runtime;
@@ -599,8 +614,13 @@ class _PluginChatHostState extends ConsumerState<PluginChatHost> {
       if (!identical(prev, next)) unawaited(_restart());
     });
     ref.listen(enabledPluginsProvider, (prev, next) {
-      if (_runtimeKey(prev) != _runtimeKey(next)) unawaited(_restart());
+      if (_runtimeKey(prev) != _runtimeKey(next)) {
+        unawaited(_restart());
+      } else if (!listEquals(_undocked(prev), _undocked(next))) {
+        _pushDock();
+      }
     });
+    ref.listen(pluginDockProvider, (_, _) => _pushDock());
     ref.listen(extBlocksPageActiveProvider, (prev, next) {
       if (prev != next) unawaited(_restart());
     });

@@ -24,6 +24,7 @@ class InstalledPlugin {
     this.networkHosts,
     this.blockedHosts = const {},
     this.localNetwork = false,
+    this.docked = true,
     this.hubSlug,
     this.foundInCode = const {},
     this.reviewPermissions = false,
@@ -60,6 +61,14 @@ class InstalledPlugin {
   /// the user's own network (loopback, private and link-local addresses)
   /// and use unencrypted http/ws.
   final bool localNetwork;
+
+  /// Whether its floating buttons go into the shared plugin button
+  /// (`pluginDockProvider`); off, they stay where the plugin puts them.
+  final bool docked;
+
+  /// Whether it draws over the chat, where its floating buttons are.
+  bool get hasChatPanels =>
+      manifest.panels.any((x) => x.placement == PluginPanelPlacement.chat);
 
   /// The plugin's page on Tavo's hub when it was installed from there; its
   /// updates are looked up on the hub.
@@ -118,6 +127,7 @@ class InstalledPlugin {
     Set<String>? Function()? networkHosts,
     Set<String>? blockedHosts,
     bool? localNetwork,
+    bool? docked,
     int? dataRevision,
     bool? suspended,
     String? hubSlug,
@@ -134,6 +144,7 @@ class InstalledPlugin {
     networkHosts: networkHosts == null ? this.networkHosts : networkHosts(),
     blockedHosts: blockedHosts ?? this.blockedHosts,
     localNetwork: localNetwork ?? this.localNetwork,
+    docked: docked ?? this.docked,
     hubSlug: hubSlug ?? this.hubSlug,
     foundInCode: foundInCode,
     reviewPermissions: reviewPermissions ?? this.reviewPermissions,
@@ -179,6 +190,7 @@ class InstalledPlugin {
     'networkHosts': networkHosts?.toList(),
     'blockedHosts': blockedHosts.toList(),
     'localNetwork': localNetwork,
+    if (!docked) 'dock': false,
     'hub': ?hubSlug,
     if (reviewPermissions) kPluginReviewKey: true,
     if (manifest.compat == 'tavo') kPluginSharedVariablesKey: true,
