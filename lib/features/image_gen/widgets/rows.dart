@@ -190,8 +190,9 @@ class _ImageGenTextFieldItemState extends State<ImageGenTextFieldItem> {
   Widget? _suffix(BuildContext context) {
     if (widget.suffix != null) return widget.suffix;
     if (widget.obscure) return _revealButton(context);
-    if (widget.clearable && widget.value.isNotEmpty)
+    if (widget.clearable && widget.value.isNotEmpty) {
       return _clearButton(context);
+    }
     return null;
   }
 
