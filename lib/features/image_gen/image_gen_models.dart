@@ -150,7 +150,46 @@ abstract class ReferenceImage with _$ReferenceImage {
     @Default('') String description,
     @Default(true) bool enabled,
     @Default('') String novelaiType,
+
+    /// The character whose chats the entry is for; empty for every chat.
+    @Default('') String charId,
   }) = _ReferenceImage;
+}
+
+/// How a person reaches the image model.
+enum ImagePersonMode {
+  image,
+
+  /// Pictures with the appearance next to them.
+  both,
+  text,
+  off;
+
+  bool get sendsPictures => this == image || this == both;
+}
+
+/// What the image model is given about one character or persona. [id] comes
+/// from `characterPersonId` / `personaPersonId`.
+@freezed
+abstract class ImagePerson with _$ImagePerson {
+  const factory ImagePerson({
+    required String id,
+
+    /// Null until the user picks one: the shared switches decide.
+    ImagePersonMode? mode,
+
+    /// Only for a persona. A character's is a field of its card.
+    @Default('') String appearance,
+
+    /// The same appearance as tags, for models that read the prompt as tags.
+    @Default('') String tags,
+
+    /// Whether the avatar is one of the pictures.
+    @Default(true) bool avatar,
+
+    /// Files under the data root, relative to it.
+    @Default([]) List<String> pictures,
+  }) = _ImagePerson;
 }
 
 /// A named prompt style. The active style replaces whatever `style` the model
@@ -247,6 +286,11 @@ abstract class NovelAIImageSettings with _$NovelAIImageSettings {
 
     /// Refuse a picture that would cost Anlas instead of requesting it.
     @Default(false) bool neverSpendAnlas,
+
+    /// Send reference pictures. Off until asked for: NovelAI charges Anlas for
+    /// each of them on every plan.
+    @Default(false) bool sendReferences,
+
     // Precise Reference: the type applies to every reference whose library
     // entry does not pick its own; the rest applies to all. Outfit,
     // [referenceSameOutfit] and Strength above 1 are V5 only, Fidelity is
@@ -507,6 +551,7 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     CharacterAppearanceSource charAppearanceSource,
     @Default(false) bool sendUserAvatar,
     @Default([]) List<ReferenceImage> references,
+    @Default([]) List<ImagePerson> people,
     @Default(true) bool sendRefDescriptions,
     @Default(true) bool refInstructionEnabled,
     @Default('') String refInstruction,

@@ -62,6 +62,7 @@ class ImageGenSettingsCodec {
     'charAppearanceSource': s.charAppearanceSource.name,
     'sendUserAvatar': s.sendUserAvatar,
     'references': s.references.map(_refToJson).toList(),
+    'people': s.people.map(_personToJson).toList(),
     'sendRefDescriptions': s.sendRefDescriptions,
     'refInstructionEnabled': s.refInstructionEnabled,
     'refInstruction': s.refInstruction,
@@ -150,6 +151,7 @@ class ImageGenSettingsCodec {
       'ruRoutmySendUserAvatar',
     ]),
     references: _mergedReferences(m),
+    people: _peopleFromJson(m['people']),
     sendRefDescriptions: castBool(m['sendRefDescriptions'], true),
     refInstructionEnabled: castBool(m['refInstructionEnabled'], true),
     refInstruction: m['refInstruction'] as String? ?? '',
@@ -168,7 +170,36 @@ class ImageGenSettingsCodec {
     'description': r.description,
     'enabled': r.enabled,
     if (r.novelaiType.isNotEmpty) 'novelaiType': r.novelaiType,
+    if (r.charId.isNotEmpty) 'charId': r.charId,
   };
+
+  static Map<String, dynamic> _personToJson(ImagePerson p) => {
+    'id': p.id,
+    'mode': ?p.mode?.name,
+    if (p.appearance.isNotEmpty) 'appearance': p.appearance,
+    if (p.tags.isNotEmpty) 'tags': p.tags,
+    'avatar': p.avatar,
+    if (p.pictures.isNotEmpty) 'pictures': p.pictures,
+  };
+
+  static List<ImagePerson> _peopleFromJson(dynamic value) => [
+    if (value is List)
+      for (final it in value.whereType<Map<Object?, Object?>>())
+        if (it['id'] case final String id when id.isNotEmpty)
+          ImagePerson(
+            id: id,
+            mode: ImagePersonMode.values
+                .where((mode) => mode.name == it['mode'])
+                .firstOrNull,
+            appearance: it['appearance'] as String? ?? '',
+            tags: it['tags'] as String? ?? '',
+            avatar: castBool(it['avatar'], true),
+            pictures: [
+              if (it['pictures'] case final List<Object?> paths)
+                ...paths.whereType<String>(),
+            ],
+          ),
+  ];
 
   static ReferenceImage refFromJson(Map<String, dynamic> m) => ReferenceImage(
     name: m['name'] as String? ?? '',
@@ -180,6 +211,7 @@ class ImageGenSettingsCodec {
       m['novelaiType'] as String?,
       fallback: '',
     ),
+    charId: m['charId'] as String? ?? '',
   );
 
   static List<ReferenceImage> parseRefs(dynamic value) {
@@ -537,6 +569,7 @@ class ImageGenSettingsCodec {
     'qualityToggle': s.qualityToggle,
     'varietyBoost': s.varietyBoost,
     'neverSpendAnlas': s.neverSpendAnlas,
+    'sendReferences': s.sendReferences,
     'referenceType': s.referenceType,
     'referenceSameOutfit': s.referenceSameOutfit,
     'referenceStrength': s.referenceStrength,
@@ -564,6 +597,7 @@ class ImageGenSettingsCodec {
       qualityToggle: castBool(m['qualityToggle'], true),
       varietyBoost: castBool(m['varietyBoost'], false),
       neverSpendAnlas: castBool(m['neverSpendAnlas'], false),
+      sendReferences: castBool(m['sendReferences'], false),
       referenceType: NovelAIConstants.normalizeReferenceType(
         m['referenceType'] as String?,
       ),

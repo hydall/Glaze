@@ -104,6 +104,7 @@ void main() {
         (url) => ImageGenSettings(
           apiType: ImageGenApiType.novelai,
           novelai: NovelAIImageSettings(
+            sendReferences: true,
             endpoint: url,
             apiKey: 'key',
             model: model,

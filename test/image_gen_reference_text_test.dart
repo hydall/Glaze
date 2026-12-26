@@ -106,7 +106,7 @@ void main() {
         const ImageGenSettings(apiType: ImageGenApiType.gemini),
       );
 
-      expect(find.text('imggen_refs_pictures'), findsOneWidget);
+      expect(find.text('imggen_send_user_avatar'), findsOneWidget);
       expect(find.text('imggen_refs_text'), findsOneWidget);
       expect(find.text('imggen_send_ref_descriptions'), findsOneWidget);
       expect(find.text('imggen_ref_instruction'), findsOneWidget);
@@ -136,8 +136,8 @@ void main() {
         maxReferences: 0,
       );
 
-      expect(find.text('imggen_refs_desc_text_only'), findsOneWidget);
-      expect(find.text('imggen_refs_pictures'), findsNothing);
+      expect(find.text('imggen_person_no_pictures'), findsOneWidget);
+      expect(find.text('imggen_send_user_avatar'), findsNothing);
       await tester.tap(find.text('imggen_char_mode'));
       await tester.pumpAndSettle();
       expect(find.text('imggen_char_mode_text'), findsOneWidget);

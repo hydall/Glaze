@@ -9,6 +9,7 @@ import '../../../core/models/persona.dart';
 import '../../../core/utils/platform_paths.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
+import '../image_gen_people.dart';
 import 'image_tag_markup.dart';
 import 'novelai_reference_image.dart';
 import 'reference_matcher.dart';
@@ -24,8 +25,8 @@ enum _ReferenceTransform { none, downscaleJpeg, novelAiPad, novelAiCut }
 
 /// Builds the reference-image list for one generation request.
 ///
-/// Order follows https://github.com/0xl0cal/sillyimages: character avatar,
-/// persona avatar, matched library references, then previously generated
+/// Order follows https://github.com/0xl0cal/sillyimages: the character's
+/// avatar and pictures, the persona's, matched library references, then previously generated
 /// context images. The list is clipped to what the active provider/model
 /// accepts ([providerMaxReferences]).
 ///
@@ -83,30 +84,51 @@ class ImageReferenceCollector {
       });
     }
 
-    if (settings.sendsCharAvatarImage && character?.avatarPath != null) {
-      add(
-        await _fromFile(
-          character!.avatarPath!,
-          name: character.name,
-          description: character.name,
-          source: 'char',
-          transform: transform,
-        ),
+    Future<void> addPerson(
+      ImagePerson person, {
+      required String name,
+      required String? avatarPath,
+      required String source,
+    }) async {
+      for (final path in [
+        ?(person.avatar ? avatarPath : null),
+        ...person.pictures,
+      ]) {
+        add(
+          await _fromFile(
+            path,
+            name: name,
+            description: name,
+            source: source,
+            transform: transform,
+          ),
+        );
+      }
+    }
+
+    if (character != null &&
+        settings.characterMode(character.id, takesImages: true).sendsPictures) {
+      await addPerson(
+        settings.person(characterPersonId(character.id)),
+        name: character.name,
+        avatarPath: character.avatarPath,
+        source: 'char',
       );
     }
-    if (settings.sendUserAvatar && persona?.avatarPath != null) {
-      add(
-        await _fromFile(
-          persona!.avatarPath!,
-          name: persona.name,
-          description: persona.name,
-          source: 'user',
-          transform: transform,
-        ),
+    if (persona != null &&
+        settings.personaMode(persona.id, takesImages: true).sendsPictures) {
+      await addPerson(
+        settings.person(personaPersonId(persona.id)),
+        name: persona.name,
+        avatarPath: persona.avatarPath,
+        source: 'user',
       );
     }
 
-    for (final ref in matchReferences(prompt, settings.references)) {
+    for (final ref in matchReferences(
+      prompt,
+      settings.referencesFor(character?.id),
+    )) {
       final stripped = _stripDataUrl(ref.imageData);
       if (stripped.isEmpty) continue;
       var image = stripped;

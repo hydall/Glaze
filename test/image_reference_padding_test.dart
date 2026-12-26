@@ -166,7 +166,10 @@ void main() {
       final refs = await collect(
         ImageGenSettings(
           apiType: ImageGenApiType.novelai,
-          novelai: const NovelAIImageSettings(model: 'nai-diffusion-4-5-full'),
+          novelai: const NovelAIImageSettings(
+            model: 'nai-diffusion-4-5-full',
+            sendReferences: true,
+          ),
           references: [
             ReferenceImage(name: 'zoe', imageData: _dataUrl(200, 400)),
           ],
@@ -183,7 +186,10 @@ void main() {
       final refs = await collect(
         ImageGenSettings(
           apiType: ImageGenApiType.novelai,
-          novelai: const NovelAIImageSettings(model: 'nai-diffusion-5-full'),
+          novelai: const NovelAIImageSettings(
+            model: 'nai-diffusion-5-full',
+            sendReferences: true,
+          ),
           references: [
             ReferenceImage(name: 'zoe', imageData: _dataUrl(200, 400)),
           ],

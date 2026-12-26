@@ -97,11 +97,7 @@ class ImageGenFetchButton extends StatelessWidget {
     if (isFetching) {
       return const Padding(
         padding: EdgeInsets.all(12),
-        child: SizedBox(
-          width: 18,
-          height: 18,
-          child: GlazeSpinner(),
-        ),
+        child: SizedBox(width: 18, height: 18, child: GlazeSpinner()),
       );
     }
     return IconButton(
@@ -201,7 +197,9 @@ class _ImageGenTextFieldItemState extends State<ImageGenTextFieldItem> {
   Widget? _suffix(BuildContext context) {
     if (widget.suffix != null) return widget.suffix;
     if (widget.obscure) return _revealButton(context);
-    if (widget.clearable && widget.value.isNotEmpty) return _clearButton(context);
+    if (widget.clearable && widget.value.isNotEmpty) {
+      return _clearButton(context);
+    }
     return null;
   }
 
@@ -243,15 +241,29 @@ class _ImageGenTextFieldItemState extends State<ImageGenTextFieldItem> {
   Widget _revealButton(BuildContext context) {
     return IconButton(
       icon: Icon(
-        _obscured
-            ? Icons.visibility_outlined
-            : Icons.visibility_off_outlined,
+        _obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined,
         size: 20,
         color: context.cs.onSurfaceVariant,
       ),
       onPressed: () => setState(() => _obscured = !_obscured),
     );
   }
+}
+
+/// A muted explanatory line between the rows of a group.
+class ImageGenCaption extends StatelessWidget {
+  const ImageGenCaption(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant),
+    ),
+  );
 }
 
 /// Display name of a Precise Reference type id.
@@ -277,6 +289,10 @@ class ImageGenReferenceRow extends StatefulWidget {
   final ValueChanged<String>? onNovelAiTypeChanged;
   final List<(String, String)> novelAiTypes;
 
+  /// In whose chats the entry applies.
+  final String scopeLabel;
+  final VoidCallback onScopeTap;
+
   /// Hint of the description field; says when the provider does not read it.
   final String? descriptionHint;
 
@@ -289,6 +305,8 @@ class ImageGenReferenceRow extends StatefulWidget {
     required this.onEnabledChanged,
     required this.onPickImage,
     required this.onRemove,
+    required this.scopeLabel,
+    required this.onScopeTap,
     this.onNovelAiTypeChanged,
     this.novelAiTypes = const [],
     this.descriptionHint,
@@ -333,6 +351,7 @@ class _ImageGenReferenceRowState extends State<ImageGenReferenceRow> {
         children: [
           _topRow(context),
           _descriptionField(context),
+          _linkRow(context, widget.scopeLabel, widget.onScopeTap),
           if (widget.onNovelAiTypeChanged != null) _novelAiTypeRow(context),
         ],
       ),
@@ -349,46 +368,54 @@ class _ImageGenReferenceRowState extends State<ImageGenReferenceRow> {
     final current = widget.novelAiTypes.any((type) => type.$1 == stored)
         ? stored
         : '';
-    return Padding(
-      padding: const EdgeInsets.only(left: 48, bottom: 4),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: InkWell(
-          mouseCursor: SystemMouseCursors.click,
-          onTap: () => showImageGenOptions<String>(
-            context,
-            title: 'imggen_nai_ref_type'.tr(),
-            items: ['', for (final (id, _) in widget.novelAiTypes) id],
-            labelBuilder: _novelAiTypeLabel,
-            isSelected: (id) => id == current,
-            onSelected: widget.onNovelAiTypeChanged!,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  '${'imggen_nai_ref_type'.tr()}: ${_novelAiTypeLabel(current)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: context.cs.primary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: 18,
-                color: context.cs.primary,
-              ),
-            ],
-          ),
-        ),
+    return _linkRow(
+      context,
+      '${'imggen_nai_ref_type'.tr()}: ${_novelAiTypeLabel(current)}',
+      () => showImageGenOptions<String>(
+        context,
+        title: 'imggen_nai_ref_type'.tr(),
+        items: ['', for (final (id, _) in widget.novelAiTypes) id],
+        labelBuilder: _novelAiTypeLabel,
+        isSelected: (id) => id == current,
+        onSelected: widget.onNovelAiTypeChanged!,
       ),
     );
   }
+
+  /// A small tappable line under the entry that opens a picker.
+  Widget _linkRow(BuildContext context, String label, VoidCallback onTap) =>
+      Padding(
+        padding: const EdgeInsets.only(left: 48, bottom: 4),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: InkWell(
+            mouseCursor: SystemMouseCursors.click,
+            onTap: onTap,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: context.cs.primary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: context.cs.primary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   Widget _descriptionField(BuildContext context) {
     return Padding(
@@ -411,7 +438,9 @@ class _ImageGenReferenceRowState extends State<ImageGenReferenceRow> {
           ? 'imggen_match_mode_always'.tr()
           : 'imggen_match_mode_match'.tr(),
       isSelected: (mode) =>
-          (widget.refItem.matchMode.isEmpty ? 'match' : widget.refItem.matchMode) ==
+          (widget.refItem.matchMode.isEmpty
+              ? 'match'
+              : widget.refItem.matchMode) ==
           mode,
       onSelected: widget.onMatchModeChanged,
     );

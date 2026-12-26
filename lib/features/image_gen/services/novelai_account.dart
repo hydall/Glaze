@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 
 import '../image_gen_models.dart';
+import '../image_gen_people.dart';
 import 'image_gen_http.dart';
 
 /// What NovelAI's `GET /user/subscription` says about the plan, the Anlas
@@ -179,6 +180,9 @@ class NovelAIAnlasCost {
   factory NovelAIAnlasCost.estimate(
     ImageGenSettings settings, {
     NovelAIAccount? account,
+    // Who the next image is for; null when it is not known yet.
+    String? charId,
+    String? personaId,
   }) {
     final config = settings.novelai;
     final model = config.model;
@@ -192,11 +196,19 @@ class NovelAIAnlasCost {
 
     var always = 0;
     var atMost = 0;
-    if (NovelAIConstants.supportsReferences(model)) {
-      if (settings.sendsCharAvatarImage) always++;
-      if (settings.sendUserAvatar) always++;
+    if (config.sendReferences && NovelAIConstants.supportsReferences(model)) {
+      if (settings.characterMode(charId, takesImages: true).sendsPictures) {
+        always += settings.picturesOf(
+          charId == null ? null : characterPersonId(charId),
+        );
+      }
+      if (settings.personaMode(personaId, takesImages: true).sendsPictures) {
+        always += settings.picturesOf(
+          personaId == null ? null : personaPersonId(personaId),
+        );
+      }
       atMost = always;
-      for (final ref in settings.references) {
+      for (final ref in settings.referencesFor(charId)) {
         if (!ref.enabled || ref.imageData.isEmpty) continue;
         if (ref.matchMode == 'always') always++;
         atMost++;

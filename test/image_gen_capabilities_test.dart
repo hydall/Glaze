@@ -119,6 +119,20 @@ void main() {
       );
     });
 
+    test('NovelAI gets pictures only once the user turns them on', () {
+      const off = ImageGenSettings(
+        apiType: ImageGenApiType.novelai,
+        novelai: NovelAIImageSettings(model: 'nai-diffusion-4-5-full'),
+      );
+      expect(providerMaxReferences(off), 0);
+      expect(novelAiReferencesOff(off), isTrue);
+      final on = off.copyWith(
+        novelai: off.novelai.copyWith(sendReferences: true),
+      );
+      expect(providerMaxReferences(on), greaterThan(0));
+      expect(novelAiReferencesOff(on), isFalse);
+    });
+
     test('NovelAI accepts references only on V4.5 and V5', () {
       for (final model in [
         'nai-diffusion-4-5-full',
@@ -128,7 +142,7 @@ void main() {
           providerMaxReferences(
             ImageGenSettings(
               apiType: ImageGenApiType.novelai,
-              novelai: NovelAIImageSettings(model: model),
+              novelai: NovelAIImageSettings(model: model, sendReferences: true),
             ),
           ),
           greaterThan(0),
@@ -139,7 +153,10 @@ void main() {
         providerMaxReferences(
           const ImageGenSettings(
             apiType: ImageGenApiType.novelai,
-            novelai: NovelAIImageSettings(model: 'nai-diffusion-3'),
+            novelai: NovelAIImageSettings(
+              model: 'nai-diffusion-3',
+              sendReferences: true,
+            ),
           ),
         ),
         0,

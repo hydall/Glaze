@@ -7,8 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/api_config.dart';
+import '../../../core/models/character.dart';
+import '../../../core/models/persona.dart';
+import '../../../core/state/character_provider.dart';
+import '../../../core/state/persona_resolution.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../core/utils/platform_paths.dart';
+import '../../chat/chat_provider.dart';
 import '../../character_gallery/gallery_image_picker.dart';
 import '../../settings/api_list_provider.dart';
 import '../../settings/widgets/connection_status.dart';
@@ -30,6 +35,7 @@ import 'a1111_fields.dart';
 import 'comfyui_fields.dart';
 import 'comfyui_workflow_sheet.dart';
 import 'connection_fields.dart';
+import 'image_people_cards.dart';
 import 'model_fields.dart';
 import 'novelai_anlas_hero.dart';
 import 'novelai_fields.dart';
@@ -256,6 +262,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
   }
 
   Widget _buildBody(BuildContext context, ImageGenSettings s) {
+    final (character, persona) = _watchPeople();
     return Builder(
       builder: (context) => SingleChildScrollView(
         controller: _scrollController,
@@ -283,7 +290,11 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
                 child: GlazeErrorBlock(message: _modelFetchError),
               ),
             if (s.apiType == ImageGenApiType.novelai)
-              NovelAiAnlasHero(settings: s),
+              NovelAiAnlasHero(
+                settings: s,
+                charId: character?.id,
+                personaId: persona?.id,
+              ),
             MenuGroup(
               header: 'imggen_connection'.tr(),
               items: _buildConnectionFields(s),
@@ -317,6 +328,18 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
               maxReferences: providerMaxReferences(s),
               onUpdate: _update,
               pickImage: _pickReferenceImage,
+              charId: character?.id,
+              charName: character?.name ?? '',
+              people: [
+                if (character != null || persona != null)
+                  ImagePeopleCards(
+                    settings: s,
+                    character: character,
+                    persona: persona,
+                    onUpdate: (change) => _update(change(_settings)),
+                    pickImage: _pickReferenceImage,
+                  ),
+              ],
             ),
             MenuGroup(
               header: 'imggen_tag_hint_title'.tr(),
@@ -694,11 +717,35 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
     }
   }
 
-  Future<String?> _pickReferenceImage() async {
+  /// The character and the persona of the chat the sheet was opened in.
+  (Character?, Persona?) _watchPeople() {
+    final charId = widget.charId;
+    if (charId == null) return (null, null);
+    final sessionId = ref.watch(
+      chatProvider(charId).select((s) => s.value?.session?.id),
+    );
+    return (
+      ref.watch(characterByIdProvider(charId)),
+      ref.watch(
+        effectivePersonaForChatProvider((charId: charId, sessionId: sessionId)),
+      ),
+    );
+  }
+
+  Future<String?> _pickReferenceImage({bool offerAvatar = false}) async {
     final source = await GlazeBottomSheet.show<String>(
       context,
       title: 'imggen_ref_pick_title'.tr(),
       items: [
+        if (offerAvatar)
+          BottomSheetItem(
+            icon: Icons.account_circle_outlined,
+            label: 'imggen_person_avatar'.tr(),
+            onTap: () => Navigator.of(
+              context,
+              rootNavigator: true,
+            ).pop(imagePersonAvatarChoice),
+          ),
         BottomSheetItem(
           icon: Icons.folder_open,
           label: 'imggen_ref_pick_device'.tr(),
@@ -714,6 +761,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
       ],
     );
     if (!mounted || source == null) return null;
+    if (source == imagePersonAvatarChoice) return source;
 
     if (source == 'gallery') {
       final entry = await showCharacterGalleryImagePicker(

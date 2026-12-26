@@ -28,6 +28,7 @@ class _FakeAccountService extends NovelAIAccountService {
 }
 
 ImageGenSettings _settings({
+  bool sendReferences = true,
   String model = 'nai-diffusion-4-5-full',
   int width = 832,
   int height = 1216,
@@ -39,6 +40,7 @@ ImageGenSettings _settings({
 }) => ImageGenSettings(
   apiType: ImageGenApiType.novelai,
   novelai: NovelAIImageSettings(
+    sendReferences: sendReferences,
     apiKey: 'pst-key',
     model: model,
     width: width,
@@ -142,6 +144,14 @@ void main() {
       expect(cost.referenceAnlasAlways, 15);
       expect(cost.referenceAnlasAtMost, 30);
       expect(cost.isFree, isFalse);
+    });
+
+    test('pictures that are turned off cost nothing', () {
+      final cost = NovelAIAnlasCost.estimate(
+        _settings(sendCharAvatar: true, sendReferences: false),
+        account: _opus,
+      );
+      expect(cost.referencesAtMost, 0);
     });
 
     test('caps references at what NovelAI takes', () {
