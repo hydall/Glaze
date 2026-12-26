@@ -24,9 +24,11 @@ import '../../../shared/widgets/glaze_spinner.dart';
 import '../../../shared/widgets/glaze_switch.dart';
 import '../../../shared/widgets/help_tip.dart';
 import '../../../shared/widgets/menu_group.dart';
+import '../../../shared/widgets/preset_switcher.dart';
 import '../../../shared/widgets/sheet_view.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
+import '../image_gen_presets.dart';
 import '../image_gen_provider.dart';
 import '../image_gen_services.dart';
 import '../services/image_gen_connection_service.dart';
@@ -37,6 +39,7 @@ import 'comfyui_fields.dart';
 import 'comfyui_workflow_sheet.dart';
 import 'connection_fields.dart';
 import 'image_people_cards.dart';
+import 'image_preset_switcher.dart';
 import 'model_fields.dart';
 import 'novelai_anlas_hero.dart';
 import 'novelai_fields.dart';
@@ -212,8 +215,16 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
     );
   }
 
+  void _openPresets() => showImagePresetSwitcher(
+    context,
+    ref,
+    onChange: (change) {
+      if (mounted) _switchService(change(_settings));
+    },
+  );
+
   void _switchService(ImageGenSettings next) {
-    // An error about the service being left says nothing about the new one.
+    // An error about the connection being left says nothing about the new one.
     _modelFetchError = '';
     _update(next);
   }
@@ -225,7 +236,9 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
       if (stored == null) return _buildLoading();
       // Pinned before the first edit: typing an official address under Custom
       // must not turn it into that provider halfway through.
-      _settings = stored.copyWith(providerId: stored.provider);
+      _settings = stored
+          .copyWith(providerId: stored.provider)
+          .withPresets;
       _loaded = true;
     }
     final s = _settings;
@@ -319,7 +332,10 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
                 status: _connectionStatus,
                 errorMessage: _connectionError,
                 onRetry: _checkConnection,
-                child: const SizedBox.shrink(),
+                child: PresetPill(
+                  label: imagePresetLabel(s, s.activePreset),
+                  onTap: _openPresets,
+                ),
               ),
             ),
             // Right under the provider row, not under the Model group: the
@@ -336,12 +352,18 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
                 charId: character?.id,
                 personaId: persona?.id,
               ),
-            // Keyed by service: a field still in focus keeps its text, and
-            // would carry one service's key over to the next.
+            // Keyed by preset and service: a field still in focus keeps its text, and
+            // would carry one key over to the next.
             MenuGroup(
-              key: ValueKey('connection-${s.serviceId}'),
+              key: ValueKey('connection-${s.activePresetId}-${s.serviceId}'),
               header: 'imggen_connection'.tr(),
               items: [
+                rows.ImageGenTextFieldItem(
+                  label: 'settings_config_name'.tr(),
+                  value: s.activePreset.name,
+                  hint: 'My OpenAI',
+                  onChanged: (v) => _update(s.withPresetName(v)),
+                ),
                 MenuSelectorItem(
                   label: 'settings_provider'.tr(),
                   currentValue: _providerLabel(s.provider),
@@ -357,7 +379,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
               ],
             ),
             MenuGroup(
-              key: ValueKey('model-${s.serviceId}'),
+              key: ValueKey('model-${s.activePresetId}-${s.serviceId}'),
               header: 'Model',
               items: _buildModelFields(s),
             ),

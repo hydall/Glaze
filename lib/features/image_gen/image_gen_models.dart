@@ -499,6 +499,17 @@ abstract class ImageGenConnection with _$ImageGenConnection {
       endpoint.trim().isEmpty && apiKey.trim().isEmpty && !useSameEndpoint;
 }
 
+/// A named set of image settings, see `ImageGenPresets`. [settings] is in the
+/// form `ImageGenSettingsCodec` writes.
+@freezed
+abstract class ImageGenPreset with _$ImageGenPreset {
+  const factory ImageGenPreset({
+    required String id,
+    @Default('') String name,
+    @Default({}) Map<String, dynamic> settings,
+  }) = _ImageGenPreset;
+}
+
 @freezed
 abstract class ImageGenSettings with _$ImageGenSettings {
   const factory ImageGenSettings({
@@ -516,6 +527,10 @@ abstract class ImageGenSettings with _$ImageGenSettings {
 
     /// Connections of the services not in use, by service id.
     @Default({}) Map<String, ImageGenConnection> connections,
+
+    /// See `ImageGenPresets`. Empty in settings saved before presets existed.
+    @Default([]) List<ImageGenPreset> presets,
+    @Default('') String activePresetId,
     @Default(true) bool useSameEndpoint,
     @Default('') String customEndpoint,
     @Default('') String customApiKey,

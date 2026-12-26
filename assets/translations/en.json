@@ -1377,6 +1377,8 @@
   "imggen_title": "Image Gen",
   "imggen_enabled": "Enable image generation",
   "imggen_enabled_desc": "Auto-generate images from AI tags",
+  "imggen_presets_title": "Image configs",
+  "imggen_preset_new": "New image config",
   "imggen_provider_custom_hint": "Your own address and protocol: proxies, Forge, ComfyUI, the chat's connection",
   "imggen_use_llm_api_desc": "Same address and key as the chat",
   "imggen_endpoint": "Endpoint URL",
