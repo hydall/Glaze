@@ -308,6 +308,7 @@ class ImageGenDispatcher {
           ),
       quality: settings.openaiQuality,
       referenceImages: _imagesOf(references),
+      negativePrompt: openAiNegativePrompt(settings, endpoint, model),
       cancelToken: cancelToken,
     );
   }

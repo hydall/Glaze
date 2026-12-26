@@ -2,10 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/models/character.dart';
+import 'package:glaze_flutter/core/services/image_storage_service.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_capabilities.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_models.dart';
 import 'package:glaze_flutter/features/image_gen/services/ddt_novelai_image_provider.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_gen_connection_service.dart';
+import 'package:glaze_flutter/features/image_gen/services/image_gen_service.dart';
+import 'package:glaze_flutter/features/image_gen/services/image_prompt_builder.dart';
 import 'package:glaze_flutter/features/image_gen/services/novelai_image_provider.dart';
 
 const _png = 'data:image/png;base64,iVBORw0KGgo=';
@@ -188,5 +192,61 @@ void main() {
       NovelAIConstants.isOfficialEndpoint('https://image.novelai.net/'),
       isTrue,
     );
+  });
+
+  group('a NovelAI model under OpenAI', () {
+    Future<String> promptFor(String prompt) async {
+      final address = await serve({
+        'data': [
+          {'b64_json': 'iVBORw0KGgo='},
+        ],
+      });
+      await ImageGenService(
+        ImageStorageService(Directory.systemTemp.path),
+      ).generateImage(
+        settings: ImageGenSettings(
+          enabled: true,
+          useSameEndpoint: false,
+          customEndpoint: address,
+          customModel: 'nai-v5-medium-image',
+          sendCharAvatar: true,
+          charAppearanceSource: CharacterAppearanceSource.description,
+        ),
+        prompt: prompt,
+        llmEndpoint: '',
+        llmApiKey: '',
+        llmModel: '',
+        character: const Character(
+          id: 'c',
+          name: 'Alice',
+          appearance: 'red hair',
+        ),
+      );
+      return bodies.single['prompt'] as String;
+    }
+
+    test('puts the appearance into the part of its person', () async {
+      expect(
+        await promptFor('2girls, park | girl, Alice, Text: Hi | girl, Eve'),
+        '2girls, park\n| girl, Alice, red hair\nText: Hi\n| girl, Eve',
+      );
+    });
+
+    test('makes no parts of its own', () async {
+      expect(await promptFor('2girls, park'), '2girls, park, red hair');
+    });
+
+    test('the negative goes only to a service that takes it', () {
+      const settings = ImageGenSettings(
+        styles: [ImageStyle(id: 's', name: 's', negativePrompt: 'blurry')],
+        activeStyleId: 's',
+      );
+      String negative(String url, String model) =>
+          openAiNegativePrompt(settings, url, model);
+      const aniworld = 'https://novelai.api.aniworldai.org/v1';
+      expect(negative(aniworld, 'nai-v5-medium-image'), 'blurry');
+      expect(negative(aniworld, 'qwen-image-2.1'), '');
+      expect(negative('https://api.openai.com/v1', 'nai-v5'), '');
+    });
   });
 }

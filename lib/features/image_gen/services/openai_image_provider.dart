@@ -31,6 +31,8 @@ class OpenaiImageProvider {
     required String size,
     required String quality,
     List<String>? referenceImages,
+    // Only for a service known to take the field; OpenAI refuses it.
+    String negativePrompt = '',
     CancelToken? cancelToken,
   }) async {
     final kind = classifyOpenAiImageModel(model);
@@ -62,6 +64,7 @@ class OpenaiImageProvider {
       prompt: prompt,
       size: size,
       quality: quality,
+      negativePrompt: negativePrompt,
       cancelToken: cancelToken,
     );
   }
@@ -74,6 +77,7 @@ class OpenaiImageProvider {
     required String prompt,
     required String size,
     required String quality,
+    required String negativePrompt,
     CancelToken? cancelToken,
   }) {
     final normalizedQuality = normalizeOpenAiQuality(quality, kind);
@@ -91,6 +95,7 @@ class OpenaiImageProvider {
         // it does understand `moderation`, which dall-e-* does not.
         if (!gptImage) 'response_format': 'b64_json',
         if (gptImage) 'moderation': 'low',
+        if (negativePrompt.isNotEmpty) 'negative_prompt': negativePrompt,
       },
       cancelToken: cancelToken,
       extract: (json) => _extractImage(json, cancelToken),

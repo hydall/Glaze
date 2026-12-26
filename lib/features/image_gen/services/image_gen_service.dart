@@ -332,12 +332,15 @@ class ImageGenService {
     // character, so the text is sent even if the stored source still says
     // "image" (the UI only ever offers the text option for those models).
     final noReferences = providerMaxReferences(settings) == 0;
-    // NovelAI V4 and later take every person apart from the scene.
-    final separatePeople =
-        settings.apiType == ImageGenApiType.novelai &&
-        NovelAIConstants.isV4(
-          NovelAIConstants.normalizeModel(settings.novelai.model),
-        );
+    // NovelAI V4 and later take every person apart from the scene. A service
+    // that resells it gets the text the same way only when the prompt itself
+    // gives people parts: not every one of them reads `|`.
+    final separatePeople = settings.apiType == ImageGenApiType.novelai
+        ? NovelAIConstants.isV4(
+            NovelAIConstants.normalizeModel(settings.novelai.model),
+          )
+        : drawsWithNovelAI(settings) &&
+              splitNovelAICharacters(prompt, max: 1).characters.isNotEmpty;
     final wantsAppearanceText =
         settings.sendCharAvatar &&
         (settings.charAppearanceSource ==
