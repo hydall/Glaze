@@ -5,6 +5,7 @@ import '../models/character.dart';
 import '../models/persona.dart';
 import '../models/chat_message.dart' show TriggeredEntry;
 import 'macro_engine.dart';
+import 'regex_depth.dart';
 import 'regex_passes.dart';
 import 'regex_validator.dart';
 
@@ -28,6 +29,16 @@ class RegexApplyContext {
     this.totalMessages = 0,
     this.macroContext,
   });
+
+  RegexApplyContext atDepth(int? depth) => RegexApplyContext(
+    char: char,
+    persona: persona,
+    sessionVars: sessionVars,
+    globalVars: globalVars,
+    depth: depth,
+    totalMessages: totalMessages,
+    macroContext: macroContext,
+  );
 }
 
 /// Scripts stopped for running too long on a chat's text (see
@@ -110,12 +121,7 @@ String applyRegexes(
       }
     }
 
-    if (ctx.depth != null) {
-      final minD = script.minDepth;
-      final maxD = script.maxDepth;
-      if (minD != null && ctx.depth! < minD) continue;
-      if (maxD != null && ctx.depth! > maxD) continue;
-    }
+    if (ctx.depth case final depth? when !script.runsAtDepth(depth)) continue;
 
     onScript?.call(script);
     final before = result;

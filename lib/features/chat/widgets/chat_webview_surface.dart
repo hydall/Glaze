@@ -249,6 +249,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
     bridge.onImgCancel = callbacks.onImgCancel;
     bridge.onStop = callbacks.onStop;
     bridge.onLinkClick = callbacks.onLinkClick;
+    bridge.onScriptLink = callbacks.onScriptLink;
     bridge.onLoadMore = callbacks.onLoadMore;
     bridge.onMessageScriptBlocked = () {
       if (_callbackIsActive(epoch)) {

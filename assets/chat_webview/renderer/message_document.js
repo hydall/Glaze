@@ -247,6 +247,84 @@ const scripted = new WeakSet();
 /** The root the scope is currently installed for, or null. */
 let installed = null;
 
+// What a card's document-level listener was registered as, by the function the
+// card passed.
+const listenerWrappers = new WeakMap();
+
+/**
+ * [listener] as a message registers it on the document or the window.
+ *
+ * By the time an event is there, `event.target` is the message's shadow host:
+ * the usual `event.target.closest('.my-button')` found nothing. For an event
+ * out of a message the listener gets the element that was really touched, and
+ * the document of that message (INV-MR8).
+ */
+function wrapListener(listener) {
+  if (!listener || (typeof listener !== 'function' && typeof listener !== 'object')) {
+    return listener;
+  }
+  let wrapped = listenerWrappers.get(listener);
+  if (wrapped) return wrapped;
+  wrapped = function (event) {
+    const call = () => (typeof listener === 'function'
+      ? listener.call(this, event)
+      : listener.handleEvent?.(event));
+    const root = messageRootOf(event);
+    if (!root) return call();
+    const restore = scripted.has(root) && SCOPED_EVENTS.includes(event.type)
+      ? installDocumentScope(root, () => {})
+      : () => {};
+    Object.defineProperty(event, 'target', {
+      configurable: true,
+      value: event.composedPath()[0],
+    });
+    try {
+      return call();
+    } finally {
+      delete event.target;
+      restore();
+    }
+  };
+  listenerWrappers.set(listener, wrapped);
+  return wrapped;
+}
+
+/**
+ * Lets a listener be removed by the function it was added with, whether or not
+ * a message's code is running at the time.
+ */
+function unwrapOnRemove(target) {
+  const remove = target.removeEventListener;
+  target.removeEventListener = function (type, listener, options) {
+    remove.call(target, type, listener, options);
+    const wrapped = listener && listenerWrappers.get(listener);
+    if (wrapped) remove.call(target, type, wrapped, options);
+  };
+}
+
+/**
+ * `window.open` for a message's code: the reader is asked first, by the app.
+ *
+ * The WebView holds the chat and opens no windows, so the call did nothing.
+ * Only http(s), and only in answer to a touch or a key. The stub returned
+ * stands for the new window, or a card takes the call for a blocked popup and
+ * tries its next way.
+ */
+function installLinkOpener() {
+  window.open = (url) => {
+    let link;
+    try {
+      link = new URL(String(url), 'https://invalid.');
+    } catch (_) {
+      return null;
+    }
+    if (!/^https?:$/.test(link.protocol) || link.hostname === 'invalid.') return null;
+    if (navigator.userActivation && !navigator.userActivation.isActive) return null;
+    window.bridge?._sendToFlutter('onScriptLink', [link.href]);
+    return { closed: false, opener: null, focus() {}, blur() {}, close() {} };
+  };
+}
+
 /**
  * Points the document's lookups at [root] for as long as the returned restore
  * has not been called. Everything is an own property on `document` / `window`,
@@ -314,7 +392,7 @@ function installDocumentScope(root, collectReady) {
       collectReady(listener);
       return;
     }
-    documentAdd(type, listener, options);
+    documentAdd(type, wrapListener(listener), options);
   });
   define(window, 'addEventListener', {
     writable: true,
@@ -323,7 +401,7 @@ function installDocumentScope(root, collectReady) {
         collectReady(listener);
         return;
       }
-      windowAdd(type, listener, options);
+      windowAdd(type, wrapListener(listener), options);
     },
   });
   define(window, 'onload', {
@@ -399,6 +477,9 @@ let bridged = false;
 function installEventScope() {
   if (bridged) return;
   bridged = true;
+  unwrapOnRemove(document);
+  unwrapOnRemove(window);
+  installLinkOpener();
   for (const type of SCOPED_EVENTS) {
     document.addEventListener(type, (event) => {
       const root = messageRootOf(event);

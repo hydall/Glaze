@@ -326,6 +326,8 @@
   "label_first_message_n": "First message #{}",
   "label_mes_example": "Dialogue Examples",
   "placeholder_greeting": "Greeting...",
+  "script_link_title": "Open this link?",
+  "script_link_open": "Open",
   "btn_cancel": "Cancel",
   "section_block_params": "Block Parameters",
   "label_role": "Role",
