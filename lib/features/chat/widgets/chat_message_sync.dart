@@ -1,6 +1,8 @@
 import 'package:collection/collection.dart';
 
+import '../../../core/llm/regex_depth.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/preset.dart';
 import '../bridge/chat_bridge_controller.dart';
 
 /// Pure diff between the previous and current [ChatMessage] list and
@@ -21,6 +23,9 @@ import '../bridge/chat_bridge_controller.dart';
 ///   * Same length, per-index change → `updateMessage` if the
 ///     content / swipe / hidden / typing / error / guidance / greeting
 ///     fields differ.
+///
+/// A message whose depth crosses the limit of a display regex shows other
+/// text without having changed itself, so it is sent again too.
 class ChatMessageSync {
   const ChatMessageSync();
 
@@ -50,6 +55,7 @@ class ChatMessageSync {
   }) async {
     if (sessionSwitching) return;
     if (bridge == null) return;
+    final deeper = _changedByDepth(bridge.displayRegexes, oldMsgs, newMsgs);
 
     final oldIds = oldMsgs.map((m) => m.id).toList();
     final newIds = newMsgs.map((m) => m.id).toList();
@@ -93,6 +99,9 @@ class ChatMessageSync {
           appends,
           startIndex: visibleStartIndex + oldIds.length,
         );
+        for (final message in deeper) {
+          await bridge.updateMessage(message);
+        }
         if (appends.isNotEmpty && !busy) {
           await bridge.setLastMessage(
             lastUserMessageId(appends) ?? newMsgs.lastOrNull?.id,
@@ -115,6 +124,9 @@ class ChatMessageSync {
         for (final id in removed) {
           await bridge.removeMessage(id);
         }
+        for (final message in deeper) {
+          await bridge.updateMessage(message);
+        }
         if (!busy) {
           await bridge.setLastMessage(
             lastUserMessageId(newMsgs) ?? newMsgs.lastOrNull?.id,
@@ -135,6 +147,7 @@ class ChatMessageSync {
 
     final minLen = newLen < oldIds.length ? newLen : oldIds.length;
     var anyUpdated = false;
+    final deeperIds = {for (final message in deeper) message.id};
     for (int i = 0; i < minLen; i++) {
       if (i >= newIds.length) break;
       if (newIds[i] != oldIds[i]) {
@@ -195,7 +208,8 @@ class ChatMessageSync {
           genTimeChanged ||
           tokensChanged ||
           ttftChanged ||
-          timeChanged;
+          timeChanged ||
+          deeperIds.contains(n.id);
 
       if (needsUpdate) {
         await bridge.updateMessage(n);
@@ -213,6 +227,25 @@ class ChatMessageSync {
       );
     }
   }
+}
+
+/// The messages in both lists that another set of [scripts] applies to now,
+/// because the chat grew or shrank under them.
+List<ChatMessage> _changedByDepth(
+  List<PresetRegex> scripts,
+  List<ChatMessage> oldMsgs,
+  List<ChatMessage> newMsgs,
+) {
+  final limited = scripts.where((script) => script.hasDepthLimits).toList();
+  if (limited.isEmpty) return const [];
+  final before = regexDisplayDepths(oldMsgs);
+  final now = regexDisplayDepths(newMsgs);
+  return [
+    for (final message in newMsgs)
+      if (before[message.id] case final depth?)
+        if (regexScriptsChangeWithDepth(limited, depth, now[message.id]!))
+          message,
+  ];
 }
 
 /// Returns the ids present in [oldIds] but not in [newIds] when [newIds] is a

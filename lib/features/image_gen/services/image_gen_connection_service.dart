@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/llm/transport/endpoint_normalizer.dart';
 import '../image_gen_models.dart';
+import '../novelai_prompt.dart';
 import 'comfyui_image_provider.dart';
 import 'gemini_image_provider.dart';
 import 'tensor_art_image_provider.dart';
@@ -308,17 +309,21 @@ class ImageGenConnectionService {
     final models = data is Map ? data['data'] : null;
     if (models is! List) return const [];
 
-    return models
+    final ids = models
         .whereType<Map<Object?, Object?>>()
         .map((model) => model['id']?.toString() ?? '')
-        .where(_looksLikeImageModel)
+        .where((id) => id.isNotEmpty)
         .toList();
+    final imageModels = ids.where(_looksLikeImageModel).toList();
+    // Names say nothing about an unknown model, so a list with no familiar
+    // one is shown whole instead of being reported as empty.
+    return imageModels.isEmpty ? ids : imageModels;
   }
 
   static const _imageKeywords = [
     'dall-e',
     'midjourney',
-    'stable-diffusion',
+    'diffusion',
     'sdxl',
     'flux',
     'imagen',
@@ -343,7 +348,7 @@ class ImageGenConnectionService {
   ];
 
   static bool _looksLikeImageModel(String id) {
-    if (id.isEmpty) return false;
+    if (isNovelAIModelId(id)) return true;
     final lower = id.toLowerCase();
     return !_videoKeywords.any(lower.contains) &&
         _imageKeywords.any(lower.contains);

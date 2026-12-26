@@ -5,13 +5,18 @@ import '../models/chat_message.dart' show TriggeredEntry;
 import '../models/preset.dart';
 import 'regex_service.dart';
 
-/// One message's text on its way through the display regexes, and the
-/// placement it is filtered by (1 user, 2 AI output).
+/// One message's text on its way through the display regexes, with the
+/// placement (1 user, 2 AI output) and the depth it is filtered by.
 class DisplayRegexJob {
   final String text;
   final int placement;
+  final int? depth;
 
-  const DisplayRegexJob({required this.text, required this.placement});
+  const DisplayRegexJob({
+    required this.text,
+    required this.placement,
+    this.depth,
+  });
 }
 
 /// A message's text after the display regexes, and the scripts that changed
@@ -187,7 +192,7 @@ void _run(_Request request) {
       job.placement,
       1,
       request.scripts,
-      request.ctx,
+      request.ctx.atDepth(job.depth),
       isMarkdown: true,
       triggered: triggered,
       onScript: (script) => request.port.send(request.scripts.indexOf(script)),

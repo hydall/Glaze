@@ -35,6 +35,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/llm/regex_depth.dart';
 import '../../../../core/llm/regex_service.dart';
 import '../../../../core/models/chat_message.dart';
 import '../../../../core/state/character_provider.dart';
@@ -241,15 +242,21 @@ class ExtBlocksPage {
     final next = <String, String>{};
     final upsert = <Map<String, Object?>>[];
     final used = <String>{};
+    final depths = regexDisplayDepths(messages);
+    final depthLimited = bridge.displayRegexes
+        .where((script) => script.hasDepthLimits)
+        .toList();
     for (final (index, m) in messages.indexed) {
+      final depth = depths[m.id] ?? 0;
       final inline = bridge.inlineExtBlocks(m);
       final key =
           '${m.swipeId}|${m.agentSwipeId}|${m.content.hashCode}|'
-          '${m.content.length}|${inline.hashCode}|${inline.length}';
+          '${m.content.length}|${inline.hashCode}|${inline.length}|'
+          '${depthLimited.map((script) => script.runsAtDepth(depth)).join()}';
       next[m.id] = key;
       used.add(key);
       if (_sent[m.id] == key) continue;
-      final html = _html[key] ??= _displayHtml(m, inline);
+      final html = _html[key] ??= _displayHtml(m, inline, depth);
       upsert.add({
         'id': m.id,
         'index': index,
@@ -275,7 +282,7 @@ class ExtBlocksPage {
   /// The message as the chat displays it, before markdown: the text with its
   /// inline blocks, macros and display regexes, its pictures at URLs the page
   /// can load.
-  String _displayHtml(ChatMessage m, String inline) {
+  String _displayHtml(ChatMessage m, String inline, int depth) {
     final character = bridge.regexCharacter;
     final persona = bridge.regexPersona;
     var text = ChatMessageMapper.displaySource(
@@ -298,7 +305,7 @@ class ExtBlocksPage {
           persona: persona,
           sessionVars: bridge.regexSessionVars,
           globalVars: bridge.regexGlobalVars,
-        ),
+        ).atDepth(depth),
         isMarkdown: true,
       );
     }

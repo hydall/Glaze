@@ -360,12 +360,15 @@ class ImageGenService {
             tags: userPerson?.tags ?? '',
           );
 
-    // NovelAI V4 and later take every person apart from the scene.
-    final separatePeople =
-        settings.apiType == ImageGenApiType.novelai &&
-        NovelAIConstants.isV4(
-          NovelAIConstants.normalizeModel(settings.novelai.model),
-        );
+    // NovelAI V4 and later take every person apart from the scene. A service
+    // that resells it gets the text the same way only when the prompt itself
+    // gives people parts: not every one of them reads `|`.
+    final separatePeople = settings.apiType == ImageGenApiType.novelai
+        ? NovelAIConstants.isV4(
+            NovelAIConstants.normalizeModel(settings.novelai.model),
+          )
+        : drawsWithNovelAI(settings) &&
+              splitNovelAICharacters(prompt, max: 1).characters.isNotEmpty;
     // Text also stands in for a picture that is not there. Naistera has its
     // own way to send the descriptions next to the pictures, below.
     final pictured = {for (final ref in references) ref['source']};

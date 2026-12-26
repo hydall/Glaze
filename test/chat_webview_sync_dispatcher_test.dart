@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:glaze_flutter/core/models/chat_message.dart';
+import 'package:glaze_flutter/core/models/preset.dart';
 import 'package:glaze_flutter/features/chat/bridge/chat_bridge_controller.dart';
 import 'package:glaze_flutter/features/chat/bridge/chat_overlay_blur_region.dart';
 import 'package:glaze_flutter/features/chat/chat_state.dart';
@@ -1316,6 +1317,9 @@ ChatWebViewWidgetFields _fields({
 );
 
 class _FakeBridge implements ChatBridgeController {
+  @override
+  List<PresetRegex> get displayRegexes => const [];
+
   @override
   bool isGenerating = false;
 

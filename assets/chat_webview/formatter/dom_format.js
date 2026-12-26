@@ -131,6 +131,25 @@ export function parseHtml(html, document_) {
   return template.content;
 }
 
+/** True for an element its author hid with `style` or the `hidden` attribute. */
+function isHidden(element) {
+  return element.hasAttribute('hidden') ||
+    /(?:^|;)\s*display\s*:\s*none\b/i.test(element.getAttribute('style') || '');
+}
+
+/**
+ * Puts the newline back after every `<br>` in [formatted].
+ *
+ * A card keeps its data in a hidden element and its script reads it a line at
+ * a time. `textContent` skips a `<br>`, so the lines came out as one. The
+ * `<br>` stays for the text to keep its lines once a script reveals it.
+ */
+function keepNewlines(formatted, document_) {
+  for (const br of formatted.querySelectorAll('br')) {
+    br.after(document_.createTextNode('\n'));
+  }
+}
+
 function formatRun(run, container, context) {
   const document_ = container.ownerDocument || document;
   const kept = [];
@@ -170,6 +189,7 @@ function formatRun(run, container, context) {
   for (const node of run) node.remove();
 
   const formatted = parseHtml(html, document_);
+  if (context.hidden) keepNewlines(formatted, document_);
   replacePlaceholders(formatted, 'E', (index) => kept[Number(index)] || null);
   anchor.replaceWith(formatted);
 }
@@ -178,13 +198,14 @@ function formatRun(run, container, context) {
  * Formats the text inside one container: first its element children (each in
  * its own context), then the runs of text between them.
  */
-export function formatContainer(container, { isRoot, allowBlocks }) {
+export function formatContainer(container, { isRoot, allowBlocks, hidden = false }) {
   for (const child of Array.from(container.children)) {
     const name = child.localName;
     if (OPAQUE.has(name)) continue;
     formatContainer(child, {
       isRoot: false,
       allowBlocks: canHoldBlocks(name),
+      hidden: hidden || isHidden(child),
     });
   }
 
@@ -205,6 +226,7 @@ export function formatContainer(container, { isRoot, allowBlocks }) {
     formatRun(current, container, {
       allowBlocks,
       inMarkup: !isRoot,
+      hidden,
       paragraphs: isRoot && !touchesBlockSibling(current),
     });
   }

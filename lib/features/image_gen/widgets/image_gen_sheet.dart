@@ -480,6 +480,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
       case ImageGenApiType.openai:
         return buildOpenaiModelFields(
           s,
+          chatEndpoint: ref.watch(activeApiConfigProvider)?.endpoint ?? '',
           isFetching: _isFetchingModels,
           onFetchModels: _onFetchModels,
           onUpdate: _update,

@@ -1935,6 +1935,18 @@ the scope is installed. A card that finds its widget from an observer callback
 with `document.querySelector` otherwise searched the app's document, which
 cannot see into the shadow root, and found nothing.
 
+A listener the message adds to `document` or `window` is wrapped too. An event
+that comes out of a message has been re-targeted to the shadow host by then, so
+the listener is given the element that was really touched as `event.target` and
+that message's document for its run: a card that waits for clicks on the
+document and asks `event.target.closest('.my-button')` works, also when one
+message's listener serves the cards of all. `removeEventListener` on both takes
+the function the card passed.
+
+`window.open` from a message's code asks the reader first: the app shows the
+address and opens it outside (`onScriptLink`). Only `http(s)`, and only while
+the page has a user activation. A navigation of the page itself stays blocked.
+
 Only for a message whose own code has actually run: a message with no
 `<script>` never needs the scope, so for all but a handful of messages the
 app's document is never touched at all.

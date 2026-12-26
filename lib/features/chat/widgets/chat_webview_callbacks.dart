@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../plugins/screens/plugin_hub_sheet.dart';
 import '../chat_provider.dart';
+import 'script_link_prompt.dart';
 import 'webview_callbacks.dart';
 
 /// Pass-through wiring for the chat WebView bridge callbacks
@@ -185,6 +186,10 @@ class ChatWebViewCallbacks {
     final uri = Uri.tryParse(url);
     if (uri == null || openPluginHubLinkInApp(uri)) return;
     launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> onScriptLink(String url) async {
+    if (await confirmScriptLink(ref.context, url)) onLinkClick(url);
   }
 
   void onLoadMore() {

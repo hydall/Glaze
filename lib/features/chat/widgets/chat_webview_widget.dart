@@ -888,6 +888,7 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
     bridge.onImgCancel = callbacks.onImgCancel;
     bridge.onStop = callbacks.onStop;
     bridge.onLinkClick = callbacks.onLinkClick;
+    bridge.onScriptLink = callbacks.onScriptLink;
     bridge.onLoadMore = callbacks.onLoadMore;
     bridge.onMessageScriptBlocked = () {
       if (!mounted) return;
@@ -1474,6 +1475,8 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
         sessionVars: session?.sessionVars ?? const {},
         globalVars: ref.watch(globalVarsProvider),
       );
+      _bridge!.regexMessages = () =>
+          ref.read(chatProvider(widget.charId)).value?.messages ?? const [];
       _bridge!.inlineExtBlocksFor = inlineExtBlocksReader(
         ref,
         widget.sessionId,

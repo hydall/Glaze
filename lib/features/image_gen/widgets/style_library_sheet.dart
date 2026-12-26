@@ -443,6 +443,7 @@ class _StyleLibrarySheetState extends ConsumerState<StyleLibrarySheet> {
               value: style.negativePrompt,
               hint: 'lowres, bad anatomy',
               clearable: true,
+              maxLines: 6,
               onChanged: (v) =>
                   _patchEditing((s) => s.copyWith(negativePrompt: v)),
             ),

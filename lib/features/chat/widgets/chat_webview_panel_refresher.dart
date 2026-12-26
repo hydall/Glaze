@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/llm/regex_depth.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/character_provider.dart';
@@ -76,6 +77,7 @@ class ChatWebViewPanelRefresher {
     final blocks = _expandBlockPayloads(
       ref.read(extBlocksPanelBlocksProvider(panelKey)),
       sessionId,
+      messageId,
     );
     final canRunAll = ref.read(extBlocksPanelCanRunAllProvider(panelKey));
     await b.showExtBlocksPanel(messageId, blocks, canRunAll: canRunAll);
@@ -102,6 +104,7 @@ class ChatWebViewPanelRefresher {
   List<Map<String, dynamic>> _expandBlockPayloads(
     List<Map<String, dynamic>> blocks,
     String sessionId,
+    String messageId,
   ) {
     final character = ref.read(characterByIdProvider(charId));
     final persona = ref.read(
@@ -114,6 +117,7 @@ class ChatWebViewPanelRefresher {
     );
     final session = ref.read(chatProvider(charId)).value?.session;
     final displayRegexes = ref.read(displayRegexesProvider).value ?? const [];
+    final depth = regexDisplayDepths(messages())[messageId] ?? 0;
     return [
       for (final block in blocks)
         {
@@ -126,6 +130,7 @@ class ChatWebViewPanelRefresher {
               sessionVars: session?.sessionVars ?? const {},
               globalVars: ref.read(globalVarsProvider),
               displayRegexes: displayRegexes,
+              depth: depth,
             ),
         },
     ];

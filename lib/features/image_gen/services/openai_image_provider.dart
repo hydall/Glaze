@@ -31,6 +31,8 @@ class OpenaiImageProvider {
     required String size,
     required String quality,
     List<String>? referenceImages,
+    // NovelAI's own fields, for a service that resells its models.
+    Map<String, Object> novelAIFields = const {},
     CancelToken? cancelToken,
   }) async {
     final kind = classifyOpenAiImageModel(model);
@@ -62,6 +64,7 @@ class OpenaiImageProvider {
       prompt: prompt,
       size: size,
       quality: quality,
+      novelAIFields: novelAIFields,
       cancelToken: cancelToken,
     );
   }
@@ -74,6 +77,7 @@ class OpenaiImageProvider {
     required String prompt,
     required String size,
     required String quality,
+    required Map<String, Object> novelAIFields,
     CancelToken? cancelToken,
   }) {
     final normalizedQuality = normalizeOpenAiQuality(quality, kind);
@@ -91,6 +95,7 @@ class OpenaiImageProvider {
         // it does understand `moderation`, which dall-e-* does not.
         if (!gptImage) 'response_format': 'b64_json',
         if (gptImage) 'moderation': 'low',
+        ...novelAIFields,
       },
       cancelToken: cancelToken,
       extract: (json) => _extractImage(json, cancelToken),

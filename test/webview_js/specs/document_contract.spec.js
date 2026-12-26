@@ -332,3 +332,72 @@ test('INV-MR2 the scope puts back the globals it shims', async ({ page }) => {
   }));
   expect(kept).toEqual({ raf: 'function', timeout: 'function', ro: 'function', onload: true, ownTimeout: true });
 });
+
+test('INV-MR8 a document listener is told what was touched, in every message', async ({ page }) => {
+  // The first card registers one listener for all of them, as widgets do.
+  const widget = (id) => `<div class="dl" id="${id}"><b class="dl-btn"><i>go</i></b></div>
+<script>
+if (!window.__dl) {
+  window.__dl = true;
+  window.__dlHandler = function (e) {
+    var button = e.target.closest && e.target.closest('.dl-btn');
+    if (button) button.classList.toggle('on', !!document.querySelector('.dl'));
+  };
+  document.addEventListener('click', window.__dlHandler, true);
+}
+</script>`;
+  await render(page, widget('one'));
+  await render(page, widget('two'), { keep: true });
+  const on = () => page.evaluate(() =>
+    Array.from(document.querySelectorAll('.message-content')).map((host) =>
+      host.shadowRoot.querySelector('.dl-btn').classList.contains('on')));
+  await page.locator('#two i').click();
+  expect(await on()).toEqual([false, true]);
+  await page.locator('#one i').click();
+  expect(await on()).toEqual([true, true]);
+
+  const appTarget = await page.evaluate(() => new Promise((resolve) => {
+    document.addEventListener('click', (e) => resolve(e.target.className), { once: true });
+    window.harness.currentRoot().querySelector('i').click();
+  }));
+  expect(appTarget, "the app's own listeners see the host").toBe('message-content');
+
+  await page.evaluate(() => {
+    window.harness.currentRoot().querySelector('.dl-btn').classList.remove('on');
+    document.removeEventListener('click', window.__dlHandler, true);
+  });
+  await page.locator('#two i').click();
+  expect(await on()).toEqual([true, false]);
+  expect(page.__failures).toEqual([]);
+});
+
+test('window.open from a card asks the app, only for a touched web link', async ({ page }) => {
+  await render(page, `<b id="wo">open</b><b id="bad">bad</b><script>
+document.getElementById('wo').onclick = function () {
+  window.__opened = !!window.open('https://open.example/search/a b', '_blank');
+};
+document.getElementById('bad').onclick = function () {
+  window.__bad = [window.open('javascript:alert(1)'), window.open('/local'), window.open()];
+};
+</script>`);
+  await page.locator('#bad').click();
+  const untouched = await page.evaluate(() => {
+    // Playwright evaluates with a user gesture; a card's timer has none.
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { isActive: false } });
+    const result = window.open('https://auto.example/');
+    delete navigator.userActivation;
+    return result;
+  });
+  expect(untouched).toBe(null);
+  await page.locator('#wo').click();
+  const out = await page.evaluate(() => ({
+    opened: window.__opened,
+    bad: window.__bad,
+    links: window.harness.flutterCalls.filter((c) => c.method === 'onScriptLink'),
+  }));
+  expect(out).toEqual({
+    opened: true,
+    bad: [null, null, null],
+    links: [{ method: 'onScriptLink', args: ['https://open.example/search/a%20b'] }],
+  });
+});

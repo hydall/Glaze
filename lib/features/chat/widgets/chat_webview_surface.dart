@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/debug/perf_debug.dart';
 import '../../../core/diagnostics/app_log.dart';
+import '../../../core/navigation/popup_routes.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
 import '../bridge/chat_bridge_controller.dart';
 import '../bridge/chat_bridge_registry.dart';
@@ -20,6 +21,7 @@ import '../bridge/chat_webview_settings.dart';
 import '../../settings/app_settings_provider.dart';
 import 'chat_webview_callbacks.dart';
 import 'chat_webview_ext_block_callbacks.dart';
+import 'chat_webview_popup_shield.dart';
 import 'chat_webview_scroll_relay.dart';
 import 'message_scripts_prompt_sheet.dart';
 import 'webview_callbacks.dart';
@@ -124,9 +126,21 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
   /// carries, which register with the plugin and are never released.
   late final InAppWebViewSettings _webViewSettings = chatWebViewInAppSettings();
 
+  /// Only iOS needs it; elsewhere a sheet takes its own touches and focus.
+  ChatWebViewPopupShield? _popupShield;
+
+  @override
+  void dispose() {
+    _popupShield?.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    if (Platform.isIOS) {
+      _popupShield = ChatWebViewPopupShield(ref.read(popupRoutesProvider));
+    }
     if (Platform.isWindows) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) debugPrint('[perf] chat view: native view mounting');
@@ -201,6 +215,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
     if (!_callbackIsActive(epoch)) return;
     debugPrint('[perf] chat view: native view created');
     PerfDebug.chatWebViewSurfaceCreated();
+    _popupShield?.attach(controller);
     final jsBridgeService = await widget.bridgeHost.buildJsBridgeService();
     if (!_callbackIsActive(epoch) || jsBridgeService == null) return;
     final bridge = ChatBridgeController(controller, jsBridgeService);
@@ -249,6 +264,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
     bridge.onImgCancel = callbacks.onImgCancel;
     bridge.onStop = callbacks.onStop;
     bridge.onLinkClick = callbacks.onLinkClick;
+    bridge.onScriptLink = callbacks.onScriptLink;
     bridge.onLoadMore = callbacks.onLoadMore;
     bridge.onMessageScriptBlocked = () {
       if (_callbackIsActive(epoch)) {

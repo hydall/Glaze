@@ -173,6 +173,8 @@ class ChatWebViewInitializer {
           const {},
       globalVars: ref.read(globalVarsProvider),
     );
+    bridge.regexMessages = () =>
+        ref.read(chatProvider(input.charId)).value?.messages ?? const [];
     bridge.inlineExtBlocksFor = inlineExtBlocksReader(
       ref,
       input.sessionId,

@@ -15,6 +15,7 @@ import 'package:glaze_flutter/core/llm/tokenizer.dart';
 import 'core/models/api_config.dart';
 import 'core/navigation/router.dart';
 import 'core/navigation/rewrite_review_navigation.dart';
+import 'core/platform/stuck_keyboard_guard.dart';
 import 'core/services/deep_link_service.dart';
 import 'core/services/generation_notification_service.dart';
 import 'features/chat/bridge/chat_webview_environment.dart';
@@ -91,6 +92,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
   late bool _startupReady;
   bool _startupHooksAttached = false;
   AutomaticUpdateCheckController? _updateChecks;
+  final _stuckKeyboard = StuckKeyboardGuard();
 
   @override
   void initState() {
@@ -99,6 +101,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
         widget.skipStartup || const bool.fromEnvironment('FLUTTER_TEST');
     GlazeApp._restart = widget.restart;
     WidgetsBinding.instance.addObserver(this);
+    _stuckKeyboard.attach();
     HardwareKeyboard.instance.addHandler(_handleGlobalKey);
     ref.read(llmRequestCaptureInstallationProvider);
     _initInBackground(loadActiveSelections(ref), 'active selections');
@@ -168,6 +171,7 @@ class _GlazeAppState extends ConsumerState<GlazeApp>
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_handleGlobalKey);
     WidgetsBinding.instance.removeObserver(this);
+    _stuckKeyboard.dispose();
     _navSub?.cancel();
     _updateChecks?.dispose();
     for (final sub in _warmSubs) {
