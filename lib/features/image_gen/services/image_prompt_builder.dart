@@ -5,10 +5,8 @@
 /// labels sent alongside reference images.
 library;
 
-import '../../../core/llm/transport/endpoint_normalizer.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
-import '../novelai_prompt.dart';
 
 final _styleBlockRegex = RegExp(
   r'\[\s*style\s*:\s*[^\]]*\]',
@@ -84,20 +82,6 @@ String resolveEffectiveNegativePrompt(String base, ImageGenSettings settings) {
   final trimmedBase = base.trim();
   if (trimmedBase.isEmpty) return styleNegative;
   return '$trimmedBase, $styleNegative';
-}
-
-/// The active style's negative for an OpenAI-compatible [endpoint]. OpenAI's
-/// API has no such field, so it is empty unless the service documents one:
-/// AniworldAI takes it with its NovelAI models.
-String openAiNegativePrompt(
-  ImageGenSettings settings,
-  String endpoint,
-  String model,
-) {
-  final host = Uri.tryParse(EndpointNormalizer.baseUrl(endpoint))?.host ?? '';
-  return host.endsWith('.aniworldai.org') && isNovelAIModelId(model)
-      ? resolveEffectiveNegativePrompt('', settings).trim()
-      : '';
 }
 
 /// The negative prompt for the selected Naistera model: the chosen NovelAI

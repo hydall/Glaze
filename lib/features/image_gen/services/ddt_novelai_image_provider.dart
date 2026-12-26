@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/llm/transport/endpoint_normalizer.dart';
 import '../novelai_prompt.dart';
+import '../resold_novelai.dart';
 import 'image_gen_http.dart';
 
 /// NovelAI models of DDT (ddtnew.com).
@@ -17,11 +18,8 @@ import 'image_gen_http.dart';
 class DdtNovelAIImageProvider {
   final ImageGenHttp _http = ImageGenHttp();
 
-  static bool handles(String endpoint, String model) {
-    if (!isNovelAIModelId(model)) return false;
-    final host = Uri.tryParse(EndpointNormalizer.baseUrl(endpoint))?.host ?? '';
-    return host == 'ddtnew.com' || host.endsWith('.ddtnew.com');
-  }
+  static bool handles(String endpoint, String model) =>
+      isNovelAIModelId(model) && isDdtEndpoint(endpoint);
 
   Future<Uint8List> generate({
     required String endpoint,

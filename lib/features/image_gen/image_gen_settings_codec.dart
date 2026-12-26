@@ -37,6 +37,8 @@ class ImageGenSettingsCodec {
     'naisteraAspectRatio': s.naisteraAspectRatio,
     'naisteraNegativePrompt': s.naisteraNegativePrompt,
     'naisteraGeneration': _naisteraGenerationToJson(s.naisteraGeneration),
+    'resoldNovelAI': _naisteraGenerationToJson(s.resoldNovelAI),
+    'resoldNovelAINegative': s.resoldNovelAINegative,
     'naisteraModels': s.naisteraModels.map(_naisteraModelToJson).toList(),
     'naisteraCharacterDescriptionsMode':
         s.naisteraCharacterDescriptionsMode.name,
@@ -92,6 +94,8 @@ class ImageGenSettingsCodec {
     naisteraAspectRatio: m['naisteraAspectRatio'] as String? ?? '1:1',
     naisteraNegativePrompt: m['naisteraNegativePrompt'] as String? ?? '',
     naisteraGeneration: _naisteraGenerationFromJson(m['naisteraGeneration']),
+    resoldNovelAI: _naisteraGenerationFromJson(m['resoldNovelAI']),
+    resoldNovelAINegative: m['resoldNovelAINegative'] as String? ?? '',
     naisteraModels: _naisteraModelsFromJson(m['naisteraModels']),
     naisteraCharacterDescriptionsMode: _descriptionsMode(
       m['naisteraCharacterDescriptionsMode'],

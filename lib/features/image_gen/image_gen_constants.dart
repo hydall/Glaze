@@ -238,8 +238,13 @@ class NaisteraConstants {
   /// Adds NovelAI's quality tags to the scene, ahead of the character lines
   /// (`\| ...`) and of a `Text:` line: NovelAI draws whatever follows that one.
   /// `no text` stays out when the prompt asks for text.
-  static String withQualityTags(String prompt, String? model) {
-    var tags = NovelAIConstants.qualityTagsFor(novelAIModelFor(model));
+  static String withQualityTags(String prompt, String? model) => addSceneTags(
+    prompt,
+    NovelAIConstants.qualityTagsFor(novelAIModelFor(model)),
+  );
+
+  static String addSceneTags(String prompt, String qualityTags) {
+    var tags = qualityTags;
     if (RegExp(r'\btext\s*:', caseSensitive: false).hasMatch(prompt)) {
       tags = tags.split(', ').where((tag) => tag != 'no text').join(', ');
     }

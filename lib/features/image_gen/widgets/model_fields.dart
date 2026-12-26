@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/menu_group.dart';
 import '../image_gen_models.dart';
+import '../resold_novelai.dart';
 import 'naistera_generation_fields.dart';
 import 'rows.dart' as rows;
 
@@ -129,6 +130,7 @@ List<Widget> buildRoutmyModelFields(
   required ShowOptionsCallback showOptions,
 }) {
   const seedreamModel = 'bytedance/seedream-5.0-pro';
+  final resold = ResoldNovelAI.of(s);
   final model = s.routmyModel;
   final aspect = s.routmyAspectRatio;
   final size = s.routmyImageSize;
@@ -210,7 +212,8 @@ List<Widget> buildRoutmyModelFields(
         onWidthChanged: (v) => onUpdate(s.copyWith(routmyCustomWidth: v)),
         onHeightChanged: (v) => onUpdate(s.copyWith(routmyCustomHeight: v)),
       ),
-    if (model != seedreamModel)
+    // Quality is a setting of the GPT models.
+    if (model != seedreamModel && resold == null)
       MenuSelectorItem(
         label: 'Quality',
         currentValue: quality == 'hd' ? 'HD' : 'Standard',
@@ -221,6 +224,13 @@ List<Widget> buildRoutmyModelFields(
           isSelected: (v) => quality == v,
           onSelected: (v) => onUpdate(s.copyWith(routmyQuality: v)),
         ),
+      ),
+    if (resold != null)
+      ...buildResoldNovelAIFields(
+        s,
+        resold,
+        onUpdate: onUpdate,
+        showOptions: showOptions,
       ),
   ];
 }
@@ -234,7 +244,17 @@ List<Widget> buildOpenaiModelFields(
   required VoidCallback onFetchModels,
   required ValueChanged<ImageGenSettings> onUpdate,
   required ShowOptionsCallback showOptions,
+  // The address used while "same as the chat" is on.
+  String chatEndpoint = '',
 }) {
+  final resold = ResoldNovelAI.of(s, chatEndpoint: chatEndpoint);
+  final sizes = resold == null
+      ? OpenAIConstants.sizes
+      : [
+          for (final (_, width, height) in NovelAIConstants.resolutionPresets)
+            if (width * height <= NovelAIConstants.freeMaxPixels)
+              '${width}x$height',
+        ];
   return [
     rows.ImageGenTextFieldItem(
       label: 'Model',
@@ -253,7 +273,7 @@ List<Widget> buildOpenaiModelFields(
           : s.openaiSize,
       onTap: () => showOptions<String>(
         title: 'Image Size',
-        items: [...OpenAIConstants.sizes, customImageSizeOption],
+        items: [...sizes, customImageSizeOption],
         labelBuilder: (v) =>
             v == customImageSizeOption ? 'imggen_size_custom'.tr() : v,
         isSelected: (v) => s.openaiSize == v,
@@ -267,17 +287,25 @@ List<Widget> buildOpenaiModelFields(
         onWidthChanged: (v) => onUpdate(s.copyWith(openaiCustomWidth: v)),
         onHeightChanged: (v) => onUpdate(s.copyWith(openaiCustomHeight: v)),
       ),
-    MenuSelectorItem(
-      label: 'Quality',
-      currentValue: s.openaiQuality == 'hd' ? 'HD' : 'Standard',
-      onTap: () => showOptions<String>(
-        title: 'Quality',
-        items: OpenAIConstants.qualities,
-        labelBuilder: (v) => v == 'hd' ? 'HD' : 'Standard',
-        isSelected: (v) => s.openaiQuality == v,
-        onSelected: (v) => onUpdate(s.copyWith(openaiQuality: v)),
+    if (resold == null)
+      MenuSelectorItem(
+        label: 'Quality',
+        currentValue: s.openaiQuality == 'hd' ? 'HD' : 'Standard',
+        onTap: () => showOptions<String>(
+          title: 'Quality',
+          items: OpenAIConstants.qualities,
+          labelBuilder: (v) => v == 'hd' ? 'HD' : 'Standard',
+          isSelected: (v) => s.openaiQuality == v,
+          onSelected: (v) => onUpdate(s.copyWith(openaiQuality: v)),
+        ),
       ),
-    ),
+    if (resold != null)
+      ...buildResoldNovelAIFields(
+        s,
+        resold,
+        onUpdate: onUpdate,
+        showOptions: showOptions,
+      ),
   ];
 }
 

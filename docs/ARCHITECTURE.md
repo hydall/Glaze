@@ -1449,6 +1449,9 @@ With "Never spend Anlas" on, `NovelAIAnlasGuard` reads the account before each
 picture and refuses one that would cost something, or that it cannot check.
 NovelAI models of DDT, picked under OpenAI, are drawn over chat completions
 (`ddt_novelai_image_provider.dart`): its images API does not serve them.
+`ResoldNovelAI` says what a NovelAI model picked under OpenAI or rout.my can be
+tuned with; the settings show those rows and the request carries only the
+fields the user filled in.
 NovelAI gets none of the prose written about references for chat-style image
 models (reference and avatar captions, the "copy these appearances"
 instruction) and gets appearance text as bare lines: it reads the prompt as

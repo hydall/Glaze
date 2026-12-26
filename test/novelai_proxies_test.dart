@@ -6,10 +6,10 @@ import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/services/image_storage_service.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_capabilities.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_models.dart';
+import 'package:glaze_flutter/features/image_gen/resold_novelai.dart';
 import 'package:glaze_flutter/features/image_gen/services/ddt_novelai_image_provider.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_gen_connection_service.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_gen_service.dart';
-import 'package:glaze_flutter/features/image_gen/services/image_prompt_builder.dart';
 import 'package:glaze_flutter/features/image_gen/services/novelai_image_provider.dart';
 
 const _png = 'data:image/png;base64,iVBORw0KGgo=';
@@ -18,7 +18,7 @@ void main() {
   final bodies = <Map<String, dynamic>>[];
   final paths = <String>[];
 
-  Future<String> serve(Object answer) async {
+  Future<String> serve(Object answer, {int status = 200}) async {
     bodies.clear();
     paths.clear();
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -27,6 +27,7 @@ void main() {
       paths.add(request.uri.path);
       final raw = await utf8.decoder.bind(request).join();
       if (raw.isNotEmpty) bodies.add(jsonDecode(raw) as Map<String, dynamic>);
+      request.response.statusCode = status;
       request.response.headers.contentType = ContentType.json;
       request.response.write(jsonEncode(answer));
       await request.response.close();
@@ -236,17 +237,116 @@ void main() {
       expect(await promptFor('2girls, park'), '2girls, park, red hair');
     });
 
-    test('the negative goes only to a service that takes it', () {
-      const settings = ImageGenSettings(
-        styles: [ImageStyle(id: 's', name: 's', negativePrompt: 'blurry')],
-        activeStyleId: 's',
+    ResoldNovelAI at(String url, String model) => ResoldNovelAI.of(
+      ImageGenSettings(
+        useSameEndpoint: false,
+        customEndpoint: url,
+        customModel: model,
+      ),
+    )!;
+    const aniworld = 'https://novelai.api.aniworldai.org/v1';
+    const tuned = ImageGenSettings(
+      resoldNovelAI: NaisteraGenerationSettings(
+        steps: 10,
+        scale: 5,
+        cfgRescale: 0.3,
+        sampler: 'k_euler',
+        qualityTags: true,
+      ),
+      resoldNovelAINegative: 'hat',
+      styles: [ImageStyle(id: 's', name: 's', negativePrompt: 'blurry')],
+      activeStyleId: 's',
+    );
+
+    test('has settings only for a NovelAI model', () {
+      expect(ResoldNovelAI.of(const ImageGenSettings()), isNull);
+      expect(
+        ResoldNovelAI.of(
+          const ImageGenSettings(
+            apiType: ImageGenApiType.routmy,
+            routmyModel: 'novelai/nai-diffusion-4-5-full',
+          ),
+        )?.model,
+        'nai-diffusion-4-5-full',
       );
-      String negative(String url, String model) =>
-          openAiNegativePrompt(settings, url, model);
-      const aniworld = 'https://novelai.api.aniworldai.org/v1';
-      expect(negative(aniworld, 'nai-v5-medium-image'), 'blurry');
-      expect(negative(aniworld, 'qwen-image-2.1'), '');
-      expect(negative('https://api.openai.com/v1', 'nai-v5'), '');
     });
+
+    test('sends what the model takes', () {
+      final v45 = at('https://proxy.example/v1', 'nai-diffusion-4-5-full');
+      final (prompt, fields) = v45.request(tuned, '1girl | red hair');
+      expect(prompt, contains('masterpiece'));
+      expect(prompt, endsWith('| red hair'));
+      expect(fields, {
+        'steps': 10,
+        'sampler': 'k_euler',
+        'scale': 5.0,
+        'cfg_rescale': 0.3,
+        'negative_prompt': 'hat, blurry',
+      });
+
+      final (_, medium) = at(
+        aniworld,
+        'nai-v5-medium-image',
+      ).request(tuned, '1girl');
+      expect(medium, {'scale': 5.0, 'negative_prompt': 'hat, blurry'});
+
+      final (_, high) = at(
+        aniworld,
+        'nai-v5-full-high',
+      ).request(tuned, '1girl');
+      expect(high['steps'], 23);
+
+      final ddt = at('https://api-eo.ddtnew.com/v1', 'nai-diffusion-5-full');
+      expect(ddt.request(tuned, '1girl').$2, {
+        'negative_prompt': 'hat, blurry',
+      });
+    });
+
+    test('gives AniworldAI the people in their own field', () {
+      final (prompt, fields) = at(
+        aniworld,
+        'nai-v5-medium-image',
+      ).request(const ImageGenSettings(), '2girls | red hair | blue hair');
+      expect(prompt, '2girls');
+      expect(fields, {
+        'character_prompts': [
+          {'prompt': 'red hair'},
+          {'prompt': 'blue hair'},
+        ],
+      });
+    });
+
+    test(
+      'a refused style negative is left out, a chosen setting is not',
+      () async {
+        Future<int> tries(NaisteraGenerationSettings chosen) async {
+          final address = await serve({'error': 'no'}, status: 400);
+          await expectLater(
+            ImageGenService(
+              ImageStorageService(Directory.systemTemp.path),
+            ).generateImage(
+              settings: tuned.copyWith(
+                enabled: true,
+                useSameEndpoint: false,
+                customEndpoint: address,
+                customModel: 'nai-diffusion-4-5-full',
+                resoldNovelAINegative: '',
+                resoldNovelAI: chosen,
+              ),
+              prompt: '1girl',
+              llmEndpoint: '',
+              llmApiKey: '',
+              llmModel: '',
+            ),
+            throwsA(anything),
+          );
+          return bodies.length;
+        }
+
+        expect(await tries(const NaisteraGenerationSettings()), 2);
+        expect(bodies.last.containsKey('negative_prompt'), isFalse);
+        expect(await tries(const NaisteraGenerationSettings(steps: 5)), 1);
+      },
+    );
   });
 }
