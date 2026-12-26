@@ -5,6 +5,7 @@ import UIKit
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let backgroundAudio = BackgroundAudioManager()
+  private let stuckKeyboard = StuckKeyboard()
   private let systemSettingsChannelName = "app.glaze.flutter/system_settings"
   private let powerSaveEventsChannelName = "app.glaze.flutter/power_save_events"
   private let powerSaveStreamHandler = PowerSaveStreamHandler()
@@ -68,6 +69,10 @@ import UIKit
           result(FlutterMethodNotImplemented)
         }
       }
+    }
+
+    if let keyboardRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "GlazeKeyboard") {
+      stuckKeyboard.register(messenger: keyboardRegistrar.messenger())
     }
 
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GlazeBackgroundAudio") else { return }

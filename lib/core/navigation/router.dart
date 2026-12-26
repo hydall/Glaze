@@ -31,6 +31,7 @@ import '../../features/tools/tools_screen.dart';
 import '../../features/glossary/glossary_sheet.dart';
 import '../../shared/shell/shell_screen.dart';
 import '../../shared/shell/desktop/desktop_shell.dart';
+import 'popup_routes.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -126,8 +127,10 @@ Page<void> _adaptivePage({
 GoRouter buildRouter(
   GlobalKey<NavigatorState> navigatorKey, {
   bool Function()? isForceMobile,
+  PopupRoutes? popupRoutes,
 }) => GoRouter(
   navigatorKey: navigatorKey,
+  observers: [?popupRoutes?.observer()],
   redirect: (context, state) {
     if (state.matchedLocation == '/') {
       final forceMobile = isForceMobile?.call() ?? false;
@@ -148,6 +151,7 @@ GoRouter buildRouter(
   },
   routes: [
     ShellRoute(
+      observers: [?popupRoutes?.observer()],
       builder: (_, state, child) => DesktopShell(child: child),
       routes: [
         StatefulShellRoute(
@@ -376,5 +380,6 @@ final routerProvider = Provider<GoRouter>(
   (ref) => buildRouter(
     rootNavigatorKey,
     isForceMobile: () => ref.read(forceMobileLayoutProvider),
+    popupRoutes: ref.watch(popupRoutesProvider),
   ),
 );
