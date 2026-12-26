@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/block_config.dart';
 import '../../models/block_run_status.dart';
 import '../../models/info_block.dart';
+import '../../../../core/llm/regex_depth.dart';
 import '../../../../core/llm/regex_service.dart';
 import '../../../../core/models/character.dart';
 import '../../../../core/models/persona.dart';
@@ -76,6 +77,7 @@ class BlockPanelUpdater {
           blocks,
           charId,
           sessionId,
+          messageId,
           _ref.read(displayRegexesProvider).value ?? const [],
         ),
         canRunAll: ExtBlocksPanelBuilder.canRunAll(blocks),
@@ -141,6 +143,7 @@ class BlockPanelUpdater {
           content,
           charId,
           sessionId,
+          messageId,
           _ref.read(displayRegexesProvider).value ?? const [],
         ),
         status: BlockRunStatus.running.name,
@@ -152,6 +155,7 @@ class BlockPanelUpdater {
     List<Map<String, dynamic>> blocks,
     String charId,
     String sessionId,
+    String messageId,
     List<PresetRegex> displayRegexes,
   ) {
     return [
@@ -163,6 +167,7 @@ class BlockPanelUpdater {
               block['content'] as String,
               charId,
               sessionId,
+              messageId,
               displayRegexes,
             ),
         },
@@ -173,6 +178,7 @@ class BlockPanelUpdater {
     String content,
     String charId,
     String sessionId,
+    String messageId,
     List<PresetRegex> displayRegexes,
   ) {
     final character = _ref.read(characterByIdProvider(charId));
@@ -195,6 +201,7 @@ class BlockPanelUpdater {
       sessionVars: session?.sessionVars ?? const {},
       globalVars: _ref.read(globalVarsProvider),
       displayRegexes: displayRegexes,
+      depth: regexDisplayDepths(session?.messages ?? const [])[messageId] ?? 0,
     );
   }
 
@@ -248,6 +255,7 @@ String applyExtBlockDisplayRegexes(
   required Map<String, String> sessionVars,
   required Map<String, String> globalVars,
   required List<PresetRegex> displayRegexes,
+  int? depth,
 }) {
   if (displayRegexes.isEmpty || content.isEmpty || character == null) {
     return content;
@@ -262,6 +270,7 @@ String applyExtBlockDisplayRegexes(
       persona: persona,
       sessionVars: sessionVars,
       globalVars: globalVars,
+      depth: depth,
     ),
     isMarkdown: true,
   );

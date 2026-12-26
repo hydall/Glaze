@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
+import '../../../core/llm/regex_depth.dart';
 import '../../../core/models/character.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/persona.dart';
@@ -93,6 +94,10 @@ class ChatBridgeController {
   /// supplied by the chat widget, which can read the blocks.
   String Function(ChatMessage message)? inlineExtBlocksFor;
 
+  /// The chat's messages up to the newest, supplied by the chat widget: a
+  /// display regex may be limited to a depth.
+  List<ChatMessage> Function()? regexMessages;
+
   /// Runs a script written for the original ExtBlocks on the ExtBlocks page
   /// instead of the one-shot sandbox; set while the page is up, which is only
   /// when the active preset may use it (see `ext_blocks_page.dart`).
@@ -134,6 +139,9 @@ class ChatBridgeController {
   Map<String, String> get regexSessionVars => _regexSessionVars;
   Map<String, String> get regexGlobalVars => _regexGlobalVars;
   JsBridgeService get extensionBridgeService => _jsBridgeService;
+
+  Map<String, int> regexDepths() =>
+      regexDisplayDepths(regexMessages?.call() ?? const []);
 
   String inlineExtBlocks(ChatMessage message) =>
       inlineExtBlocksFor?.call(message) ?? '';

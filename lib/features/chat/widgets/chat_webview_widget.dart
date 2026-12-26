@@ -1474,6 +1474,8 @@ class ChatWebViewWidgetState extends ConsumerState<ChatWebViewWidget>
         sessionVars: session?.sessionVars ?? const {},
         globalVars: ref.watch(globalVarsProvider),
       );
+      _bridge!.regexMessages = () =>
+          ref.read(chatProvider(widget.charId)).value?.messages ?? const [];
       _bridge!.inlineExtBlocksFor = inlineExtBlocksReader(
         ref,
         widget.sessionId,

@@ -81,6 +81,11 @@ spans; a `<br>` between them is a grid cell of its own in a `display: grid`
 card. Text with a newline in it is still prose and keeps its line breaks.
 `card_layout.spec.js` holds both.
 
+Inside an element the author hid (`style="display:none"` or `hidden`) the
+newline is kept next to its `<br>`: a card's script reads its data out of there
+with `textContent`, line by line, and `textContent` skips a `<br>`
+(`keepNewlines` in `dom_format.js`).
+
 ---
 
 ## A protected region is atomic
