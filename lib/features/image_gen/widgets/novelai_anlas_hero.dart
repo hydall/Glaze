@@ -18,9 +18,19 @@ import '../services/novelai_account.dart';
 /// shown and whenever the token or endpoint changes; the refresh button reads
 /// it again, e.g. after a generation.
 class NovelAiAnlasHero extends StatefulWidget {
-  const NovelAiAnlasHero({super.key, required this.settings, this.service});
+  const NovelAiAnlasHero({
+    super.key,
+    required this.settings,
+    this.charId,
+    this.personaId,
+    this.service,
+  });
 
   final ImageGenSettings settings;
+
+  /// The chat the settings were opened in, for the pictures of its people.
+  final String? charId;
+  final String? personaId;
 
   /// Injected in tests.
   final NovelAIAccountService? service;
@@ -98,7 +108,12 @@ class _NovelAiAnlasHeroState extends State<NovelAiAnlasHero> {
   @override
   Widget build(BuildContext context) {
     final account = _account;
-    final cost = NovelAIAnlasCost.estimate(widget.settings, account: account);
+    final cost = NovelAIAnlasCost.estimate(
+      widget.settings,
+      account: account,
+      charId: widget.charId,
+      personaId: widget.personaId,
+    );
     final anlas = account?.anlas;
 
     return Container(

@@ -1426,13 +1426,21 @@ created for it (INV-IG7, INV-IG8).
 
 ### Reference handling
 
-One reference library (`ImageGenSettings.references`) is shared by every
-provider. Per request the collector takes the character avatar, the persona
-avatar, the entries whose aliases match the prompt (or that are set to
+`ImageGenSettings.people` holds what is sent about one character or persona
+(`ImagePerson`, keyed by its id): pictures, text or nothing, whether the avatar
+goes, extra pictures (files under `gallery/image_refs`, so backups carry them)
+and a persona's appearance. A character's appearance stays the field of its
+card. Someone without a chosen mode follows the shared switches, which the sheet
+offers when it is opened outside a chat (`image_gen_people.dart`). One reference
+library (`ImageGenSettings.references`) is shared by every provider; an entry
+applies in every chat or only in those of one character (`charId`). Per request
+the collector takes the pictures of the character and of the persona, the
+entries whose aliases match the prompt (or that are set to
 `always`), then the recent generated images used as context — and clips the
 result to what the active model accepts (`providerMaxReferences`). Providers
 that cannot take references at all (AUTOMATIC1111, ComfyUI, `dall-e-3`,
-Naistera `novelai` / `grok-pro`) report 0 and the reference UI is hidden. The
+Naistera `novelai` / `grok-pro`) report 0: people
+go as text there, and their pictures are kept for a model that takes them. The
 direct NovelAI provider takes references as Precise Reference (Director Tools)
 images on the V4.5 and V5 families. Its settings pick the default reference
 type (Character, Style, Character & Style, and Outfit on V5), Strength, and
@@ -1461,9 +1469,9 @@ For every other model a scene that asks for lettering (`Text:`, a bubble, a
 quoted line, a comic page) gets the reference notes in front of it instead of
 behind it, with a line telling the model not to write them
 (`addReferenceNotes`).
-In the sheet every reference setting sits in one References group, split into
-the character picker, the pictures sent as images and the text added to the
-prompt.
+In the sheet all of this is one group: a card for the character and one for the
+persona (`ImagePeopleCards`), the library, the previous pictures and the text
+added to the prompt.
 
 The NovelAI models Naistera resells can be tuned as far as its catalog allows:
 `GET /api/models` lists the range of steps, guidance and CFG rescale and the

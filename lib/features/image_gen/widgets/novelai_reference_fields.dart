@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/menu_group.dart';
 import '../image_gen_models.dart';
-import 'reference_library_section.dart' show referenceCaption;
 import 'rows.dart' as rows;
 
 /// NovelAI Precise Reference settings
@@ -35,7 +34,7 @@ List<Widget> buildNovelAiPreciseReferenceItems({
 
   return [
     MenuSubHeader('imggen_nai_ref_title'.tr()),
-    referenceCaption(context, 'imggen_nai_ref_desc'.tr()),
+    rows.ImageGenCaption('imggen_nai_ref_desc'.tr()),
     MenuSelectorItem(
       label: 'imggen_nai_ref_type'.tr(),
       currentValue: rows.novelAiReferenceTypeLabel(type),

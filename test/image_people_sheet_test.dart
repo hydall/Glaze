@@ -1,0 +1,169 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/models/character.dart';
+import 'package:glaze_flutter/core/models/persona.dart';
+import 'package:glaze_flutter/core/state/character_provider.dart';
+import 'package:glaze_flutter/core/state/persona_resolution.dart';
+import 'package:glaze_flutter/features/chat/chat_provider.dart';
+import 'package:glaze_flutter/features/chat/chat_state.dart';
+import 'package:glaze_flutter/features/image_gen/image_gen_models.dart';
+import 'package:glaze_flutter/features/image_gen/image_gen_people.dart';
+import 'package:glaze_flutter/features/image_gen/image_gen_provider.dart';
+import 'package:glaze_flutter/features/image_gen/widgets/image_gen_sheet.dart';
+import 'package:glaze_flutter/features/image_gen/widgets/image_person_card.dart';
+import 'package:glaze_flutter/features/settings/api_list_provider.dart';
+
+class _Settings extends ImageGenSettingsNotifier {
+  _Settings(this.initial);
+
+  final ImageGenSettings initial;
+
+  @override
+  Future<ImageGenSettings> build() async => initial;
+
+  @override
+  Future<void> save(ImageGenSettings settings) async =>
+      state = AsyncData(settings);
+}
+
+class _Characters extends CharactersNotifier {
+  @override
+  Future<List<Character>> build() async => const [
+    Character(id: 'c', name: 'Alice', appearance: 'red hair'),
+  ];
+
+  @override
+  Future<Character?> mutate(
+    String id,
+    Character Function(Character latest) mutate,
+  ) async {
+    final next = mutate(state.value!.single);
+    state = AsyncData([next]);
+    return next;
+  }
+}
+
+class _Chat extends ChatNotifier {
+  _Chat() : super('c');
+
+  @override
+  Future<ChatState> build() async => const ChatState();
+}
+
+void main() {
+  late ProviderContainer container;
+
+  Future<void> pump(
+    WidgetTester tester, {
+    ImageGenSettings settings = const ImageGenSettings(),
+    String? charId = 'c',
+  }) async {
+    tester.view.physicalSize = const Size(900, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    container = ProviderContainer(
+      overrides: [
+        imageGenSettingsProvider.overrideWith(
+          () => _Settings(
+            settings.copyWith(enabled: true, apiType: ImageGenApiType.gemini),
+          ),
+        ),
+        activeApiConfigProvider.overrideWithValue(null),
+        charactersProvider.overrideWith(_Characters.new),
+        chatProvider('c').overrideWith(_Chat.new),
+        effectivePersonaForChatProvider((
+          charId: 'c',
+          sessionId: null,
+        )).overrideWithValue(const Persona(id: 'p', name: 'Bob')),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(charactersProvider.future);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(body: ImageGenSheet(charId: charId)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  ImageGenSettings saved() => container.read(imageGenSettingsProvider).value!;
+  Finder card(String name) => find.widgetWithText(ImagePersonCard, name);
+  Finder field(String name) =>
+      find.descendant(of: card(name), matching: find.byType(EditableText));
+
+  testWidgets('both people of the chat have a card', (tester) async {
+    await pump(tester);
+    expect(card('Alice'), findsOneWidget);
+    expect(card('Bob'), findsOneWidget);
+    expect(find.text('imggen_send_user_avatar'), findsNothing);
+  });
+
+  testWidgets('without a chat the shared pickers stay', (tester) async {
+    await pump(tester, charId: null);
+    expect(find.byType(ImagePersonCard), findsNothing);
+    expect(find.text('imggen_send_user_avatar'), findsOneWidget);
+  });
+
+  testWidgets('a persona described for the first time is sent', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Bob'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Bob'), 'grey coat');
+    await tester.pump();
+    expect(saved().people, [
+      ImagePerson(
+        id: personaPersonId('p'),
+        mode: ImagePersonMode.text,
+        appearance: 'grey coat',
+      ),
+    ]);
+  });
+
+  testWidgets('a description leaves a choice alone', (tester) async {
+    await pump(
+      tester,
+      settings: ImageGenSettings(
+        people: [
+          ImagePerson(id: personaPersonId('p'), mode: ImagePersonMode.off),
+        ],
+      ),
+    );
+    await tester.tap(find.text('Bob'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Bob'), 'grey coat');
+    await tester.pump();
+    expect(saved().people.single.mode, ImagePersonMode.off);
+  });
+
+  testWidgets("the character's appearance goes to the card", (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    expect(find.text('red hair'), findsOneWidget);
+    await tester.enterText(field('Alice'), 'black hair');
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      container.read(charactersProvider).value!.single.appearance,
+      'black hair',
+    );
+    expect(saved().people.single.appearance, isEmpty);
+  });
+
+  testWidgets('closing the sheet keeps what was just typed', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Alice'), 'black hair');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(
+      container.read(charactersProvider).value!.single.appearance,
+      'black hair',
+    );
+  });
+}

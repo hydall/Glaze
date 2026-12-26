@@ -24,14 +24,19 @@ enum _CharacterMode { image, text, off }
 ///   natively and would draw the text — so there the subsection says so
 ///   instead of offering switches that do nothing.
 ///
-/// A model without reference support ([maxReferences] 0) only gets the
-/// character picker, with the text option.
+/// Opened from a chat, [people] holds a card for the character and one for the
+/// persona, and the library shows what applies in chats with [charId]. Without
+/// a chat the pickers set what goes for anyone who has no settings of their
+/// own.
 List<Widget> buildReferencesGroup({
   required BuildContext context,
   required ImageGenSettings settings,
   required int maxReferences,
   required ValueChanged<ImageGenSettings> onUpdate,
   required Future<String?> Function() pickImage,
+  List<Widget> people = const [],
+  String? charId,
+  String charName = '',
 }) {
   final takesImages = maxReferences > 0;
   final mode = !settings.sendCharAvatar
@@ -55,39 +60,55 @@ List<Widget> buildReferencesGroup({
 
   return [
     MenuGroup(
-      header: 'imggen_refs'.tr(),
-      description: takesImages
-          ? 'imggen_refs_desc'.tr()
-          : 'imggen_refs_desc_text_only'.tr(),
+      header: 'imggen_people'.tr(),
+      description: people.isEmpty
+          ? 'imggen_people_defaults_desc'.tr()
+          : 'imggen_people_desc'.tr(),
       items: [
-        MenuSelectorItem(
-          label: 'imggen_char_mode'.tr(),
-          description: switch (mode) {
-            _CharacterMode.image => 'imggen_char_mode_image_desc'.tr(),
-            _CharacterMode.text => 'imggen_char_mode_text_desc'.tr(),
-            _CharacterMode.off => 'imggen_char_mode_off_desc'.tr(),
-          },
-          currentValue: _modeLabel(mode),
-          onTap: () => rows.showImageGenOptions<_CharacterMode>(
-            context,
-            title: 'imggen_char_mode'.tr(),
-            items: [
-              if (takesImages) _CharacterMode.image,
-              _CharacterMode.text,
-              _CharacterMode.off,
-            ],
-            labelBuilder: _modeLabel,
-            isSelected: (v) => v == mode,
-            onSelected: setMode,
+        ...people,
+        if (people.isEmpty)
+          MenuSelectorItem(
+            label: 'imggen_char_mode'.tr(),
+            description: switch (mode) {
+              _CharacterMode.image => 'imggen_char_mode_image_desc'.tr(),
+              _CharacterMode.text => 'imggen_char_mode_text_desc'.tr(),
+              _CharacterMode.off => 'imggen_char_mode_off_desc'.tr(),
+            },
+            currentValue: _modeLabel(mode),
+            onTap: () => rows.showImageGenOptions<_CharacterMode>(
+              context,
+              title: 'imggen_char_mode'.tr(),
+              items: [
+                if (takesImages) _CharacterMode.image,
+                _CharacterMode.text,
+                _CharacterMode.off,
+              ],
+              labelBuilder: _modeLabel,
+              isSelected: (v) => v == mode,
+              onSelected: setMode,
+            ),
           ),
+        if (takesImages && people.isEmpty)
+          MenuSwitchItem(
+            label: 'imggen_send_user_avatar'.tr(),
+            description: 'imggen_send_user_avatar_desc'.tr(),
+            value: settings.sendUserAvatar,
+            onChanged: (v) => onUpdate(settings.copyWith(sendUserAvatar: v)),
+          ),
+        ..._libraryItems(
+          context: context,
+          settings: settings,
+          maxReferences: maxReferences,
+          onUpdate: onUpdate,
+          pickImage: pickImage,
+          charId: charId,
+          charName: charName,
         ),
         if (takesImages) ...[
-          ..._pictureItems(
+          ..._contextItems(
             context: context,
             settings: settings,
-            maxReferences: maxReferences,
             onUpdate: onUpdate,
-            pickImage: pickImage,
           ),
           if (settings.apiType == ImageGenApiType.novelai)
             ...buildNovelAiPreciseReferenceItems(
@@ -112,16 +133,48 @@ String _modeLabel(_CharacterMode mode) => switch (mode) {
   _CharacterMode.off => 'imggen_char_mode_off'.tr(),
 };
 
-/// Pictures sent as images: the persona avatar, previous images and the
-/// reference library.
-List<Widget> _pictureItems({
+/// Pictures of this chat that were generated before.
+List<Widget> _contextItems({
+  required BuildContext context,
+  required ImageGenSettings settings,
+  required ValueChanged<ImageGenSettings> onUpdate,
+}) => [
+  MenuSwitchItem(
+    label: 'imggen_image_context_enabled'.tr(),
+    description: 'imggen_image_context_desc'.tr(),
+    value: settings.imageContextEnabled,
+    onChanged: (v) => onUpdate(settings.copyWith(imageContextEnabled: v)),
+  ),
+  if (settings.imageContextEnabled)
+    MenuSelectorItem(
+      label: 'imggen_image_context_count'.tr(),
+      currentValue: settings.imageContextCount.toString(),
+      onTap: () => rows.showImageGenOptions<int>(
+        context,
+        title: 'imggen_image_context_count'.tr(),
+        items: const [1, 2, 3],
+        labelBuilder: (i) => i.toString(),
+        isSelected: (i) => settings.imageContextCount == i,
+        onSelected: (i) => onUpdate(settings.copyWith(imageContextCount: i)),
+      ),
+    ),
+];
+
+/// The reference library: everyone and everything that is not the character or
+/// the persona.
+List<Widget> _libraryItems({
   required BuildContext context,
   required ImageGenSettings settings,
   required int maxReferences,
   required ValueChanged<ImageGenSettings> onUpdate,
   required Future<String?> Function() pickImage,
+  required String? charId,
+  required String charName,
 }) {
   final references = settings.references;
+  // Without a chat every entry is listed, so none is left out of reach.
+  bool shown(ReferenceImage ref) =>
+      charId == null || ref.charId.isEmpty || ref.charId == charId;
   final novelAiTypes =
       settings.apiType == ImageGenApiType.novelai &&
       NovelAIConstants.supportsReferences(settings.novelai.model);
@@ -133,68 +186,64 @@ List<Widget> _pictureItems({
   }
 
   return [
-    MenuSubHeader('imggen_refs_pictures'.tr()),
-    referenceCaption(context, 'imggen_refs_pictures_desc'.tr()),
-    MenuSwitchItem(
-      label: 'imggen_send_user_avatar'.tr(),
-      description: 'imggen_send_user_avatar_desc'.tr(),
-      value: settings.sendUserAvatar,
-      onChanged: (v) => onUpdate(settings.copyWith(sendUserAvatar: v)),
+    MenuSubHeader(
+      '${'imggen_additional_refs'.tr()} · ${references.where(shown).length}',
     ),
-    MenuSwitchItem(
-      label: 'imggen_image_context_enabled'.tr(),
-      description: 'imggen_image_context_desc'.tr(),
-      value: settings.imageContextEnabled,
-      onChanged: (v) => onUpdate(settings.copyWith(imageContextEnabled: v)),
-    ),
-    if (settings.imageContextEnabled)
-      MenuSelectorItem(
-        label: 'imggen_image_context_count'.tr(),
-        currentValue: settings.imageContextCount.toString(),
-        onTap: () => rows.showImageGenOptions<int>(
-          context,
-          title: 'imggen_image_context_count'.tr(),
-          items: const [1, 2, 3],
-          labelBuilder: (i) => i.toString(),
-          isSelected: (i) => settings.imageContextCount == i,
-          onSelected: (i) => onUpdate(settings.copyWith(imageContextCount: i)),
-        ),
-      ),
-    MenuSubHeader('${'imggen_additional_refs'.tr()} · ${references.length}'),
-    referenceCaption(
-      context,
-      'imggen_refs_limit_hint'.tr(args: ['$maxReferences', '$maxReferences']),
+    rows.ImageGenCaption(
+      maxReferences > 0
+          ? 'imggen_refs_limit_hint'.tr(
+              args: ['$maxReferences', '$maxReferences'],
+            )
+          : 'imggen_person_no_pictures'.tr(),
     ),
     for (int i = 0; i < references.length; i++)
-      rows.ImageGenReferenceRow(
-        key: ValueKey('ref_$i'),
-        refItem: references[i],
-        onNameChanged: (v) => updateRef(i, (ref) => ref.copyWith(name: v)),
-        onDescriptionChanged: (v) =>
-            updateRef(i, (ref) => ref.copyWith(description: v)),
-        onMatchModeChanged: (v) =>
-            updateRef(i, (ref) => ref.copyWith(matchMode: v)),
-        onEnabledChanged: (v) =>
-            updateRef(i, (ref) => ref.copyWith(enabled: v)),
-        onNovelAiTypeChanged: novelAiTypes
-            ? (v) => updateRef(i, (ref) => ref.copyWith(novelaiType: v))
-            : null,
-        novelAiTypes: novelAiTypes
-            ? NovelAIConstants.referenceTypesFor(settings.novelai.model)
-            : const [],
-        descriptionHint: providerReadsReferenceText(settings)
-            ? 'imggen_ref_description_hint'.tr()
-            : 'imggen_ref_description_hint_unused'.tr(),
-        onPickImage: () async {
-          final imageData = await pickImage();
-          if (imageData == null) return;
-          updateRef(i, (ref) => ref.copyWith(imageData: imageData));
-        },
-        onRemove: () {
-          final copy = List<ReferenceImage>.from(references)..removeAt(i);
-          onUpdate(settings.copyWith(references: copy));
-        },
-      ),
+      if (shown(references[i]))
+        rows.ImageGenReferenceRow(
+          key: ValueKey('ref_$i'),
+          refItem: references[i],
+          onNameChanged: (v) => updateRef(i, (ref) => ref.copyWith(name: v)),
+          onDescriptionChanged: (v) =>
+              updateRef(i, (ref) => ref.copyWith(description: v)),
+          onMatchModeChanged: (v) =>
+              updateRef(i, (ref) => ref.copyWith(matchMode: v)),
+          onEnabledChanged: (v) =>
+              updateRef(i, (ref) => ref.copyWith(enabled: v)),
+          onNovelAiTypeChanged: novelAiTypes
+              ? (v) => updateRef(i, (ref) => ref.copyWith(novelaiType: v))
+              : null,
+          novelAiTypes: novelAiTypes
+              ? NovelAIConstants.referenceTypesFor(settings.novelai.model)
+              : const [],
+          descriptionHint: providerReadsReferenceText(settings)
+              ? 'imggen_ref_description_hint'.tr()
+              : 'imggen_ref_description_hint_unused'.tr(),
+          scopeLabel: references[i].charId.isEmpty
+              ? 'imggen_ref_scope_all'.tr()
+              : references[i].charId == charId
+              ? 'imggen_ref_scope_char'.tr(args: [charName])
+              : 'imggen_ref_scope_other'.tr(),
+          onScopeTap: () => rows.showImageGenOptions<String>(
+            context,
+            title: 'imggen_ref_scope'.tr(),
+            items: {'', ?charId, references[i].charId}.toList(),
+            labelBuilder: (id) => id.isEmpty
+                ? 'imggen_ref_scope_all'.tr()
+                : id == charId
+                ? 'imggen_ref_scope_char'.tr(args: [charName])
+                : 'imggen_ref_scope_other'.tr(),
+            isSelected: (id) => id == references[i].charId,
+            onSelected: (id) => updateRef(i, (ref) => ref.copyWith(charId: id)),
+          ),
+          onPickImage: () async {
+            final imageData = await pickImage();
+            if (imageData == null) return;
+            updateRef(i, (ref) => ref.copyWith(imageData: imageData));
+          },
+          onRemove: () {
+            final copy = List<ReferenceImage>.from(references)..removeAt(i);
+            onUpdate(settings.copyWith(references: copy));
+          },
+        ),
     Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: InkWell(
@@ -203,7 +252,8 @@ List<Widget> _pictureItems({
           settings.copyWith(
             references: [
               ...references,
-              const ReferenceImage(name: '', imageData: ''),
+              // New ones stay with the character they were added for.
+              ReferenceImage(name: '', imageData: '', charId: charId ?? ''),
             ],
           ),
         ),
@@ -243,12 +293,12 @@ List<Widget> _textItems({
   if (!providerReadsReferenceText(settings)) {
     return [
       MenuSubHeader('imggen_refs_text'.tr()),
-      referenceCaption(context, 'imggen_refs_text_novelai'.tr()),
+      rows.ImageGenCaption('imggen_refs_text_novelai'.tr()),
     ];
   }
   return [
     MenuSubHeader('imggen_refs_text'.tr()),
-    referenceCaption(context, 'imggen_refs_text_desc'.tr()),
+    rows.ImageGenCaption('imggen_refs_text_desc'.tr()),
     MenuSwitchItem(
       label: 'imggen_send_ref_descriptions'.tr(),
       description: 'imggen_send_ref_descriptions_desc'.tr(),
@@ -270,12 +320,3 @@ List<Widget> _textItems({
       ),
   ];
 }
-
-/// A muted explanatory line under a sub-header of the References group.
-Widget referenceCaption(BuildContext context, String text) => Padding(
-  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-  child: Text(
-    text,
-    style: TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant),
-  ),
-);

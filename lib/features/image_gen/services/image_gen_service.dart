@@ -16,13 +16,13 @@ import '../../../core/utils/error_format.dart';
 import '../../../core/utils/id_generator.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
+import '../image_gen_people.dart';
 import '../novelai_prompt.dart';
 import 'image_gen_dispatcher.dart';
 import 'image_prompt_builder.dart';
 import 'image_reference_collector.dart';
 import 'novelai_characters.dart';
 import 'image_tag_markup.dart';
-import 'reference_matcher.dart';
 
 /// Turns `[IMG:GEN]` tags in a message into generated images.
 ///
@@ -321,36 +321,62 @@ class ImageGenService {
       // would reach the sampler verbatim.
       wrapStyle: !drawsWithNovelAI(settings),
     );
-    final charDescription = _appearanceOf(
-      character?.name,
-      settings,
-      cardAppearance: character?.appearance,
+    // A model without reference support has no other way to carry a person, so
+    // the text is sent even if pictures are asked for.
+    final takesImages = providerMaxReferences(settings) > 0;
+    final charPerson = character == null
+        ? null
+        : settings.person(characterPersonId(character.id));
+    final userPerson = persona == null
+        ? null
+        : settings.person(personaPersonId(persona.id));
+    final charMode = settings.characterMode(
+      character?.id,
+      takesImages: takesImages,
     );
-    final userDescription = _appearanceOf(persona?.name, settings);
+    final userMode = settings.personaMode(
+      persona?.id,
+      takesImages: takesImages,
+    );
+    // Nothing at all about someone the user switched off by name.
+    final charDescription = charPerson?.mode == ImagePersonMode.off
+        ? ''
+        : settings.appearanceOf(
+            character?.name,
+            own: character?.appearance,
+            charId: character?.id,
+          );
+    final userDescription = userPerson?.mode == ImagePersonMode.off
+        ? ''
+        : settings.appearanceOf(
+            persona?.name,
+            own: userPerson?.appearance,
+            charId: character?.id,
+          );
 
-    // A model without reference support has no other way to carry the
-    // character, so the text is sent even if the stored source still says
-    // "image" (the UI only ever offers the text option for those models).
-    final noReferences = providerMaxReferences(settings) == 0;
     // NovelAI V4 and later take every person apart from the scene.
     final separatePeople =
         settings.apiType == ImageGenApiType.novelai &&
         NovelAIConstants.isV4(
           NovelAIConstants.normalizeModel(settings.novelai.model),
         );
-    final wantsAppearanceText =
-        settings.sendCharAvatar &&
-        (settings.charAppearanceSource ==
-                CharacterAppearanceSource.description ||
-            noReferences);
+    // Text also stands in for a picture that is not there. Naistera has its
+    // own way to send the descriptions next to the pictures, below.
+    final pictured = {for (final ref in references) ref['source']};
+    final charAsText =
+        charMode == ImagePersonMode.text ||
+        (charMode == ImagePersonMode.image &&
+            !isNaistera &&
+            !pictured.contains('char'));
+    final userAsText =
+        userMode == ImagePersonMode.text ||
+        (userMode == ImagePersonMode.image &&
+            (!isNaistera || charAsText) &&
+            !pictured.contains('user'));
+    final wantsAppearanceText = charAsText || userAsText;
     final sendAppearanceText = wantsAppearanceText && !separatePeople;
-    // The persona travels along with the character's text. Without reference
-    // support its avatar has no other way in; with it, only when the user
-    // asked for the persona — the builder skips it if its avatar went as an
-    // image.
-    final userAppearanceText = noReferences || settings.sendUserAvatar
-        ? userDescription
-        : '';
+    final charAppearanceText = charAsText ? charDescription : '';
+    final userAppearanceText = userAsText ? userDescription : '';
 
     // NovelAI draws whatever follows a `Text:` line, so for it the appearance
     // joins the scene tags instead of closing the prompt.
@@ -380,7 +406,7 @@ class ImageGenService {
         buildCharacterDescriptionPromptBlock(
           mode: CharacterDescriptionsMode.asIs,
           references: references,
-          charDescription: charDescription,
+          charDescription: charAppearanceText,
           userDescription: userAppearanceText,
           plain: plainAppearance,
         ),
@@ -404,18 +430,14 @@ class ImageGenService {
       userName: persona?.name,
     );
     if (separatePeople && wantsAppearanceText) {
-      // Someone whose picture is sent is already described by it.
-      final pictured = {for (final ref in references) ref['source']};
       String named(String text) => withParticipantNames(
         text,
         charName: character?.name,
         userName: persona?.name,
       );
       finalPrompt = addNovelAIPeople(finalPrompt, [
-        if (!pictured.contains('char'))
-          (name: character?.name ?? '', appearance: named(charDescription)),
-        if (!pictured.contains('user'))
-          (name: persona?.name ?? '', appearance: named(userAppearanceText)),
+        (name: character?.name ?? '', appearance: named(charAppearanceText)),
+        (name: persona?.name ?? '', appearance: named(userAppearanceText)),
       ]);
     }
 
@@ -430,30 +452,6 @@ class ImageGenService {
       cancelToken: cancelToken,
       captureContext: captureContext,
     );
-  }
-
-  /// Appearance blurb for a character or persona.
-  ///
-  /// The character card's [Character.appearance] field wins when it is set;
-  /// otherwise this is the description of the reference-library entry whose
-  /// aliases name them, which is where a persona (or an older card) keeps its
-  /// appearance.
-  static String _appearanceOf(
-    String? name,
-    ImageGenSettings settings, {
-    String? cardAppearance,
-  }) {
-    final fromCard = (cardAppearance ?? '').trim();
-    if (fromCard.isNotEmpty) return fromCard;
-    final target = normalizeTriggerText(name ?? '');
-    if (target.isEmpty) return '';
-    for (final ref in settings.references) {
-      if (!ref.enabled) continue;
-      if (!parseReferenceAliases(ref.name).contains(target)) continue;
-      final description = ref.description.trim();
-      if (description.isNotEmpty) return description;
-    }
-    return '';
   }
 
   static List<Map<String, String>> _withoutAvatarDescriptions(
