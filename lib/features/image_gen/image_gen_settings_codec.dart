@@ -563,6 +563,7 @@ class ImageGenSettingsCodec {
     'qualityToggle': s.qualityToggle,
     'varietyBoost': s.varietyBoost,
     'neverSpendAnlas': s.neverSpendAnlas,
+    'sendReferences': s.sendReferences,
     'referenceType': s.referenceType,
     'referenceSameOutfit': s.referenceSameOutfit,
     'referenceStrength': s.referenceStrength,
@@ -590,6 +591,7 @@ class ImageGenSettingsCodec {
       qualityToggle: castBool(m['qualityToggle'], true),
       varietyBoost: castBool(m['varietyBoost'], false),
       neverSpendAnlas: castBool(m['neverSpendAnlas'], false),
+      sendReferences: castBool(m['sendReferences'], false),
       referenceType: NovelAIConstants.normalizeReferenceType(
         m['referenceType'] as String?,
       ),

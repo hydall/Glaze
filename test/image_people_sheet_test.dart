@@ -58,6 +58,7 @@ void main() {
     WidgetTester tester, {
     ImageGenSettings settings = const ImageGenSettings(),
     String? charId = 'c',
+    ImageGenApiType apiType = ImageGenApiType.gemini,
   }) async {
     tester.view.physicalSize = const Size(900, 6000);
     tester.view.devicePixelRatio = 1;
@@ -65,9 +66,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         imageGenSettingsProvider.overrideWith(
-          () => _Settings(
-            settings.copyWith(enabled: true, apiType: ImageGenApiType.gemini),
-          ),
+          () => _Settings(settings.copyWith(enabled: true, apiType: apiType)),
         ),
         activeApiConfigProvider.overrideWithValue(null),
         charactersProvider.overrideWith(_Characters.new),
@@ -101,6 +100,31 @@ void main() {
     expect(card('Alice'), findsOneWidget);
     expect(card('Bob'), findsOneWidget);
     expect(find.text('imggen_send_user_avatar'), findsNothing);
+  });
+
+  testWidgets('NovelAI asks before pictures are sent', (tester) async {
+    await pump(
+      tester,
+      apiType: ImageGenApiType.novelai,
+      settings: ImageGenSettings(
+        novelai: const NovelAIImageSettings(model: 'nai-diffusion-4-5-full'),
+        people: [
+          ImagePerson(id: characterPersonId('c'), mode: ImagePersonMode.image),
+        ],
+      ),
+    );
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    final note = find.descendant(
+      of: card('Alice'),
+      matching: find.text('imggen_nai_send_refs_off_note'),
+    );
+    expect(note, findsOneWidget);
+
+    await tester.tap(find.text('imggen_nai_send_refs'));
+    await tester.pumpAndSettle();
+    expect(saved().novelai.sendReferences, isTrue);
+    expect(note, findsNothing);
   });
 
   testWidgets('without a chat the shared pickers stay', (tester) async {

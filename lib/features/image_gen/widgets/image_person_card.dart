@@ -24,6 +24,7 @@ class ImagePersonCard extends StatelessWidget {
     required this.person,
     required this.mode,
     required this.takesImages,
+    required this.noPicturesNote,
     required this.appearance,
     required this.onChanged,
     required this.onAppearanceChanged,
@@ -43,6 +44,9 @@ class ImagePersonCard extends StatelessWidget {
   /// What really happens with the current model.
   final ImagePersonMode mode;
   final bool takesImages;
+
+  /// Why pictures do not go when [takesImages] is false.
+  final String noPicturesNote;
   final String appearance;
   final ValueChanged<ImagePerson> onChanged;
   final ValueChanged<String> onAppearanceChanged;
@@ -97,8 +101,7 @@ class ImagePersonCard extends StatelessWidget {
         ),
         _AppearanceField(value: appearance, onChanged: onAppearanceChanged),
         MenuSubHeader('imggen_refs'.tr()),
-        if (!takesImages)
-          rows.ImageGenCaption('imggen_person_no_pictures'.tr()),
+        if (!takesImages) rows.ImageGenCaption(noPicturesNote),
         _pictures(context),
         const SizedBox(height: 10),
         rows.ImageGenCaption(savedFor),

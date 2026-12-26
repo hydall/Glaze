@@ -65,6 +65,18 @@ List<Widget> buildReferencesGroup({
           ? 'imggen_people_defaults_desc'.tr()
           : 'imggen_people_desc'.tr(),
       items: [
+        if (settings.apiType == ImageGenApiType.novelai &&
+            NovelAIConstants.supportsReferences(settings.novelai.model))
+          MenuSwitchItem(
+            label: 'imggen_nai_send_refs'.tr(),
+            description: 'imggen_nai_send_refs_desc'.tr(),
+            value: settings.novelai.sendReferences,
+            onChanged: (v) => onUpdate(
+              settings.copyWith(
+                novelai: settings.novelai.copyWith(sendReferences: v),
+              ),
+            ),
+          ),
         ...people,
         if (people.isEmpty)
           MenuSelectorItem(
@@ -176,6 +188,7 @@ List<Widget> _libraryItems({
   bool shown(ReferenceImage ref) =>
       charId == null || ref.charId.isEmpty || ref.charId == charId;
   final novelAiTypes =
+      maxReferences > 0 &&
       settings.apiType == ImageGenApiType.novelai &&
       NovelAIConstants.supportsReferences(settings.novelai.model);
 
@@ -194,7 +207,7 @@ List<Widget> _libraryItems({
           ? 'imggen_refs_limit_hint'.tr(
               args: ['$maxReferences', '$maxReferences'],
             )
-          : 'imggen_person_no_pictures'.tr(),
+          : noPicturesNoteKey(settings).tr(),
     ),
     for (int i = 0; i < references.length; i++)
       if (shown(references[i]))

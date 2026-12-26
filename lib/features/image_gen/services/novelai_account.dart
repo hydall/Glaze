@@ -196,7 +196,7 @@ class NovelAIAnlasCost {
 
     var always = 0;
     var atMost = 0;
-    if (NovelAIConstants.supportsReferences(model)) {
+    if (config.sendReferences && NovelAIConstants.supportsReferences(model)) {
       if (settings.characterMode(charId, takesImages: true) ==
           ImagePersonMode.image) {
         always += settings.picturesOf(

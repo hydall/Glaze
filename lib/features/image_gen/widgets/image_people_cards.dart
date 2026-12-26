@@ -166,6 +166,7 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
       person: person,
       mode: mode,
       takesImages: takesImages,
+      noPicturesNote: noPicturesNoteKey(widget.settings).tr(),
       appearance: appearance,
       onChanged: (next) => _save(id, (_) => next),
       onAppearanceChanged: (text) => _save(id, (latest) {

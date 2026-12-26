@@ -274,6 +274,11 @@ abstract class NovelAIImageSettings with _$NovelAIImageSettings {
 
     /// Refuse a picture that would cost Anlas instead of requesting it.
     @Default(false) bool neverSpendAnlas,
+
+    /// Send reference pictures. Off until asked for: NovelAI charges Anlas for
+    /// each of them on every plan.
+    @Default(false) bool sendReferences,
+
     // Precise Reference: the type applies to every reference whose library
     // entry does not pick its own; the rest applies to all. Outfit,
     // [referenceSameOutfit] and Strength above 1 are V5 only, Fidelity is

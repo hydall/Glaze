@@ -138,7 +138,10 @@ void main() {
     test('count towards the Anlas cost', () {
       final settings = ImageGenSettings(
         apiType: ImageGenApiType.novelai,
-        novelai: const NovelAIImageSettings(model: 'nai-diffusion-4-5-full'),
+        novelai: const NovelAIImageSettings(
+          model: 'nai-diffusion-4-5-full',
+          sendReferences: true,
+        ),
         people: [
           _alice(mode: ImagePersonMode.image, pictures: ['a', 'b']),
         ],
