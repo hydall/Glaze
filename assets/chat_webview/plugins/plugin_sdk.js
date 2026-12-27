@@ -1137,6 +1137,8 @@
     var lastKey = '';
     var timer = 0;
     var observer = null;
+    var SCAN_GAP_MS = 120;
+    var lastScan = -SCAN_GAP_MS;
 
     var BAR = 'data-glaze-docked-bar';
     var MAX_BAR_ITEMS = 6;
@@ -1229,9 +1231,20 @@
         if (n.offsetWidth <= el.offsetWidth && n.offsetHeight <= el.offsetHeight) continue;
         var cs = getComputedStyle(n);
         if ((cs.position === 'fixed' || cs.position === 'absolute') && cs.display !== 'none' &&
-            cs.visibility === 'visible' && cs.pointerEvents !== 'none') return true;
+            cs.visibility === 'visible' && takesTaps(el, n, cs)) return true;
       }
       return false;
+    };
+
+    // Whether [n] takes taps by the plugin's own styles. In a button docked
+    // in the closed window nothing does, by our stylesheet: the mark is off
+    // for the reading, and back before anything is painted.
+    var takesTaps = function (el, n, cs) {
+      if (el.getAttribute(ATTR) !== 'closed') return cs.pointerEvents !== 'none';
+      el.removeAttribute(ATTR);
+      var taps = getComputedStyle(n).pointerEvents !== 'none';
+      el.setAttribute(ATTR, 'closed');
+      return taps;
     };
 
     // A floating strip of a few buttons (a column of them at the screen's
@@ -1252,7 +1265,8 @@
         if (!c.hasAttribute(ATTR) && (ccs.visibility !== 'visible' || ccs.pointerEvents === 'none')) continue;
         items.push(c);
       }
-      return items.length >= 2 && items.length <= MAX_BAR_ITEMS ? items : null;
+      // One already taken apart stays so when all but one button is hidden.
+      return items.length >= (el.hasAttribute(BAR) ? 1 : 2) && items.length <= MAX_BAR_ITEMS ? items : null;
     };
 
     // A floating box that only holds things: it lets taps through, or has
@@ -1260,6 +1274,8 @@
     // opens, in one). What takes taps in it is looked at, not the box.
     var isShell = function (el, cs) {
       if (el === document.body || !floats(el, cs) || cs.display === 'none') return false;
+      // A docked button or strip lets taps through because of our own mark.
+      if (el.hasAttribute(ATTR) || el.hasAttribute(BAR)) return false;
       return cs.pointerEvents === 'none' || el.offsetWidth < 4 || el.offsetHeight < 4;
     };
 
@@ -1342,7 +1358,9 @@
     };
 
     var scan = function () {
+      clearTimeout(timer);
       timer = 0;
+      lastScan = performance.now();
       var found = [];
       var visits = 0;
       var walk = function (el, depth) {
@@ -1381,9 +1399,19 @@
       lastKey = key;
       post({ type: P + 'floaters', list: report });
     };
+    // A scan already on its way is not put off: a plugin that never stops
+    // changing its page would put it off for good.
     var schedule = function (ms) {
-      clearTimeout(timer);
-      timer = setTimeout(scan, ms);
+      if (!timer) timer = setTimeout(scan, ms);
+    };
+    // While the dock is on, a change is looked at before it is painted, so a
+    // button shown again or drawn anew does not flash where the plugin has
+    // it. Not on every change of a page that keeps changing, unless one of
+    // the docked buttons is gone from it.
+    var onChange = function () {
+      var gone = list.some(function (f) { return !f.el.isConnected; });
+      if (mode !== 'off' && (gone || performance.now() - lastScan >= SCAN_GAP_MS)) scan();
+      else schedule(SCAN_GAP_MS);
     };
 
     dockListeners.add(function (d) {
@@ -1424,7 +1452,7 @@
     var watch = function () {
       mountStyle();
       observer = new MutationObserver(function (records) {
-        if (records.length) schedule(120);
+        if (records.length) onChange();
       });
       observer.observe(document.documentElement, {
         subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'data-glaze-dock'],
@@ -1434,7 +1462,14 @@
     if (document.body) watch();
     else document.addEventListener('DOMContentLoaded', watch);
     window.addEventListener('resize', function () { schedule(200); });
-    window.addEventListener('load', function () { schedule(30); });
+    // Images and fonts give a button its size, and a transition its
+    // visibility, with no change to the page.
+    ['load', 'transitionend', 'animationend'].forEach(function (type) {
+      window.addEventListener(type, function () { schedule(30); }, true);
+    });
+    if (document.fonts && document.fonts.addEventListener) {
+      document.fonts.addEventListener('loadingdone', function () { schedule(30); });
+    }
   }
 
   /* ---------- Layout reports ---------- */

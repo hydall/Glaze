@@ -398,7 +398,8 @@
     if (fitted === state) fitted = null;
     try { state.iframe.remove(); } catch (e) { /* already detached */ }
     if (state.holes) { refreshClips(); scheduleHoles(); }
-    if (dock.items.delete(state)) scheduleDock();
+    dock.items.delete(state);
+    if (dock.had.delete(state)) scheduleDock();
   }
 
   function send(state, msg) {
@@ -511,6 +512,11 @@
   // to handle, and closes the window. The user can switch the dock off, or
   // keep single plugins (`dock: false` on the entry) out of it: `setDock`
   // changes either while the frames keep running.
+  //
+  // Plugins hide their button for a while (most do while their own window is
+  // open) or draw it anew. The dock stays for the plugins that have shown one
+  // since they started: going by the buttons of the moment, it would vanish
+  // and drop the other plugins' buttons back on the screen.
   var DOCK_BTN = 56;
   var DOCK_MARGIN = 8;
   var DOCK_CELL_W = 84;
@@ -524,6 +530,8 @@
     active: false,
     open: false,
     items: new Map(), // panel frame state -> [{key, w, h}]
+    had: new Set(), // panel frame states that have shown a button
+    shown: false, // the dock's button: not while there is nothing in it
     btn: null,
     win: null,
     backdrop: null,
@@ -545,7 +553,7 @@
   // Where the dock takes taps in the plugin layer: its button, or the whole
   // page while the window is open (a tap outside it closes it).
   function dockHoles() {
-    if (!dock.active) return [];
+    if (!dock.shown) return [];
     if (dock.open) return [[0, 0, window.innerWidth, window.innerHeight]];
     var r = dock.btnRect;
     return r ? [[Math.floor(r.left), Math.floor(r.top), Math.ceil(r.width), Math.ceil(r.height)]] : [];
@@ -557,8 +565,12 @@
     }).map(function (f) {
       return { key: f.key, w: Math.max(1, +f.w), h: Math.max(1, +f.h) };
     }) : [];
-    if (clean.length) dock.items.set(state, clean);
-    else dock.items.delete(state);
+    if (clean.length) {
+      dock.items.set(state, clean);
+      dock.had.add(state);
+    } else {
+      dock.items.delete(state);
+    }
     scheduleDock();
   }
 
@@ -567,13 +579,15 @@
     dock.timer = setTimeout(function () { dock.timer = 0; refreshDock(); }, 0);
   }
 
+  function dockable(f) {
+    return wrappers.get(f.wrapper) === f && f.plugin.dock !== false;
+  }
+
   // Every docked button, in the order of the panels. A plugin kept out still
   // reports its buttons, so it can be taken in at once.
   function dockEntries() {
     var out = [];
-    var states = Array.from(dock.items.keys()).filter(function (f) {
-      return wrappers.get(f.wrapper) === f && f.plugin.dock !== false;
-    });
+    var states = Array.from(dock.items.keys()).filter(dockable);
     states.sort(function (a, b) {
       var byOrder = (a.order || 0) - (b.order || 0);
       return byOrder !== 0 ? byOrder : (a.seq || 0) - (b.seq || 0);
@@ -644,7 +658,9 @@
     clearTimeout(dock.idle);
     dock.timer = 0;
     dock.items.clear();
+    dock.had.clear();
     dock.active = false;
+    dock.shown = false;
     dock.open = false;
     dock.dragging = false;
     [dock.backdrop, dock.win, dock.btn].forEach(function (el) { if (el) el.remove(); });
@@ -838,10 +854,12 @@
 
   function refreshDock() {
     var entries = dock.enabled ? dockEntries() : [];
-    var active = entries.length >= 2 && !!document.body;
+    var active = dock.enabled && !!document.body &&
+      (entries.length >= 2 || Array.from(dock.had).filter(dockable).length >= 2);
     if (!active) {
       if (dock.active || dock.open) {
         dock.active = false;
+        dock.shown = false;
         dock.open = false;
         showDockWindow(false);
         if (dock.btn) dock.btn.style.visibility = 'hidden';
@@ -852,10 +870,16 @@
       return;
     }
     buildDock();
-    if (!dock.active) {
-      dock.active = true;
-      dock.btn.style.visibility = 'visible';
-      wakeDockButton();
+    dock.active = true;
+    var shown = entries.length > 0;
+    if (!shown && dock.open) {
+      dock.open = false;
+      showDockWindow(false);
+    }
+    if (shown !== dock.shown) {
+      dock.shown = shown;
+      dock.btn.style.visibility = shown ? 'visible' : 'hidden';
+      if (shown) wakeDockButton();
     }
     if (!dock.dragging) restDockButton();
     var slots = new Map();
@@ -913,7 +937,7 @@
   }
 
   function openDock() {
-    if (!dock.active || dock.open) return;
+    if (!dock.shown || dock.open) return;
     dock.open = true;
     showDockWindow(true);
     refreshDock();
