@@ -2049,7 +2049,12 @@ back so its own drag handlers see a tap. That tap (`dockPick`), a tap outside
 the window or Escape closes it. A plugin the user took out of the dock
 (`InstalledPlugin.docked`, `dock: false` on its payload entry) keeps its
 buttons where it puts them. Both choices reach a running chat through
-`setDock`, without restarting the frames. The window and its backdrop sit under the
+`setDock`, without restarting the frames. The dock counts the plugins that
+have shown a button since their frames started, not only the buttons of the
+moment: a plugin hiding its button while its window is open does not drop the
+others back on the screen. With no button left to hold, the dock's own hides
+until one returns. While the dock is on, the SDK looks at a change before it is
+painted (at most every 120 ms, or at once when a docked button was removed). The window and its backdrop sit under the
 panel frames, the button over them (in the top layer where panels are); in
 the plugin layer the button, or the whole page while the window is open, is
 a hole, and the open dock clips every frame to its boxes.

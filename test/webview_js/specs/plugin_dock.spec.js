@@ -219,16 +219,125 @@ test('buttons the plugin keeps out, and windows, are not docked', async ({ page 
   expect((await fabState(page, 'c')).docked).toBe(null);
 });
 
-test('a button that goes away undocks the last one', async ({ page }) => {
+test('with every button hidden by its plugin the dock hides, and comes back with them', async ({ page }) => {
   await setup(page, [fab('a', 100, 200), fab('b', 300, 400)]);
   await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('closed');
-  await inner(page, 'b').locator('#fab').evaluate((el) => { el.style.display = 'none'; });
-  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe(null);
+  const show = (id, on) => inner(page, id).locator('#fab').evaluate((el, v) => { el.style.display = v ? '' : 'none'; }, on);
+  await show('a', false);
+  await show('b', false);
   await expect(dockButton(page)).toBeHidden();
-  // Back, it takes taps again.
+  await show('a', true);
+  await expect(dockButton(page)).toBeVisible();
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('closed');
+  await dockButton(page).click();
+  await expect(dockWindow(page)).toContainText('Plugin A');
+  await expect(dockWindow(page)).not.toContainText('Plugin B');
+});
+
+test('a window opened inside a docked button is shown', async ({ page }) => {
+  await setup(page, [
+    plugin('a', `<div id="fab" style="position:fixed;left:100px;top:200px;width:48px;height:48px">a
+      <div id="win" style="display:none;position:absolute;left:0;top:0;width:200px;height:200px;background:#333"></div></div>`),
+    fab('b', 300, 400),
+  ]);
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('closed');
+  const win = (v) => inner(page, 'a').locator('#win').evaluate((el, d) => { el.style.display = d; }, v);
+  await win('block');
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe(null);
+  expect((await fabState(page, 'b')).docked).toBe('closed');
+  await win('none');
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('closed');
+});
+
+// Watches [id]'s #fab from inside its frame: every state it was ever in.
+const recordStates = (page, id) => inner(page, id).locator('#fab').evaluate((el) => {
+  window.__seen = [];
+  const note = () => window.__seen.push(el.getAttribute('data-glaze-docked') || 'free');
+  new MutationObserver(note).observe(el, { attributes: true, attributeFilter: ['data-glaze-docked'] });
+  note();
+});
+const seenStates = (page, id) => inner(page, id).locator('#fab').evaluate(() => [...new Set(window.__seen)]);
+
+test('a docked button stays in while its plugin keeps changing its page', async ({ page }) => {
+  await setup(page, [fab('a', 100, 200), fab('b', 300, 400)]);
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('closed');
+  await expect.poll(async () => (await fabState(page, 'b')).docked).toBe('closed');
+  await recordStates(page, 'a');
+  await recordStates(page, 'b');
+  for (let i = 0; i < 5; i++) {
+    await inner(page, 'a').locator('#fab').evaluate((el, n) => { el.style.zIndex = String(10 + n); }, i);
+    await page.waitForTimeout(170);
+    await expect(dockButton(page)).toBeVisible();
+  }
+  expect(await seenStates(page, 'a')).toEqual(['closed']);
+  expect(await seenStates(page, 'b')).toEqual(['closed']);
+});
+
+test('a plugin hiding its button for its window leaves the other one docked', async ({ page }) => {
+  await setup(page, [
+    plugin('a', `<button id="fab" style="position:fixed;left:100px;top:200px;width:48px;height:48px">a</button>
+      <div id="win" hidden style="position:fixed;left:40px;top:100px;width:300px;height:300px;background:#333"></div>
+      <script>
+        const f = document.getElementById('fab'), w = document.getElementById('win');
+        f.addEventListener('click', () => { w.hidden = false; f.style.display = 'none'; });
+        w.addEventListener('click', () => { w.hidden = true; f.style.display = ''; });
+      <\/script>`),
+    fab('b', 300, 400),
+  ]);
+  await expect.poll(async () => (await fabState(page, 'b')).docked).toBe('closed');
+  await dockButton(page).click();
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('open');
   await expect.poll(() => page.locator('iframe[data-glaze-plugin="a"]').evaluate((el) => el.style.clipPath)).toContain('path(');
-  await page.mouse.click(124, 224);
-  await expect.poll(() => toasts(page)).toEqual(['a']);
+  await recordStates(page, 'b');
+  const a = await fabState(page, 'a');
+  await page.mouse.click(a.x, a.y);
+  await expect(inner(page, 'a').locator('#win')).toBeVisible();
+  await expect(dockWindow(page)).toBeHidden();
+  await page.waitForTimeout(400);
+  await expect(dockButton(page)).toBeVisible();
+  expect(await seenStates(page, 'b')).not.toContain('free');
+  // Its window shut, the button goes straight back in.
+  await inner(page, 'a').locator('#win').evaluate((el) => el.click());
+  await expect.poll(async () => (await fabState(page, 'a')).docked).toBe('closed');
+  await dockButton(page).click();
+  await expect(dockWindow(page)).toContainText('Plugin A');
+  await expect(dockWindow(page)).toContainText('Plugin B');
+});
+
+test('a button drawn anew all the time is docked, not left on the screen', async ({ page }) => {
+  await setup(page, [
+    fab('a', 100, 200),
+    plugin('b', `<div id="root"></div><script>
+      const draw = () => { document.getElementById('root').innerHTML =
+        '<button id="fab" style="position:fixed;left:300px;top:400px;width:48px;height:48px">b</button>'; };
+      draw(); setInterval(draw, 50);
+    <\/script>`),
+  ]);
+  await expect(dockButton(page)).toBeVisible();
+  await page.waitForTimeout(300);
+  // On a timer: a frame clipped to nothing gets no animation frames.
+  const free = await inner(page, 'b').locator('#root').evaluate(() => new Promise((done) => {
+    let n = 0, out = 0;
+    const timer = setInterval(() => {
+      if (!document.getElementById('fab').hasAttribute('data-glaze-docked')) out++;
+      if (++n >= 100) { clearInterval(timer); done(out); }
+    }, 7);
+  }));
+  expect(free).toBe(0);
+});
+
+test('a strip stays hidden while its plugin keeps changing its page', async ({ page }) => {
+  await setup(page, [
+    tavo('t3', `<div id="bar" style="position:fixed;right:10px;top:200px;display:flex;flex-direction:column;gap:8px">
+      ${tavoButton('t3', 'one', '')}${tavoButton('t3', 'two', '')}</div>`),
+  ]);
+  const bar = inner(page, 't3').locator('#bar');
+  await expect(bar).toHaveAttribute('data-glaze-docked-bar', '');
+  for (let i = 0; i < 4; i++) {
+    await bar.evaluate((el, n) => { el.style.zIndex = String(n + 1); }, i);
+    await page.waitForTimeout(170);
+    await expect(bar).toHaveAttribute('data-glaze-docked-bar', '', { timeout: 1 });
+  }
 });
 
 test('without the dock flag every button stays its own', async ({ page }) => {
