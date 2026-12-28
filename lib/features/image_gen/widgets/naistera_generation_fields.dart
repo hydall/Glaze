@@ -32,12 +32,9 @@ List<Widget> buildResoldNovelAIFields(
   required ValueChanged<ImageGenSettings> onUpdate,
   required ShowOptionsCallback showOptions,
 }) => [
-  rows.ImageGenTextFieldItem(
-    label: 'Negative prompt',
+  rows.ImageGenOldNegativeItem(
+    key: const ValueKey('old-negative-resold'),
     value: s.resoldNovelAINegative,
-    hint: 'lowres, bad anatomy',
-    clearable: true,
-    maxLines: 6,
     onChanged: (v) => onUpdate(s.copyWith(resoldNovelAINegative: v)),
   ),
   ..._generationFields(

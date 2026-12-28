@@ -154,12 +154,9 @@ List<Widget> buildNovelAiModelFields(
       max: 4294967295,
       onChanged: (seed) => update(config.copyWith(seed: seed)),
     ),
-    rows.ImageGenTextFieldItem(
-      label: 'Negative prompt',
+    rows.ImageGenOldNegativeItem(
+      key: const ValueKey('old-negative-novelai'),
       value: config.negativePrompt,
-      hint: 'lowres, bad anatomy',
-      clearable: true,
-      maxLines: 6,
       onChanged: (v) => update(config.copyWith(negativePrompt: v)),
     ),
     MenuSelectorItem(
