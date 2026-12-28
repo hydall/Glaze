@@ -1465,6 +1465,21 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                   );
             },
           ),
+        if (isGenBlock &&
+            ref
+                .read(chatProvider(widget.charId).notifier)
+                .canRewriteImagePrompt(messageId, blockIndex))
+          BottomSheetItem(
+            icon: Icons.auto_awesome_outlined,
+            label: 'imggen_new_prompt'.tr(),
+            hint: 'imggen_new_prompt_desc'.tr(),
+            onTap: () {
+              Navigator.of(context, rootNavigator: true).pop();
+              ref
+                  .read(chatProvider(widget.charId).notifier)
+                  .rerunBlockOfImage(messageId, blockIndex);
+            },
+          ),
         if (isGenBlock && !hasImage)
           BottomSheetItem(
             icon: Icons.search,

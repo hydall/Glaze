@@ -8,11 +8,14 @@ import 'package:path/path.dart' as p;
 
 import '../../core/constants/image_gen_patterns.dart';
 import '../../core/models/chat_message.dart';
+import '../../core/models/persona.dart';
 import '../../core/state/db_provider.dart';
 import '../../core/utils/platform_paths.dart';
 import '../../core/utils/time_helpers.dart';
 import '../../core/state/character_provider.dart';
 import '../../core/state/persona_resolution.dart';
+import '../extensions/models/block_config.dart';
+import '../extensions/models/block_modes.dart';
 import '../extensions/providers/info_blocks_provider.dart';
 import '../extensions/services/card_blocks.dart';
 import '../extensions/services/ext_blocks_inline_display.dart';
@@ -722,6 +725,53 @@ class ImageRecoveryService {
     );
   }
 
+  /// The generated block whose model wrote the prompt of the [blockIndex]-th
+  /// image of [messageId], or null when that image has no such block: the
+  /// message's own picture is written along with the reply, and a block with
+  /// fixed content has no model to ask again.
+  InlineExtBlock? blockWritingImage(String messageId, int blockIndex) {
+    final current = _getState().value;
+    final session = current?.session;
+    final message = current?.messages
+        .where((m) => m.id == messageId)
+        .firstOrNull;
+    if (session == null || message == null) return null;
+    final block = _inlineImage(session.id, message, blockIndex)?.block;
+    return block != null &&
+            block.config.type == BlockType.generated &&
+            block.config.source == BlockSource.model
+        ? block
+        : null;
+  }
+
+  /// Runs the whole block of an image again: its model writes a new prompt
+  /// and the picture is drawn by that one. The pictures already there stay
+  /// among the variants of the new one.
+  Future<void> rerunBlockOfImage(String messageId, int blockIndex) async {
+    final block = blockWritingImage(messageId, blockIndex);
+    final current = _getState().value;
+    final character = _ref.read(characterByIdProvider(_charId));
+    if (block == null || current?.session == null || character == null) return;
+    final sessionId = current!.session!.id;
+    await _ref
+        .read(extensionPostGenServiceProvider)
+        .rerunBlock(
+          blockId: block.config.id,
+          messageId: messageId,
+          swipeId: block.row.swipeId,
+          agentSwipeId: block.row.agentSwipeId,
+          sessionId: sessionId,
+          charId: _charId,
+          messages: current.messages,
+          character: character,
+          persona: _personaOf(sessionId),
+        );
+  }
+
+  Persona? _personaOf(String sessionId) => _ref.read(
+    effectivePersonaForChatProvider((charId: _charId, sessionId: sessionId)),
+  );
+
   /// Draws one picture of a block shown inside [message] again, where the
   /// block keeps it: in its stored result, not in the message text.
   Future<void> _redrawInlineImage(
@@ -742,12 +792,7 @@ class ImageRecoveryService {
           sessionId: sessionId,
           charId: _charId,
           character: character,
-          persona: _ref.read(
-            effectivePersonaForChatProvider((
-              charId: _charId,
-              sessionId: sessionId,
-            )),
-          ),
+          persona: _personaOf(sessionId),
           imageIndex: inline.index,
         );
   }

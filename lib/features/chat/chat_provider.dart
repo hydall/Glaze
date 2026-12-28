@@ -269,6 +269,13 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     int variantIndex,
   ) async =>
       _imageRecoverySvc.selectImageVariant(messageId, blockIndex, variantIndex);
+
+  /// Whether the prompt of this image was written by an ExtBlock's model, so
+  /// [rerunBlockOfImage] can ask it for another one.
+  bool canRewriteImagePrompt(String messageId, int blockIndex) =>
+      _imageRecoverySvc.blockWritingImage(messageId, blockIndex) != null;
+  Future<void> rerunBlockOfImage(String messageId, int blockIndex) =>
+      _imageRecoverySvc.rerunBlockOfImage(messageId, blockIndex);
   final Set<String> _queuedImageRetries = <String>{};
   Future<void> retryImageGenerationForMessage(
     String messageId, {
