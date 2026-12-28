@@ -18,7 +18,7 @@ void main() {
     String model = 'nai-diffusion-4-5-full',
     bool sendCharacter = true,
     bool quality = false,
-    bool looksInPrompt = false,
+    Set<String> describedPeople = const {},
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
@@ -52,7 +52,7 @@ void main() {
         ],
       ),
       prompt: prompt,
-      looksInPrompt: looksInPrompt,
+      describedPeople: describedPeople,
       llmEndpoint: '',
       llmApiKey: '',
       llmModel: '',
@@ -117,7 +117,7 @@ void main() {
 
   test('a prompt written with the saved looks goes out as it is', () async {
     const prompt = '1girl, 1boy, park, the girl has red hair, the boy a coat';
-    final body = await send(prompt, looksInPrompt: true);
+    final body = await send(prompt, describedPeople: {'char:c', 'persona:p'});
     expect(body['input'], prompt);
     expect(people(body), isEmpty);
   });

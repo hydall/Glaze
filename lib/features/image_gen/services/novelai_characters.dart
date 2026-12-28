@@ -42,18 +42,41 @@ final _headcount = RegExp(
 /// Whether [prompt] asks NovelAI to draw a line of text.
 bool asksForDrawnText(String prompt) => _drawnText.hasMatch(prompt);
 
-/// What a description of someone's looks is made of, a pattern per feature.
-final _features = [
-  r'\bhair(?:ed)?\b|\bbald\b',
+/// What a description of someone's looks is made of. A bare word is not one:
+/// "wind in hair", "tall buildings" and "lean against wall" are the scene.
+final _hair = RegExp(
+  r'\b(?:black|white|blond|blonde|brown|red|copper|auburn|ginger|silver|gr[ae]y|platinum|golden|blue|pink|purple|violet|green|orange|aqua|teal|chestnut|raven|dark|light|multicolored|two-tone|streaked|long|short|medium|shoulder-length|waist-length)'
+  r'(?:[- ](?!(?:her|his|their|the|an?|in|on|of|and|with|my|your)\b)\w+)?[- ]hair(?:ed)?\b'
+  r'(?![- ](?:ribbon|bow|band|clip|pin|ornament|tie|flower|stick|brush|accessor))'
+  r'|\b(?:bald|redhead|brunette)\b',
+  caseSensitive: false,
+);
+final _eyes = RegExp(
   r'\b(?:blue|green|gr[ae]y|brown|hazel|amber|black|red|golden|yellow|violet|purple|pink|aqua|orange|silver)(?:[- ]\w+)? eyes\b',
+  caseSensitive: false,
+);
+final _skin = RegExp(
   r'\b(?:pale|fair|light|dark|tan|tanned|olive|brown)(?:[- ]\w+)? skin\b|\bfreckles\b',
-  r'\b(?:slim|slender|lean|skinny|petite|stocky|muscular|curvy|plump|tall|broad[- ]shouldered|broad shoulders|narrow shoulders)\b',
-].map((pattern) => RegExp(pattern, caseSensitive: false)).toList();
+  caseSensitive: false,
+);
+
+/// The build of a body, as a tag of its own.
+final _build = RegExp(
+  r'^(?:very )?(?:(?:slim|slender|lean|skinny|petite|stocky|muscular|curvy|plump|tall)(?: (?:build|body|figure|frame|physique|man|woman|male|female|boy|girl))?|broad[- ]shouldered|(?:broad|narrow) shoulders)$',
+  caseSensitive: false,
+);
+final _weights = RegExp(r'-?\d*\.?\d*::|[{}\[\]()]');
 
 /// Whether [part] already says what its person looks like. One feature is not
-/// enough: "wet hair" is about the scene.
-bool _describesLooks(String part) =>
-    _features.where((feature) => feature.hasMatch(part)).length > 1;
+/// enough: "blue eyes" may be all that a close-up says.
+bool _describesLooks(String part) {
+  final tags = part.replaceAll(_weights, '').split(RegExp(r'[,\n]'));
+  final features = [
+    for (final feature in [_hair, _eyes, _skin]) feature.hasMatch(part),
+    tags.any((tag) => _build.hasMatch(tag.trim())),
+  ];
+  return features.where((found) => found).length > 1;
+}
 
 /// Whether [prompt] already describes the person called [name].
 ///
