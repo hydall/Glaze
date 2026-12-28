@@ -26,8 +26,8 @@ class ImageModelCaps {
 
 // ───────────────────────── Gemini ─────────────────────────
 
-/// `gemini-3.1-flash-image` | `gemini-3-pro-image` | `gemini-2.5-flash-image`
-/// | `unknown` (proxy alias with a custom id — optimistic defaults).
+/// `gemini-nano-banana-3` | `gemini-nano-banana-2.1` | `gemini-3.1-flash-image`
+/// | `gemini-3-pro-image` | `gemini-2.5-flash-image` | `unknown` (proxy alias with a custom id — optimistic defaults).
 String classifyGeminiImageModel(String? modelId) {
   var id = (modelId ?? '').toLowerCase().trim();
   if (id.isEmpty) return 'unknown';
@@ -39,7 +39,11 @@ String classifyGeminiImageModel(String? modelId) {
   if (id.startsWith('gemini-3-pro-image')) return 'gemini-3-pro-image';
   if (id.startsWith('gemini-2.5-flash-image')) return 'gemini-2.5-flash-image';
 
-  // Proxy aliases, most specific first.
+  // Google's own ids since 2.1, and proxy aliases, most specific first.
+  if (_nanoBanana3.hasMatch(id)) return 'gemini-nano-banana-3';
+  if (id.contains('nano-banana-2.1') || id.contains('nano banana 2.1')) {
+    return 'gemini-nano-banana-2.1';
+  }
   if (id.contains('nano-banana-2') || id.contains('nano banana 2')) {
     return 'gemini-3.1-flash-image';
   }
@@ -52,26 +56,40 @@ String classifyGeminiImageModel(String? modelId) {
   return 'unknown';
 }
 
+final _nanoBanana3 = RegExp(r'nano[- ]banana[- ]3(?!\d)');
+
+const _wideAspectRatios = [
+  '1:1',
+  '2:3',
+  '3:2',
+  '3:4',
+  '4:3',
+  '4:5',
+  '5:4',
+  '9:16',
+  '16:9',
+  '21:9',
+  '1:4',
+  '4:1',
+  '1:8',
+  '8:1',
+];
+
 const _geminiCaps = <String, ImageModelCaps>{
+  'gemini-nano-banana-3': ImageModelCaps(
+    maxReferences: 14,
+    imageSizes: ['1K', '2K', '4K', '8K'],
+    aspectRatios: _wideAspectRatios,
+  ),
+  'gemini-nano-banana-2.1': ImageModelCaps(
+    maxReferences: 14,
+    imageSizes: ['1K', '2K', '4K'],
+    aspectRatios: _wideAspectRatios,
+  ),
   'gemini-3.1-flash-image': ImageModelCaps(
     maxReferences: 14,
     imageSizes: ['512', '1K', '2K', '4K'],
-    aspectRatios: [
-      '1:1',
-      '2:3',
-      '3:2',
-      '3:4',
-      '4:3',
-      '4:5',
-      '5:4',
-      '9:16',
-      '16:9',
-      '21:9',
-      '1:4',
-      '4:1',
-      '1:8',
-      '8:1',
-    ],
+    aspectRatios: _wideAspectRatios,
   ),
   'gemini-3-pro-image': ImageModelCaps(
     maxReferences: 11,
@@ -324,7 +342,10 @@ int providerMaxReferences(ImageGenSettings settings) {
         classifyOpenAiImageModel(settings.electronhub.model),
       );
     case ImageGenApiType.gemini:
-      return geminiCapabilities(settings.customModel).maxReferences;
+      final model = settings.customModel.isEmpty
+          ? GeminiConstants.defaultModel
+          : settings.customModel;
+      return geminiCapabilities(model).maxReferences;
     case ImageGenApiType.openrouter:
       return openRouterCapabilities(settings.openrouter.model).maxReferences;
     case ImageGenApiType.xai:

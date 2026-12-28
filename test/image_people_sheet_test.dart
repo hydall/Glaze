@@ -104,6 +104,37 @@ void main() {
     expect(find.text('imggen_send_user_avatar'), findsNothing);
   });
 
+  testWidgets('a fourth picture cannot be added', (tester) async {
+    final add = find.descendant(
+      of: card('Alice'),
+      matching: find.byIcon(Icons.add),
+    );
+    ImageGenSettings having(List<String> pictures) => ImageGenSettings(
+      people: [
+        ImagePerson(
+          id: characterPersonId('c'),
+          mode: ImagePersonMode.image,
+          avatar: false,
+          pictures: pictures,
+        ),
+      ],
+    );
+    await pump(tester, settings: having(['a', 'b']));
+    if (add.evaluate().isEmpty) {
+      await tester.tap(card('Alice'));
+      await tester.pumpAndSettle();
+    }
+    expect(add, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, settings: having(['a', 'b', 'c']));
+    if (find.text('imggen_person_max_pictures').evaluate().isEmpty) {
+      await tester.tap(card('Alice'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('imggen_person_max_pictures'), findsWidgets);
+    expect(add, findsNothing);
+  });
+
   testWidgets('a named provider asks for a key, Custom for the rest', (
     tester,
   ) async {

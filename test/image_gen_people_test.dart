@@ -128,6 +128,98 @@ void main() {
       expect(await collect(settings, id: 'd'), ['user:user']);
     });
 
+    test('are at most three of a person and one of anyone else', () async {
+      ReferenceImage entry(String name, String image) => ReferenceImage(
+        name: name,
+        imageData: base64Encode(utf8.encode(image)),
+      );
+      final settings = ImageGenSettings(
+        people: [
+          _alice(
+            mode: ImagePersonMode.image,
+            pictures: [for (var i = 1; i < 6; i++) picture('p$i')],
+          ),
+          _bob(ImagePersonMode.image),
+        ],
+        references: [
+          entry('Alice', 'alice'),
+          entry('Bob', 'bob'),
+          entry('Leo', 'leo'),
+          entry('Leo', 'leo2'),
+        ],
+      );
+      expect(settings.picturesOf('char:c'), 3);
+      expect(await collect(settings, prompt: 'Alice, Bob and Leo'), [
+        'char:avatar',
+        'char:p1',
+        'char:p2',
+        'user:user',
+        'additional:bob',
+        'additional:leo',
+      ]);
+    });
+
+    test('a duplicate picture does not use up the limit', () async {
+      ReferenceImage entry(String name, String image) => ReferenceImage(
+        name: name,
+        imageData: base64Encode(utf8.encode(image)),
+      );
+      final settings = ImageGenSettings(
+        people: [_alice(mode: ImagePersonMode.image)],
+        references: [
+          entry('Alice', 'avatar'),
+          entry('Alice', 'alice2'),
+          entry('Alice', 'alice3'),
+        ],
+      );
+      expect(await collect(settings, prompt: 'Alice'), [
+        'char:avatar',
+        'additional:alice2',
+        'additional:alice3',
+      ]);
+    });
+
+    test('a missing person picture does not use up the limit', () async {
+      final settings = ImageGenSettings(
+        people: [
+          _alice(
+            mode: ImagePersonMode.image,
+            pictures: [picture('p1'), picture('p2'), picture('p3')],
+          ),
+        ],
+      );
+      final refs = await const ImageReferenceCollector().collect(
+        settings: settings.copyWith(apiType: ImageGenApiType.gemini),
+        prompt: 'a walk',
+        character: Character(
+          id: 'c',
+          name: 'Alice',
+          avatarPath: '${dir.path}/missing.png',
+        ),
+      );
+      expect(
+        [
+          for (final ref in refs)
+            '${ref['source']}:${utf8.decode(base64Decode(ref['image']!))}',
+        ],
+        ['char:p1', 'char:p2', 'char:p3'],
+      );
+    });
+
+    test('library entries without a name are not taken for one', () async {
+      final settings = ImageGenSettings(
+        references: [
+          for (final image in ['one', 'two'])
+            ReferenceImage(
+              name: '',
+              matchMode: 'always',
+              imageData: base64Encode(utf8.encode(image)),
+            ),
+        ],
+      );
+      expect(await collect(settings), ['additional:one', 'additional:two']);
+    });
+
     test('a library entry stays with its character', () async {
       final settings = ImageGenSettings(
         references: [

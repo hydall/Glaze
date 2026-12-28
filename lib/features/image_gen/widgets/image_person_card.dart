@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -58,8 +59,10 @@ class ImagePersonCard extends StatelessWidget {
 
   bool get _hasAvatar => person.avatar && (avatarPath ?? '').isNotEmpty;
 
+  int get _pictureCount => person.pictures.length + (_hasAvatar ? 1 : 0);
+
   String get _summary {
-    final pictures = person.pictures.length + (_hasAvatar ? 1 : 0);
+    final pictures = min(_pictureCount, maxPicturesPerPerson);
     final undescribed = appearance.trim().isEmpty && person.tags.trim().isEmpty;
     final key = switch (mode) {
       ImagePersonMode.off => 'imggen_person_sends_nothing',
@@ -122,7 +125,9 @@ class ImagePersonCard extends StatelessWidget {
         MenuSubHeader('imggen_refs'.tr()),
         if (!takesImages) rows.ImageGenCaption(noPicturesNote),
         _pictures(context),
-        const SizedBox(height: 10),
+        rows.ImageGenCaption(
+          'imggen_person_max_pictures'.tr(args: ['$maxPicturesPerPerson']),
+        ),
         rows.ImageGenCaption(savedFor),
       ],
     );
@@ -150,29 +155,31 @@ class ImagePersonCard extends StatelessWidget {
               label: 'imggen_person_avatar'.tr(),
               onRemove: () => onChanged(person.copyWith(avatar: false)),
             ),
-          for (final path in person.pictures)
+          for (final (i, path) in person.pictures.indexed)
             _PictureTile(
+              sent: i + (_hasAvatar ? 1 : 0) < maxPicturesPerPerson,
               image: FileImage(File(resolveGlazeFilePath(path) ?? path)),
               onRemove: () => onRemovePicture(path),
             ),
-          Semantics(
-            button: true,
-            label: 'imggen_add_ref'.tr(),
-            child: InkWell(
-              mouseCursor: SystemMouseCursors.click,
-              onTap: onAddPicture,
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: _PictureTile.width,
-                height: _PictureTile.height,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: context.cs.outlineVariant),
+          if (_pictureCount < maxPicturesPerPerson)
+            Semantics(
+              button: true,
+              label: 'imggen_add_ref'.tr(),
+              child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
+                onTap: onAddPicture,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: _PictureTile.width,
+                  height: _PictureTile.height,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: context.cs.outlineVariant),
+                  ),
+                  child: Icon(Icons.add, color: context.cs.primary),
                 ),
-                child: Icon(Icons.add, color: context.cs.primary),
               ),
             ),
-          ),
         ],
       ),
     ),
@@ -180,7 +187,12 @@ class ImagePersonCard extends StatelessWidget {
 }
 
 class _PictureTile extends StatelessWidget {
-  const _PictureTile({required this.image, required this.onRemove, this.label});
+  const _PictureTile({
+    required this.image,
+    required this.onRemove,
+    this.label,
+    this.sent = true,
+  });
 
   static const double width = 72;
   static const double height = 92;
@@ -188,6 +200,9 @@ class _PictureTile extends StatelessWidget {
   final ImageProvider? image;
   final String? label;
   final VoidCallback onRemove;
+
+  /// False for one past [maxPicturesPerPerson], added before there was a limit.
+  final bool sent;
 
   @override
   Widget build(BuildContext context) {
@@ -205,6 +220,7 @@ class _PictureTile extends StatelessWidget {
               Image(
                 image: image,
                 fit: BoxFit.cover,
+                opacity: sent ? null : const AlwaysStoppedAnimation(0.35),
                 errorBuilder: (_, _, _) => broken,
               )
             else

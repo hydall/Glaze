@@ -321,7 +321,7 @@ List<Widget> buildGeminiModelFields(
     rows.ImageGenTextFieldItem(
       label: 'Model',
       value: s.customModel,
-      hint: 'imagen-3.0-generate-002',
+      hint: GeminiConstants.defaultModel,
       onChanged: (v) => onUpdate(s.copyWith(customModel: v)),
     ),
     MenuSelectorItem(

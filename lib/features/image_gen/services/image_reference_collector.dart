@@ -53,11 +53,12 @@ class ImageReferenceCollector {
     final refs = <Map<String, String>>[];
     final seen = <String>{};
 
-    void add(Map<String, String>? entry) {
-      if (entry == null) return;
+    bool add(Map<String, String>? entry) {
+      if (entry == null) return false;
       final image = entry['image'] ?? '';
-      if (image.isEmpty || !seen.add(image)) return;
+      if (image.isEmpty || !seen.add(image)) return false;
       refs.add(entry);
+      return true;
     }
 
     // References handed over by a plugin come first, in their own order: a
@@ -90,11 +91,13 @@ class ImageReferenceCollector {
       required String? avatarPath,
       required String source,
     }) async {
+      var added = 0;
       for (final path in [
         ?(person.avatar ? avatarPath : null),
         ...person.pictures,
       ]) {
-        add(
+        if (added >= maxPicturesPerPerson) break;
+        if (add(
           await _fromFile(
             path,
             name: name,
@@ -102,7 +105,9 @@ class ImageReferenceCollector {
             source: source,
             transform: transform,
           ),
-        );
+        )) {
+          added++;
+        }
       }
     }
 
@@ -125,12 +130,31 @@ class ImageReferenceCollector {
       );
     }
 
+    // A library entry called like one of the two is one more picture of them.
+    final mainNames = {
+      'char': normalizeTriggerText(character?.name ?? ''),
+      'user': normalizeTriggerText(persona?.name ?? ''),
+    }..removeWhere((_, name) => name.isEmpty);
+    final sent = <String, int>{
+      for (final source in mainNames.keys)
+        source: refs.where((ref) => ref['source'] == source).length,
+    };
     for (final ref in matchReferences(
       prompt,
       settings.referencesFor(character?.id),
     )) {
       final stripped = _stripDataUrl(ref.imageData);
       if (stripped.isEmpty) continue;
+      final aliases = parseReferenceAliases(ref.name);
+      final main = mainNames.entries
+          .where((entry) => aliases.contains(entry.value))
+          .firstOrNull
+          ?.key;
+      final name = normalizeTriggerText(ref.name);
+      // Without a name nothing says that two entries show the same thing.
+      final who = main ?? 'library:${name.isEmpty ? stripped : name}';
+      final count = sent[who] ?? 0;
+      if (count >= (main == null ? 1 : maxPicturesPerPerson)) continue;
       var image = stripped;
       var mime = _mimeFromDataUrl(ref.imageData);
       if (_isNovelAi(transform)) {
@@ -140,7 +164,7 @@ class ImageReferenceCollector {
           mime = 'image/png';
         }
       }
-      add({
+      final inserted = add({
         'name': ref.name.trim(),
         'image': image,
         'mime': mime,
@@ -150,6 +174,7 @@ class ImageReferenceCollector {
         'source': 'additional',
         if (ref.novelaiType.isNotEmpty) 'novelaiType': ref.novelaiType,
       });
+      if (inserted) sent[who] = count + 1;
     }
 
     if (settings.imageContextEnabled && recentImageContexts != null) {
