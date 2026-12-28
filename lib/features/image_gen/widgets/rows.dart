@@ -10,6 +10,7 @@ import '../../../shared/widgets/glaze_switch.dart';
 import '../../../shared/widgets/glaze_text_field.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../image_gen_models.dart';
+import '../services/image_seed.dart';
 
 /// Image-gen specific rows.
 ///
@@ -126,10 +127,14 @@ class ImageGenTextFieldItem extends StatefulWidget {
   /// this many before it scrolls.
   final int maxLines;
 
+  /// Muted hint under the label.
+  final String? description;
+
   const ImageGenTextFieldItem({
     super.key,
     required this.label,
     required this.value,
+    this.description,
     this.obscure = false,
     this.hint,
     required this.onChanged,
@@ -183,6 +188,7 @@ class _ImageGenTextFieldItemState extends State<ImageGenTextFieldItem> {
       onFocusChange: _onFocusChange,
       child: MenuFieldItem(
         label: widget.label,
+        description: widget.description,
         controller: _controller,
         placeholder: widget.hint,
         obscure: widget.obscure && _obscured,
@@ -249,6 +255,19 @@ class _ImageGenTextFieldItemState extends State<ImageGenTextFieldItem> {
     );
   }
 }
+
+/// The seed of a service that takes one. An emptied field is a random seed.
+Widget imageGenSeedField({
+  required int seed,
+  required ValueChanged<int> onChanged,
+  int max = maxLocalImageSeed,
+}) => ImageGenTextFieldItem(
+  label: 'Seed',
+  description: 'imggen_seed_desc'.tr(),
+  value: '$seed',
+  hint: '$randomImageSeed',
+  onChanged: (text) => onChanged(parseImageSeed(text, current: seed, max: max)),
+);
 
 /// A muted explanatory line between the rows of a group.
 class ImageGenCaption extends StatelessWidget {

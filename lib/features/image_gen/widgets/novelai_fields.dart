@@ -149,12 +149,10 @@ List<Widget> buildNovelAiModelFields(
         config.copyWith(cfgRescale: _double(v, config.cfgRescale, 0, 1)),
       ),
     ),
-    rows.ImageGenTextFieldItem(
-      label: 'Seed',
-      value: config.seed.toString(),
-      hint: '-1',
-      onChanged: (v) =>
-          update(config.copyWith(seed: _int(v, config.seed, -1, 4294967295))),
+    rows.imageGenSeedField(
+      seed: config.seed,
+      max: 4294967295,
+      onChanged: (seed) => update(config.copyWith(seed: seed)),
     ),
     rows.ImageGenTextFieldItem(
       label: 'Negative prompt',
