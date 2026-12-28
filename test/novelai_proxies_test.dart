@@ -302,6 +302,26 @@ void main() {
       });
     });
 
+    test('sends AniworldAI its own settings, to V5 only the seed', () {
+      const settings = ImageGenSettings(
+        resoldNovelAI: NaisteraGenerationSettings(
+          seed: 42,
+          noiseSchedule: 'exponential',
+          varietyBoost: true,
+        ),
+      );
+      Map<String, Object> sent(String url, String model) =>
+          at(url, model).request(settings, '1girl').$2;
+
+      expect(sent(aniworld, 'nai-v4.5-full-image'), {
+        'seed': 42,
+        'noise_schedule': 'exponential',
+        'variety_boost': true,
+      });
+      expect(sent(aniworld, 'nai-v5-medium-image'), {'seed': 42});
+      expect(sent('https://proxy.example/v1', 'nai-diffusion-4-5-full'), {});
+    });
+
     test('gives AniworldAI the people in their own field', () {
       final (prompt, fields) = at(
         aniworld,

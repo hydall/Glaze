@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../image_gen_models.dart';
+import '../resold_novelai.dart';
 
 /// The seed setting that means "another one for every picture".
 const randomImageSeed = -1;
@@ -17,18 +18,29 @@ int parseImageSeed(String text, {required int current, required int max}) {
 }
 
 /// The seed the active service draws with, or null when it has no such
-/// setting.
-int? imageSeedOf(ImageGenSettings settings) => switch (settings.apiType) {
-  ImageGenApiType.novelai => settings.novelai.seed,
-  ImageGenApiType.a1111 => settings.a1111.seed,
-  ImageGenApiType.comfyui => settings.comfyui.seed,
-  _ => null,
-};
+/// setting. [chatEndpoint] is the address used with "same as the chat" on.
+int? imageSeedOf(ImageGenSettings settings, {String chatEndpoint = ''}) =>
+    switch (settings.apiType) {
+      ImageGenApiType.novelai => settings.novelai.seed,
+      ImageGenApiType.a1111 => settings.a1111.seed,
+      ImageGenApiType.comfyui => settings.comfyui.seed,
+      _
+          when ResoldNovelAI.of(
+                settings,
+                chatEndpoint: chatEndpoint,
+              )?.takesSeed ??
+              false =>
+        settings.resoldNovelAI.seed,
+      _ => null,
+    };
 
 /// [settings] with a random seed already drawn, so the request can be shown
 /// with the number it really carries.
-ImageGenSettings withDrawnSeed(ImageGenSettings settings) {
-  final seed = imageSeedOf(settings);
+ImageGenSettings withDrawnSeed(
+  ImageGenSettings settings, {
+  String chatEndpoint = '',
+}) {
+  final seed = imageSeedOf(settings, chatEndpoint: chatEndpoint);
   if (seed == null || seed >= 0) return settings;
   final drawn = Random().nextInt(maxLocalImageSeed);
   return switch (settings.apiType) {
@@ -38,6 +50,11 @@ ImageGenSettings withDrawnSeed(ImageGenSettings settings) {
     ImageGenApiType.a1111 => settings.copyWith(
       a1111: settings.a1111.copyWith(seed: drawn),
     ),
-    _ => settings.copyWith(comfyui: settings.comfyui.copyWith(seed: drawn)),
+    ImageGenApiType.comfyui => settings.copyWith(
+      comfyui: settings.comfyui.copyWith(seed: drawn),
+    ),
+    _ => settings.copyWith(
+      resoldNovelAI: settings.resoldNovelAI.copyWith(seed: drawn),
+    ),
   };
 }
