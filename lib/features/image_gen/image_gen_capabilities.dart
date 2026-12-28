@@ -342,7 +342,10 @@ int providerMaxReferences(ImageGenSettings settings) {
         classifyOpenAiImageModel(settings.electronhub.model),
       );
     case ImageGenApiType.gemini:
-      return geminiCapabilities(settings.customModel).maxReferences;
+      final model = settings.customModel.isEmpty
+          ? GeminiConstants.defaultModel
+          : settings.customModel;
+      return geminiCapabilities(model).maxReferences;
     case ImageGenApiType.openrouter:
       return openRouterCapabilities(settings.openrouter.model).maxReferences;
     case ImageGenApiType.xai:
