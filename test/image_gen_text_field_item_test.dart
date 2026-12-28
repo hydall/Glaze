@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:glaze_flutter/features/image_gen/services/image_seed.dart';
 import 'package:glaze_flutter/features/image_gen/widgets/rows.dart';
 
 import 'helpers/pump_localized.dart';
@@ -95,5 +96,35 @@ void main() {
     host.set(12);
     await tester.pump();
     expect(fieldText(tester), '12');
+  });
+
+  testWidgets('an emptied field is a random seed', (tester) async {
+    var seed = 123456789;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => imageGenSeedField(
+              seed: seed,
+              onChanged: (next) => setState(() => seed = next),
+            ),
+          ),
+        ),
+      ),
+    );
+    final field = find.byType(EditableText);
+    // Erased digit by digit, as with a keyboard.
+    for (var text = '$seed'; text.isNotEmpty;) {
+      text = text.substring(0, text.length - 1);
+      await tester.enterText(field, text);
+    }
+    expect(seed, randomImageSeed);
+
+    await tester.enterText(field, '77');
+    expect(seed, 77);
+    await tester.enterText(field, '-');
+    expect(seed, 77);
+    await tester.enterText(field, '-1');
+    expect(seed, randomImageSeed);
   });
 }
