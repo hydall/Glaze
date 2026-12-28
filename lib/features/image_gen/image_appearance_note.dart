@@ -1,6 +1,7 @@
 import '../../core/models/character.dart';
 import '../../core/models/persona.dart';
 import 'image_gen_capabilities.dart';
+import 'image_gen_looks.dart';
 import 'image_gen_models.dart';
 import 'image_gen_people.dart';
 import 'services/image_prompt_builder.dart';
@@ -14,6 +15,49 @@ final _writesImageTag = RegExp(
 bool asksForImageTag(String instructions) =>
     _writesImageTag.hasMatch(instructions);
 
+/// Who the image settings describe in text, and how.
+List<({String id, String name, String looks})> _describedPeople(
+  ImageGenSettings settings, {
+  Character? character,
+  Persona? persona,
+}) {
+  if (!settings.enabled) return const [];
+  final takesImages = providerMaxReferences(settings) > 0;
+  return [
+    if (character != null &&
+        settings
+            .characterMode(character.id, takesImages: takesImages)
+            .sendsText)
+      (
+        id: characterPersonId(character.id),
+        name: character.name,
+        looks: settings.characterLooks(character),
+      ),
+    if (persona != null &&
+        settings.personaMode(persona.id, takesImages: takesImages).sendsText)
+      (
+        id: personaPersonId(persona.id),
+        name: persona.name,
+        looks: settings.personaLooks(persona, charId: character?.id),
+      ),
+  ].where((person) => person.looks.isNotEmpty).toList();
+}
+
+/// Ids of the people [imageAppearanceNote] tells about. They are kept with the
+/// prompt written by it, so a later redraw knows whom it already describes.
+List<String> imageAppearanceIds(
+  ImageGenSettings settings, {
+  Character? character,
+  Persona? persona,
+}) => [
+  for (final person in _describedPeople(
+    settings,
+    character: character,
+    persona: persona,
+  ))
+    person.id,
+];
+
 /// The saved appearance of the character and the persona, for the model that
 /// writes the image prompt. It knows the scene, so it can fit the two together;
 /// text added to a finished prompt says everything a second time.
@@ -24,22 +68,13 @@ String imageAppearanceNote(
   Character? character,
   Persona? persona,
 }) {
-  if (!settings.enabled) return '';
-  final takesImages = providerMaxReferences(settings) > 0;
-  final people = [
-    if (character != null &&
-        settings
-            .characterMode(character.id, takesImages: takesImages)
-            .sendsText)
-      (character.name, settings.characterLooks(character)),
-    if (persona != null &&
-        settings.personaMode(persona.id, takesImages: takesImages).sendsText)
-      (persona.name, settings.personaLooks(persona, charId: character?.id)),
-  ];
   final lines = [
-    for (final (name, looks) in people)
-      if (looks.isNotEmpty)
-        '- $name: ${withParticipantNames(looks, charName: character?.name, userName: persona?.name).replaceAll(RegExp(r'\s*\n\s*'), ' ')}',
+    for (final person in _describedPeople(
+      settings,
+      character: character,
+      persona: persona,
+    ))
+      '- ${person.name}: ${withParticipantNames(person.looks, charName: character?.name, userName: persona?.name).replaceAll(RegExp(r'\s*\n\s*'), ' ')}',
   ];
   if (lines.isEmpty) return '';
   // A block often sends the whole card and tells its model to copy the looks

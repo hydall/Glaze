@@ -16,6 +16,7 @@ import '../../../core/utils/error_format.dart';
 import '../../../core/utils/id_generator.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
+import '../image_gen_looks.dart';
 import '../image_gen_people.dart';
 import '../novelai_prompt.dart';
 import 'image_gen_dispatcher.dart';
@@ -48,9 +49,9 @@ class ImageGenService {
     CancelToken? cancelToken,
     void Function(String updatedText)? onUpdate,
     void Function(String error)? onError,
-    // The prompts come from a model that was given the saved appearance, see
-    // `imageAppearanceNote`.
-    bool looksInPrompt = false,
+    // The prompts are a block's, so what `ImageTagMarkup.markLooks` left on
+    // them can be trusted.
+    bool fromBlock = false,
     // Which chat and message the pictures belong to. Each picture gets its
     // own call identity on top of it, so the inspector lists it under the
     // chat with its outcome — without it a failed request left no trace.
@@ -108,7 +109,9 @@ class ImageGenService {
       persona: persona,
       recentImageContexts: recentImageContexts,
       cancelToken: cancelToken,
-      looksInPrompt: looksInPrompt,
+      describedPeople: fromBlock
+          ? ImageTagMarkup.looksIn(instruction)
+          : const {},
       captureContext: _imageCallContext(captureContext),
     );
 
@@ -149,7 +152,7 @@ class ImageGenService {
     Character? character,
     Persona? persona,
     List<String>? recentImageContexts,
-    bool looksInPrompt = false,
+    Set<String> describedPeople = const {},
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
@@ -174,7 +177,7 @@ class ImageGenService {
         recentImageContexts: recentImageContexts,
         instructionAspectRatio: instruction['aspect_ratio'] as String?,
         instructionImageSize: instruction['image_size'] as String?,
-        looksInPrompt: looksInPrompt,
+        describedPeople: describedPeople,
         cancelToken: cancelToken,
         captureContext: captureContext,
       );
@@ -284,7 +287,8 @@ class ImageGenService {
     List<Map<String, String>> pluginReferences = const [],
     String? instructionAspectRatio,
     String? instructionImageSize,
-    bool looksInPrompt = false,
+    // Ids of the people whose saved appearance the prompt was written with.
+    Set<String> describedPeople = const {},
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
@@ -347,13 +351,13 @@ class ImageGenService {
     );
     // Whoever wrote the prompt may have described them already. A second
     // description would take weight from the scene and argue with it.
-    bool described(ImagePersonMode mode, String? name) =>
-        (looksInPrompt && mode.sendsText) ||
+    bool described(ImagePerson? person, String? name) =>
+        describedPeople.contains(person?.id) ||
         describesPerson(prompt, name ?? '');
-    final charDescription = described(charMode, character?.name)
+    final charDescription = described(charPerson, character?.name)
         ? ''
         : settings.characterLooks(character);
-    final userDescription = described(userMode, persona?.name)
+    final userDescription = described(userPerson, persona?.name)
         ? ''
         : settings.personaLooks(persona, charId: character?.id);
 

@@ -5,12 +5,10 @@ import '../../../../core/db/repositories/info_blocks_repository.dart';
 import '../../../../core/llm/transport/llm_capture_context.dart';
 import '../../../../core/models/api_config.dart';
 import '../../../../core/utils/error_format.dart';
-import '../../../image_gen/image_appearance_note.dart';
 import '../../../image_gen/image_gen_provider.dart';
 import '../../../image_gen/services/image_tag_markup.dart';
 import '../../../../shared/widgets/glaze_toast.dart';
 import '../../../settings/api_list_provider.dart';
-import '../../models/block_modes.dart';
 import '../../models/block_run_status.dart';
 import '../../models/info_block.dart';
 import '../../providers/info_blocks_provider.dart';
@@ -78,11 +76,7 @@ class BlockImageRenderer {
         character: context.character,
         persona: context.persona,
         recentImageContexts: await _recentImageContexts(context),
-        looksInPrompt:
-            context.blockConfig.source != BlockSource.carried &&
-            asksForImageTag(
-              '${context.blockConfig.prompt}${context.blockConfig.template}',
-            ),
+        fromBlock: true,
         cancelToken: context.cancelToken,
         captureContext: LlmCaptureContext(
           stage: 'image.generate',

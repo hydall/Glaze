@@ -196,6 +196,26 @@ void main() {
       expect(describesPerson('rain | Nick, wet hair', 'Nick'), isFalse);
     });
 
+    test('words about the scene are not a description', () {
+      for (final scene in [
+        '1girl, tall buildings, wind in hair',
+        '1girl, lean against wall, wet hair',
+        '1girl, tall grass, hair ribbon',
+        '1girl, green eyes, black hair ribbon',
+        '1girl, blue eyes, light in her hair',
+      ]) {
+        expect(describesPerson(scene, 'Ann'), isFalse, reason: scene);
+      }
+      for (final looks in [
+        '1girl, tall, long hair',
+        '1girl, 1.2::platinum-white hair::, {{slim build}}',
+        '1girl, dark brown hair, hazel eyes',
+        '1boy, a pale-skinned redhead with pale skin',
+      ]) {
+        expect(describesPerson(looks, 'Ann'), isTrue, reason: looks);
+      }
+    });
+
     test('without names every part has to be a description', () {
       const boy = 'boy, white hair, pale skin';
       expect(describesPerson('inn | $boy', 'Vera'), isTrue);
