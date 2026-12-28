@@ -243,9 +243,16 @@ class NaisteraConstants {
     NovelAIConstants.qualityTagsFor(novelAIModelFor(model)),
   );
 
-  static String addSceneTags(String prompt, String qualityTags) {
+  /// [lettering] says the picture has written words even though [prompt] has no
+  /// `Text:` line of its own; `no text` would fight them.
+  static String addSceneTags(
+    String prompt,
+    String qualityTags, {
+    bool lettering = false,
+  }) {
     var tags = qualityTags;
-    if (RegExp(r'\btext\s*:', caseSensitive: false).hasMatch(prompt)) {
+    if (lettering ||
+        RegExp(r'\btext\s*:', caseSensitive: false).hasMatch(prompt)) {
       tags = tags.split(', ').where((tag) => tag != 'no text').join(', ');
     }
     final end = _sceneEnd.firstMatch(prompt)?.start ?? prompt.length;

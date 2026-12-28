@@ -192,6 +192,49 @@ String? openAiAspectRatioToSize(String? aspect, String kind) {
   return null;
 }
 
+/// The exact frame for an aspect ratio: sides divisible by 16, the long one
+/// 1536.
+const _exactSizes = {
+  '1:1': '1024x1024',
+  '2:3': '1024x1536',
+  '3:2': '1536x1024',
+  '3:4': '1152x1536',
+  '4:3': '1536x1152',
+  '9:16': '864x1536',
+  '16:9': '1536x864',
+};
+
+/// The frames SDXL checkpoints were trained on, about one megapixel each.
+const _sdxlSizes = {
+  '1:1': '1024x1024',
+  '2:3': '832x1216',
+  '3:2': '1216x832',
+  '3:4': '896x1152',
+  '4:3': '1152x896',
+  '9:16': '768x1344',
+  '16:9': '1344x768',
+};
+
+/// The `size` to ask [model] for, and the one to fall back to when the service
+/// refuses it. Only DALL·E and the first GPT image models are tied to a few
+/// fixed sizes; the others draw the ratio they are asked for, and a proxy may
+/// still know only the fixed ones. Null when the ratio has no size.
+({String size, String? fallback})? imageSizeForAspect(
+  String? aspect,
+  String model,
+) {
+  final value = (aspect ?? '').trim();
+  final kind = classifyOpenAiImageModel(model);
+  if (kind != 'unknown' && kind != 'gpt-image' && kind != 'flux-kontext') {
+    final size = openAiAspectRatioToSize(value, kind);
+    return size == null ? null : (size: size, fallback: null);
+  }
+  final size = (isAnimeTagModel(model) ? _sdxlSizes : _exactSizes)[value];
+  if (size == null) return null;
+  final fixed = openAiAspectRatioToSize(value, 'gpt-image');
+  return (size: size, fallback: fixed == size ? null : fixed);
+}
+
 /// Normalizes the UI quality value for a model family. Returns null when the
 /// parameter is not supported and must be omitted.
 String? normalizeOpenAiQuality(String? userQuality, String kind) {
@@ -261,14 +304,15 @@ bool drawsWithNovelAI(ImageGenSettings settings) => switch (settings.apiType) {
 /// instruction. Chat-style image models need it to tell who is in which
 /// picture. NovelAI takes its references natively (Precise Reference) and
 /// reads the prompt as tags, so that text only gets drawn into the image.
+/// Anime checkpoints read tags too.
 bool providerReadsReferenceText(ImageGenSettings settings) =>
-    !drawsWithNovelAI(settings);
+    !drawsWithNovelAI(settings) && !drawsWithAnimeTags(settings);
 
 /// Whether character appearance text goes into the prompt as bare lines
 /// instead of a "Character descriptions:" block — for NovelAI, which would
-/// draw the heading.
+/// draw the heading, and for anime checkpoints.
 bool providerTakesPlainAppearanceText(ImageGenSettings settings) =>
-    drawsWithNovelAI(settings);
+    drawsWithNovelAI(settings) || drawsWithAnimeTags(settings);
 
 /// A Stable Diffusion backend the user runs: it reads the prompt as tags.
 bool isLocalDiffusion(ImageGenApiType type) =>
@@ -276,24 +320,41 @@ bool isLocalDiffusion(ImageGenApiType type) =>
 
 /// Anime checkpoints trained on Danbooru tags, by what their ids are called.
 final _tagModel = RegExp(
-  r'animagine|illustrious|noob-?ai|pony|wai-?nsfw',
+  r'animagine|illustrious|noob-?ai|pony|wai-?nsfw|waifu-?diffusion|hassaku|kohaku',
   caseSensitive: false,
 );
+
+/// The id the active service knows the model by. Empty for a provider whose
+/// model does not decide how the prompt is written.
+String imageModelId(ImageGenSettings settings) => switch (settings.apiType) {
+  ImageGenApiType.openai => settings.customModel,
+  ImageGenApiType.naistera => settings.naisteraModel,
+  ImageGenApiType.routmy => settings.routmyModel,
+  ImageGenApiType.openrouter => settings.openrouter.model,
+  ImageGenApiType.electronhub => settings.electronhub.model,
+  ImageGenApiType.tensorart => settings.tensorart.toolName,
+  _ => '',
+};
+
+/// Whether another service draws with an anime Stable Diffusion checkpoint.
+bool drawsWithAnimeTags(ImageGenSettings settings) =>
+    isAnimeTagModel(imageModelId(settings));
+
+bool isAnimeTagModel(String? model) => _tagModel.hasMatch(model ?? '');
 
 /// Whether the active model reads the prompt as tags (NovelAI, Stable
 /// Diffusion) rather than as a description in words (GPT, Gemini, FLUX).
 bool readsPromptAsTags(ImageGenSettings settings) =>
     drawsWithNovelAI(settings) ||
     isLocalDiffusion(settings.apiType) ||
-    _tagModel.hasMatch(switch (settings.apiType) {
-      ImageGenApiType.openai => settings.customModel,
-      ImageGenApiType.naistera => settings.naisteraModel,
-      ImageGenApiType.routmy => settings.routmyModel,
-      ImageGenApiType.openrouter => settings.openrouter.model,
-      ImageGenApiType.electronhub => settings.electronhub.model,
-      ImageGenApiType.tensorart => settings.tensorart.toolName,
-      _ => '',
-    });
+    drawsWithAnimeTags(settings);
+
+/// Whether the active model is told what to leave out by the prompt itself:
+/// it reads words, and its service has no field for a negative prompt.
+bool readsNegativeInPrompt(ImageGenSettings settings) =>
+    !readsPromptAsTags(settings) &&
+    !(settings.apiType == ImageGenApiType.naistera &&
+        settings.naisteraSupportsNegativePrompt);
 
 /// Whether NovelAI would take reference pictures but the user has not turned
 /// them on ([NovelAIImageSettings.sendReferences]).
@@ -315,11 +376,16 @@ int providerMaxReferences(ImageGenSettings settings) {
     case ImageGenApiType.openai:
       // Resold NovelAI models take no references over the images API: at most
       // they redraw the picture, which is not what an avatar is sent for.
-      if (isNovelAIModelId(settings.customModel)) return 0;
+      // The same goes for anime checkpoints.
+      if (isNovelAIModelId(settings.customModel) ||
+          isAnimeTagModel(settings.customModel)) {
+        return 0;
+      }
       return openAiMaxReferences(
         classifyOpenAiImageModel(settings.customModel),
       );
     case ImageGenApiType.electronhub:
+      if (isAnimeTagModel(settings.electronhub.model)) return 0;
       return openAiMaxReferences(
         classifyOpenAiImageModel(settings.electronhub.model),
       );

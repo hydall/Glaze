@@ -1397,7 +1397,8 @@ feature-local adapters to `SyncService`.
 - `image_gen_services.dart` — who draws: named providers (protocol + official address) and Custom with a protocol of its own, like `LlmProvider` for the chat. Requests still follow `apiType`; switching a service puts its address, key and model away in `connections` and takes out the next one's
 - `image_gen_presets.dart` — named presets of the image settings: connection, model and its parameters. The live fields hold the one in use; style and reference libraries, workflows and catalogs are shared
 - `image_gen_dispatcher.dart` — routes a prepared request to the provider adapter of the active API type
-- `image_prompt_builder.dart` — style (a `[STYLE: …]` block, or plain leading tags for NovelAI and local Stable Diffusion), reference descriptions, reference instruction
+- `image_prompt_builder.dart` — style (a `[STYLE: …]` block, or plain leading tags for NovelAI and local Stable Diffusion), reference descriptions, reference instruction, the `Avoid:` line
+- `anime_tag_prompt.dart` — prompt, quality tags and negative of an anime checkpoint (Animagine, Illustrious, NoobAI, Pony) behind an images API
 - `reference_matcher.dart` — alias / word-boundary matching of the reference library against a prompt
 - `image_reference_collector.dart` — avatars + matched references + context images, clipped per model
 - `image_tag_markup.dart` — pure image-block text transforms (extracted from ImageGenService): the stored `<img data-iig-…>` element of a finished block (INV-IG9), the `[IMG:GEN]`/`[IMG:ERROR]` tags of one that has no picture yet, the `[IMG:RESULT]` of older messages, and `ImageBlockPayload`: the images one block carries, which of them is visible, and the instruction that produced them (INV-IG8)
@@ -1461,7 +1462,17 @@ NovelAI models of DDT, picked under OpenAI, are drawn over chat completions
 (`ddt_novelai_image_provider.dart`): its images API does not serve them.
 `ResoldNovelAI` says what a NovelAI model picked under OpenAI or rout.my can be
 tuned with; the settings show those rows and the request carries only the
-fields the user filled in.
+fields the user filled in. AniworldAI adds quality tags of its own unless
+`quality_tags` is false, so it always is, and the switch in the settings adds
+them.
+The negative prompt of the active style goes in the negative field of the
+service where there is one. A model that reads words and has none is told in
+the prompt: `Avoid: …` (`readsNegativeInPrompt`). An anime checkpoint behind an
+images API gets plain tags without NovelAI's syntax, its own quality tags and a
+base negative, and no references (`drawsWithAnimeTags`).
+The aspect ratio of an image tag becomes the exact frame for every model that is
+not tied to fixed sizes (`imageSizeForAspect`); a service that refuses it is
+asked once more for the nearest fixed one, and remembered until the restart.
 NovelAI gets none of the prose written about references for chat-style image
 models (reference and avatar captions, the "copy these appearances"
 instruction) and gets appearance text as bare lines: it reads the prompt as
