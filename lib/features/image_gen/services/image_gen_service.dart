@@ -345,11 +345,17 @@ class ImageGenService {
       persona?.id,
       takesImages: takesImages,
     );
-    final charDescription = settings.characterLooks(character);
-    final userDescription = settings.personaLooks(
-      persona,
-      charId: character?.id,
-    );
+    // Whoever wrote the prompt may have described them already. A second
+    // description would take weight from the scene and argue with it.
+    bool described(ImagePersonMode mode, String? name) =>
+        (looksInPrompt && mode.sendsText) ||
+        describesPerson(prompt, name ?? '');
+    final charDescription = described(charMode, character?.name)
+        ? ''
+        : settings.characterLooks(character);
+    final userDescription = described(userMode, persona?.name)
+        ? ''
+        : settings.personaLooks(persona, charId: character?.id);
 
     // NovelAI V4 and later take every person apart from the scene. A service
     // that resells it gets the text the same way only when the prompt itself
@@ -377,18 +383,8 @@ class ImageGenService {
             !pictured.contains('user'));
     final wantsAppearanceText = charAsText || userAsText;
     final sendAppearanceText = wantsAppearanceText && !separatePeople;
-    // Whoever wrote the prompt may have described them already. A second
-    // description would take weight from the scene and argue with it.
-    bool described(ImagePersonMode mode, String? name) =>
-        (looksInPrompt && mode.sendsText) ||
-        describesPerson(prompt, name ?? '');
-    final charAppearanceText =
-        charAsText && !described(charMode, character?.name)
-        ? charDescription
-        : '';
-    final userAppearanceText = userAsText && !described(userMode, persona?.name)
-        ? userDescription
-        : '';
+    final charAppearanceText = charAsText ? charDescription : '';
+    final userAppearanceText = userAsText ? userDescription : '';
 
     // NovelAI draws whatever follows a `Text:` line, so for it the appearance
     // joins the scene tags instead of closing the prompt.
