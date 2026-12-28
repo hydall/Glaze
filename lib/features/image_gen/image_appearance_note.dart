@@ -51,7 +51,8 @@ String imageAppearanceNote(
       'rule about copying appearance: add no feature that is not written here. '
       'Take only what the picture shows, keeping the wording and any weights. '
       'When several tags say the same or argue with each other, keep the one '
-      'or two that say the most. The current scene decides hairstyle, '
+      'or two that say the most, but never shorten the age: "young adult" is '
+      'not "adult". The current scene decides hairstyle, '
       'clothes, pose, expression and gaze; leave out whatever here contradicts '
       'it. Someone who is not listed here is described as usual. Say nothing '
       'about someone who is not in the picture.\n${lines.join('\n')}';

@@ -239,6 +239,7 @@ void main() {
       final text = note(_settings());
       expect(text, contains('the only source'));
       expect(text, contains('override any other rule about copying'));
+      expect(text, contains('never shorten the age'));
     });
 
     test('leaves out who is switched off, and is empty with images off', () {
