@@ -7,10 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/llm/transport/chat_transport.dart';
 import 'package:glaze_flutter/core/llm/transport/chat_transport_request.dart';
+import 'package:glaze_flutter/core/llm/transport/llm_request_capture.dart';
 import 'package:glaze_flutter/core/models/api_config.dart';
 import 'package:glaze_flutter/core/models/character.dart';
 import 'package:glaze_flutter/core/models/chat_message.dart';
 import 'package:glaze_flutter/core/models/persona.dart';
+import 'package:glaze_flutter/core/services/image_storage_service.dart';
 import 'package:glaze_flutter/core/state/active_regex_provider.dart';
 import 'package:glaze_flutter/core/state/db_provider.dart';
 import 'package:glaze_flutter/features/extensions/models/block_config.dart';
@@ -20,6 +22,7 @@ import 'package:glaze_flutter/features/extensions/services/info_block_service.da
 import 'package:glaze_flutter/features/image_gen/image_appearance_note.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_models.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_provider.dart';
+import 'package:glaze_flutter/features/image_gen/services/image_gen_service.dart';
 import 'package:glaze_flutter/features/image_gen/services/novelai_characters.dart';
 import 'package:glaze_flutter/features/plugins/providers/plugin_library_provider.dart';
 import 'package:glaze_flutter/features/settings/api_list_provider.dart';
@@ -46,6 +49,43 @@ ImageGenSettings _settings({
 class _Settings extends ImageGenSettingsNotifier {
   @override
   Future<ImageGenSettings> build() async => _settings();
+}
+
+class _Requests implements LlmRequestCaptureSink {
+  final events = <LlmRequestCaptureEvent>[];
+
+  @override
+  void record(LlmRequestCaptureEvent event) => events.add(event);
+}
+
+/// The prompt Naistera is sent for [prompt]. The request itself is cancelled.
+Future<String> _sentToNaistera(String prompt) async {
+  final sink = _Requests();
+  LlmRequestCapture.sink = sink;
+  addTearDown(() => LlmRequestCapture.sink = null);
+  await expectLater(
+    ImageGenService(ImageStorageService('/tmp/fake_test')).generateImage(
+      settings: const ImageGenSettings(
+        enabled: true,
+        apiType: ImageGenApiType.naistera,
+        naisteraModel: 'novelai-v4.5',
+        sendCharAvatar: true,
+      ),
+      prompt: prompt,
+      llmEndpoint: '',
+      llmApiKey: '',
+      llmModel: '',
+      character: const Character(
+        id: 'c',
+        name: 'Alice',
+        appearance: 'red hair',
+      ),
+      persona: const Persona(id: 'p', name: 'Bob'),
+      cancelToken: CancelToken()..cancel(),
+    ),
+    throwsA(anything),
+  );
+  return '${sink.events.single.request['messages']}';
 }
 
 class _Transport implements ChatTransport {
@@ -162,12 +202,26 @@ void main() {
       expect(describesPerson('inn | $boy | girl', 'Vera'), isFalse);
     });
 
+    test('someone the scene counts but no part describes is left', () {
+      const alice = 'girl, Alice, copper hair, green eyes';
+      expect(describesPerson('1girl, 1boy, park | $alice', 'Bob'), isFalse);
+      expect(describesPerson('1girl, 1boy, park | $alice', 'Alice'), isTrue);
+      expect(describesPerson('1girl, solo, park | $alice', 'Bob'), isTrue);
+    });
+
     test('a prompt in one piece is clear only about one person', () {
       const looks = 'white hair, blue eyes, pale skin';
       expect(describesPerson('1boy, solo, $looks', 'Nick'), isTrue);
       expect(describesPerson('1boy, solo, park', 'Nick'), isFalse);
       expect(describesPerson('1boy, 1girl, $looks', 'Nick'), isFalse);
     });
+  });
+
+  test('Naistera does not describe them again either', () async {
+    const scene = '1girl, 1boy, park';
+    const written = '$scene | girl, Alice, copper hair, green eyes | boy, Bob';
+    expect(await _sentToNaistera(written), isNot(contains('red hair')));
+    expect(await _sentToNaistera(scene), contains('red hair'));
   });
 
   group('the note for the model that writes the prompt', () {

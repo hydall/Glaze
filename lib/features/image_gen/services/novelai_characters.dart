@@ -59,7 +59,8 @@ bool _describesLooks(String part) =>
 ///
 /// With character parts it is the one that names them. When the parts carry no
 /// such name but every one of them is a finished description, there is nobody
-/// left to describe. A prompt in one piece is only clear about a single person:
+/// left to describe, unless the scene counts more people than it has parts.
+/// A prompt in one piece is only clear about a single person:
 /// with more, nothing says whose hair it is.
 bool describesPerson(String prompt, String name) {
   final split = splitNovelAICharacters(prompt, max: 1 << 20);
@@ -68,7 +69,9 @@ bool describesPerson(String prompt, String name) {
     return _peopleIn(split.scene) == 1 && _describesLooks(split.scene);
   }
   final own = parts.where((part) => _names(part, name.trim())).firstOrNull;
-  return own != null ? _describesLooks(own) : parts.every(_describesLooks);
+  if (own != null) return _describesLooks(own);
+  if ((_peopleIn(split.scene) ?? 0) > parts.length) return false;
+  return parts.every(_describesLooks);
 }
 
 /// Puts the appearance of [people] into [prompt].
