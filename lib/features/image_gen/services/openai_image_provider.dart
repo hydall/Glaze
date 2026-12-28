@@ -55,7 +55,11 @@ class OpenaiImageProvider {
     try {
       return await draw(size);
     } on DioException catch (e) {
-      if (!const [400, 422].contains(e.response?.statusCode)) rethrow;
+      final about = RegExp(
+        '\\bsizes?\\b|resolution|dimension|${RegExp.escape(size)}',
+        caseSensitive: false,
+      );
+      if (!isRefusedOver(e, about)) rethrow;
       final image = await draw(fallbackSize);
       _fixedSizes.add(refused);
       return image;

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/services/image_storage_service.dart';
 import 'package:glaze_flutter/features/image_gen/anime_tag_prompt.dart';
@@ -32,13 +33,14 @@ ImageGenSettings _settings(
 void main() {
   final bodies = <Map<String, dynamic>>[];
 
-  /// Draws through a server that refuses a request [refuses] says so about.
+  /// Draws through a server that refuses a request for the reason [refuses]
+  /// gives, if any.
   Future<void> draw(
     String model,
     String prompt, {
     String? aspect,
     ImageStyle style = _style,
-    bool Function(Map<String, dynamic> body)? refuses,
+    String? Function(Map<String, dynamic> body)? refuses,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
@@ -47,12 +49,13 @@ void main() {
       final body =
           jsonDecode(await utf8.decodeStream(request)) as Map<String, dynamic>;
       bodies.add(body);
-      final refused = refuses?.call(body) ?? false;
+      final reason = refuses?.call(body);
       request.response
-        ..statusCode = refused ? 400 : 200
+        ..statusCode = reason == null ? 200 : 400
         ..headers.contentType = ContentType.json
         ..write(
           jsonEncode({
+            'error': ?reason,
             'data': [
               {'b64_json': 'iVBORw0KGgo='},
             ],
@@ -124,9 +127,23 @@ void main() {
     });
 
     test('falls back to a fixed size once a service refuses it', () async {
-      bool refuses(Map<String, dynamic> body) => body['size'] == '1152x1536';
+      String? refuses(Map<String, dynamic> body) =>
+          body['size'] == '1152x1536' ? 'Invalid size' : null;
       await draw('flux-3', 'A cafe.', aspect: '3:4', refuses: refuses);
       expect(bodies.map((body) => body['size']), ['1152x1536', '1024x1536']);
+    });
+
+    test('is not asked twice for a refused prompt', () async {
+      await expectLater(
+        draw(
+          'flux-4',
+          'A cafe.',
+          aspect: '3:4',
+          refuses: (_) => 'Blocked by the content policy',
+        ),
+        throwsA(isA<DioException>()),
+      );
+      expect(bodies, hasLength(1));
     });
 
     test('leaves the configured size without one', () async {
@@ -182,13 +199,29 @@ void main() {
         'pony-v6',
         '1girl',
         style: const ImageStyle(id: 's', name: 's', value: 'ink'),
-        refuses: (body) => body.containsKey('negative_prompt'),
+        refuses: (body) => body.containsKey('negative_prompt')
+            ? 'Unknown field negative_prompt'
+            : null,
       );
       expect(bodies.last, isNot(contains('negative_prompt')));
       expect(
         bodies.last['prompt'],
         'score_9, score_8_up, score_7_up, 1girl, ink',
       );
+    });
+
+    test('is asked once when the prompt itself is refused', () async {
+      await expectLater(
+        draw(
+          'pony-v6',
+          '1girl',
+          aspect: '3:4',
+          style: const ImageStyle(id: 's', name: 's', value: 'ink'),
+          refuses: (_) => 'Blocked by the content policy',
+        ),
+        throwsA(isA<DioException>()),
+      );
+      expect(bodies, hasLength(1));
     });
 
     test('takes no references and no prose about them', () {

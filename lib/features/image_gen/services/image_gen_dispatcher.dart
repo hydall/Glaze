@@ -13,6 +13,7 @@ import 'comfyui_image_provider.dart';
 import 'ddt_novelai_image_provider.dart';
 import 'gemini_image_provider.dart';
 import 'image_prompt_builder.dart';
+import 'image_gen_http.dart';
 import 'naistera_image_provider.dart';
 import 'novelai_anlas_guard.dart';
 import 'novelai_image_provider.dart';
@@ -565,6 +566,8 @@ class ImageGenDispatcher {
     );
   }
 
+  static final _negativeField = RegExp('negative', caseSensitive: false);
+
   /// Draws with the fields a tag model takes: those of [resold] for NovelAI, a
   /// negative prompt for an anime checkpoint. A service that refuses them is
   /// asked again without, unless the user set some of them: a chosen setting is
@@ -585,9 +588,7 @@ class ImageGenDispatcher {
         // The base negative is ours; one the user wrote is not dropped.
         final chosen =
             (settings.activeStyle?.negativePrompt.trim() ?? '').isNotEmpty;
-        if (chosen || !const [400, 422].contains(e.response?.statusCode)) {
-          rethrow;
-        }
+        if (chosen || !isRefusedOver(e, _negativeField)) rethrow;
         return draw(request.prompt, const {});
       }
     }
