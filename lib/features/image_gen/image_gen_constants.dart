@@ -362,6 +362,9 @@ class OpenAIConstants {
 }
 
 class GeminiConstants {
+  /// Drawn with while no model is chosen. Imagen is no longer served.
+  static const defaultModel = 'gemini-nano-banana-2.1';
+
   static const String defaultEndpoint =
       'https://generativelanguage.googleapis.com';
 

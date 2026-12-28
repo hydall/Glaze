@@ -400,7 +400,7 @@ class ImageGenDispatcher {
         : settings.customEndpoint;
     final apiKey = settings.useSameEndpoint ? llmApiKey : settings.customApiKey;
     final model = settings.customModel.isEmpty
-        ? 'imagen-3.0-generate-002'
+        ? GeminiConstants.defaultModel
         : settings.customModel;
     final caps = geminiCapabilities(model);
 

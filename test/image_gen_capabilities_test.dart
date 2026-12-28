@@ -14,6 +14,21 @@ void main() {
         classifyGeminiImageModel('nano-banana-2'),
         'gemini-3.1-flash-image',
       );
+      for (final (id, kind) in [
+        ('gemini-nano-banana-3', 'gemini-nano-banana-3'),
+        ('google/gemini-nano-banana-3-8k', 'gemini-nano-banana-3'),
+        ('Nano Banana 3', 'gemini-nano-banana-3'),
+        ('gemini-nano-banana-2.1', 'gemini-nano-banana-2.1'),
+        ('nano-banana-2-lite', 'gemini-3.1-flash-image'),
+      ]) {
+        expect(classifyGeminiImageModel(id), kind);
+        expect(geminiCapabilities(id).maxReferences, 14);
+      }
+      expect(geminiCapabilities('nano-banana-3').imageSizes, contains('8K'));
+      expect(
+        geminiCapabilities('gemini-nano-banana-2.1').imageSizes,
+        isNot(contains('512')),
+      );
       expect(classifyGeminiImageModel('nano-banana-pro'), 'gemini-3-pro-image');
       expect(classifyGeminiImageModel('nano-banana'), 'gemini-2.5-flash-image');
       expect(classifyGeminiImageModel('some-proxy-model'), 'unknown');
