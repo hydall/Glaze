@@ -235,6 +235,12 @@ void main() {
       expect(text, isNot(contains('a pale man')));
     });
 
+    test('wins over the card a block sends along', () {
+      final text = note(_settings());
+      expect(text, contains('the only source'));
+      expect(text, contains('override any other rule about copying'));
+    });
+
     test('leaves out who is switched off, and is empty with images off', () {
       final text = note(_settings(char: ImagePersonMode.off));
       expect(text, isNot(contains('white hair')));

@@ -42,11 +42,17 @@ String imageAppearanceNote(
         '- $name: ${withParticipantNames(looks, charName: character?.name, userName: persona?.name).replaceAll(RegExp(r'\s*\n\s*'), ' ')}',
   ];
   if (lines.isEmpty) return '';
-  return 'Appearance of the people of this chat for image prompts. When one of '
-      'them is in a picture, describe their face, hair, eyes, skin and build '
-      'from here, keeping the wording and any weights, and say each feature '
-      'only once: do not add the same feature again from another profile. The '
-      'current scene decides hairstyle, clothes, pose, expression and gaze; '
-      'leave out whatever here contradicts it or is not visible. Say nothing '
+  // A block often sends the whole card and tells its model to copy the looks
+  // from there without losing a detail, so this has to say which one wins.
+  return 'Appearance of the people of this chat for image prompts. For each of '
+      'them these lines are the only source of face, hair, eyes, skin and '
+      'build. They replace every other description of that person, in a '
+      'profile, a card or an earlier image prompt, and they override any other '
+      'rule about copying appearance: add no feature that is not written here. '
+      'Take only what the picture shows, keeping the wording and any weights. '
+      'When several tags say the same or argue with each other, keep the one '
+      'or two that say the most. The current scene decides hairstyle, '
+      'clothes, pose, expression and gaze; leave out whatever here contradicts '
+      'it. Someone who is not listed here is described as usual. Say nothing '
       'about someone who is not in the picture.\n${lines.join('\n')}';
 }
