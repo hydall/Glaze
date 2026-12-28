@@ -96,28 +96,8 @@ List<Widget> buildNaisteraModelFields(
       onUpdate: onUpdate,
       showOptions: showOptions,
     ),
-    MenuSelectorItem(
-      label: 'imggen_char_descriptions'.tr(),
-      description: 'imggen_char_descriptions_desc'.tr(),
-      currentValue: _descriptionsModeLabel(s.naisteraCharacterDescriptionsMode),
-      onTap: () => showOptions<CharacterDescriptionsMode>(
-        title: 'imggen_char_descriptions'.tr(),
-        items: CharacterDescriptionsMode.values,
-        labelBuilder: _descriptionsModeLabel,
-        isSelected: (v) => s.naisteraCharacterDescriptionsMode == v,
-        onSelected: (v) =>
-            onUpdate(s.copyWith(naisteraCharacterDescriptionsMode: v)),
-      ),
-    ),
   ];
 }
-
-String _descriptionsModeLabel(CharacterDescriptionsMode mode) => switch (mode) {
-  CharacterDescriptionsMode.none => 'imggen_char_descriptions_none'.tr(),
-  CharacterDescriptionsMode.asIs => 'imggen_char_descriptions_as_is'.tr(),
-  CharacterDescriptionsMode.characterPrompt =>
-    'imggen_char_descriptions_prompt'.tr(),
-};
 
 /// Model-field rows for the rout.my image-gen API. The model list comes from
 /// the catalog loaded via the refresh button (`GET /v1/models`) and falls back

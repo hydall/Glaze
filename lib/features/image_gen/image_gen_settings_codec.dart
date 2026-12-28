@@ -51,8 +51,6 @@ class ImageGenSettingsCodec {
     'resoldNovelAI': _naisteraGenerationToJson(s.resoldNovelAI),
     'resoldNovelAINegative': s.resoldNovelAINegative,
     'naisteraModels': s.naisteraModels.map(_naisteraModelToJson).toList(),
-    'naisteraCharacterDescriptionsMode':
-        s.naisteraCharacterDescriptionsMode.name,
     'routmyApiKey': s.routmyApiKey,
     'routmyModel': s.routmyModel,
     'routmyAspectRatio': s.routmyAspectRatio,
@@ -113,11 +111,6 @@ class ImageGenSettingsCodec {
     resoldNovelAI: _naisteraGenerationFromJson(m['resoldNovelAI']),
     resoldNovelAINegative: m['resoldNovelAINegative'] as String? ?? '',
     naisteraModels: _naisteraModelsFromJson(m['naisteraModels']),
-    naisteraCharacterDescriptionsMode: _descriptionsMode(
-      m['naisteraCharacterDescriptionsMode'],
-      // The pre-mode build carried a plain on/off switch.
-      legacyEnabled: m['naisteraSendCharacterDescriptions'],
-    ),
     routmyApiKey: _routmyLegacy(m, 'routmyApiKey', 'ruRoutmyApiKey', ''),
     routmyModel: _routmyLegacy(
       m,
@@ -487,19 +480,6 @@ class ImageGenSettingsCodec {
 
   /// The stored mode, or — for a settings blob written before the modes
   /// existed — the on/off switch it replaced.
-  static CharacterDescriptionsMode _descriptionsMode(
-    dynamic value, {
-    dynamic legacyEnabled,
-  }) {
-    for (final mode in CharacterDescriptionsMode.values) {
-      if (mode.name == value) return mode;
-    }
-    if (legacyEnabled != null && !castBool(legacyEnabled, true)) {
-      return CharacterDescriptionsMode.none;
-    }
-    return CharacterDescriptionsMode.asIs;
-  }
-
   static Map<String, dynamic> _openRouterToJson(OpenRouterImageSettings s) => {
     'apiKey': s.apiKey,
     'endpoint': s.endpoint,
