@@ -1,5 +1,24 @@
-/// Fits a tag list into the length a service accepts.
+/// Fits a negative prompt to the prompt and to the length a service accepts.
 library;
+
+/// A comic page, asked for by a tag of its own: `comic`, `4koma`, `2 panels`.
+final _comicPage = RegExp(
+  r'(?:^|[,|.:\n({\[])\s*(?:comic(?: page| strip)?|\d+koma|(?:multiple|\d+) panels)'
+  r'\s*(?=[,|.:\n)}\]]|$)',
+  caseSensitive: false,
+);
+
+/// A line to draw: `Text: …`, or words in guillemets.
+final _lettering = RegExp(r'\btext\s*:(?!:)|«', caseSensitive: false);
+
+final _bansPage = RegExp(
+  r'^(?:comic|manga|\d*koma|(?:multiple )?panels?|multiple views|split screen|'
+  r'collage|(?:white )?blank page)$',
+);
+final _bansLettering = RegExp(
+  r'^(?:(?:english |russian |japanese )?text|writing|captions?|dialogue|'
+  r'speech bubbles?)$',
+);
 
 /// The start of a NovelAI weight group: `1.5::bad hands, blurry::`.
 final _weightStart = RegExp(r'-?\d*\.?\d+::');
@@ -48,6 +67,49 @@ String _cutPiece(String piece, int maxLength) {
     i = end;
   }
   return piece.substring(0, cut).trim();
+}
+
+/// [negative] without what [prompt] itself asks for: a comic page is not drawn
+/// with `multiple views` and `blank page` banned, nor its lines with `text`.
+///
+/// Only those tags go. A negative that bans nothing of the kind comes back as
+/// it was written.
+String negativeFor(String prompt, String negative) {
+  final page = _comicPage.hasMatch(prompt);
+  final lettering = _lettering.hasMatch(prompt);
+  if (!page && !lettering) return negative;
+  return _withoutTags(
+    negative,
+    (tag) =>
+        page && _bansPage.hasMatch(tag) ||
+        lettering && _bansLettering.hasMatch(tag),
+  );
+}
+
+String _withoutTags(String text, bool Function(String tag) drop) {
+  final tags = _splitTags(text);
+  final kept = <String>[];
+  for (final tag in tags) {
+    final group = _groupEnd(tag, 0) == tag.length;
+    if (!group) {
+      final key = tag
+          .toLowerCase()
+          // `text:1.3` inside round brackets is a weight.
+          .replaceFirst(RegExp(r':\d*\.?\d+$'), '')
+          .replaceAll(RegExp(r'[_\s]+'), ' ');
+      if (!drop(key)) kept.add(tag);
+      continue;
+    }
+    final weight = _weightStart.matchAsPrefix(tag);
+    final (start, end) = weight == null
+        ? (1, tag.length - 1)
+        : (weight.end, tag.length - 2);
+    final inner = _withoutTags(tag.substring(start, end), drop);
+    if (inner.isEmpty) continue;
+    kept.add('${tag.substring(0, start)}$inner${tag.substring(end)}');
+  }
+  final result = kept.join(', ');
+  return result == tags.join(', ') ? text : result;
 }
 
 /// Splits on commas, keeping a weight group or a bracketed group whole: cut in
