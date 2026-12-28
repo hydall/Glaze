@@ -248,6 +248,47 @@ void main() {
 
       expect(providerMaxReferences(settings), greaterThan(0));
     });
+
+    test('anime checkpoints accept none on every provider', () {
+      for (final settings in [
+        const ImageGenSettings(
+          apiType: ImageGenApiType.openrouter,
+          openrouter: OpenRouterImageSettings(model: 'animagine-xl-4'),
+        ),
+        const ImageGenSettings(
+          apiType: ImageGenApiType.routmy,
+          routmyModel: 'animagine-xl-4',
+          routmyModels: [
+            RoutmyModelInfo(id: 'animagine-xl-4', supportsEdits: true),
+          ],
+        ),
+        const ImageGenSettings(
+          apiType: ImageGenApiType.tensorart,
+          tensorart: TensorArtImageSettings(
+            toolName: 'illustrious_edit',
+            tools: [
+              TensorArtTool(
+                name: 'illustrious_edit',
+                inputs: [
+                  TensorArtToolInput(type: 'STRING', description: 'prompt'),
+                  TensorArtToolInput(type: 'FILE', description: 'source'),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const ImageGenSettings(
+          apiType: ImageGenApiType.naistera,
+          naisteraModel: 'animagine-xl-4',
+        ),
+      ]) {
+        expect(
+          providerMaxReferences(settings),
+          0,
+          reason: settings.apiType.name,
+        );
+      }
+    });
   });
 
   group('reference matching', () {

@@ -372,20 +372,18 @@ String noPicturesNoteKey(ImageGenSettings settings) =>
 /// How many reference images the active provider/model accepts per request.
 /// 0 — references are unsupported and the UI hides the reference sections.
 int providerMaxReferences(ImageGenSettings settings) {
+  // Anime checkpoints take no references on any provider: the images are not
+  // what an avatar is sent for, and they read the prompt as tags.
+  if (drawsWithAnimeTags(settings)) return 0;
   switch (settings.apiType) {
     case ImageGenApiType.openai:
       // Resold NovelAI models take no references over the images API: at most
       // they redraw the picture, which is not what an avatar is sent for.
-      // The same goes for anime checkpoints.
-      if (isNovelAIModelId(settings.customModel) ||
-          isAnimeTagModel(settings.customModel)) {
-        return 0;
-      }
+      if (isNovelAIModelId(settings.customModel)) return 0;
       return openAiMaxReferences(
         classifyOpenAiImageModel(settings.customModel),
       );
     case ImageGenApiType.electronhub:
-      if (isAnimeTagModel(settings.electronhub.model)) return 0;
       return openAiMaxReferences(
         classifyOpenAiImageModel(settings.electronhub.model),
       );
