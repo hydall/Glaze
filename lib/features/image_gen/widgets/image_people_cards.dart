@@ -98,6 +98,7 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
               character.id,
               takesImages: takesImages,
             ),
+            wantedMode: settings.characterMode(character.id, takesImages: true),
             takesImages: takesImages,
             name: character.name,
             role: 'imggen_person_role_char'.tr(),
@@ -122,6 +123,7 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
           _card(
             person: settings.person(personaPersonId(persona.id)),
             mode: settings.personaMode(persona.id, takesImages: takesImages),
+            wantedMode: settings.personaMode(persona.id, takesImages: true),
             takesImages: takesImages,
             name: persona.name,
             role: 'imggen_person_role_user'.tr(),
@@ -141,6 +143,7 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
   Widget _card({
     required ImagePerson person,
     required ImagePersonMode mode,
+    required ImagePersonMode wantedMode,
     required bool takesImages,
     required String name,
     required String role,
@@ -152,13 +155,16 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
   }) {
     final id = person.id;
     // Adding a picture is choosing to send it, unless they are switched off.
-    ImagePerson withPictures(ImagePerson next) => switch (next.mode) {
-      null when mode == ImagePersonMode.off => next.copyWith(
-        mode: ImagePersonMode.image,
-      ),
-      ImagePersonMode.text => next.copyWith(mode: ImagePersonMode.both),
-      _ => next,
-    };
+    // Someone not set up yet follows the shared switches: [wantedMode], the
+    // mode under a model that takes pictures.
+    ImagePerson withPictures(ImagePerson next) =>
+        switch (next.mode ?? wantedMode) {
+          ImagePersonMode.off when next.mode == null => next.copyWith(
+            mode: ImagePersonMode.image,
+          ),
+          ImagePersonMode.text => next.copyWith(mode: ImagePersonMode.both),
+          _ => next,
+        };
 
     return ImagePersonCard(
       key: ValueKey(id),
@@ -177,9 +183,12 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
       onLookChanged: (look) => _save(
         id,
         (latest) => widget.settings.withLook(
-          latest,
+          // Switching someone on here says nothing about their pictures.
+          takesImages || mode.sendsText
+              ? latest
+              : latest.copyWith(mode: ImagePersonMode.text),
           look,
-          keepMode: !takesImages && mode.sendsText,
+          keepMode: !takesImages,
         ),
       ),
       onAppearanceChanged: (text) =>

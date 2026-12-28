@@ -13,6 +13,7 @@ import 'package:glaze_flutter/features/image_gen/image_gen_provider.dart';
 import 'package:glaze_flutter/features/image_gen/widgets/image_gen_sheet.dart';
 import 'package:glaze_flutter/shared/widgets/glaze_list_item.dart';
 import 'package:glaze_flutter/shared/widgets/preset_switcher.dart';
+import 'package:glaze_flutter/features/image_gen/widgets/image_people_cards.dart';
 import 'package:glaze_flutter/features/image_gen/widgets/image_person_card.dart';
 import 'package:glaze_flutter/features/settings/api_list_provider.dart';
 
@@ -293,6 +294,77 @@ void main() {
     expect(saved().people.single.mode, ImagePersonMode.text);
     expect(saved().people.single.lookForTags, ImageLook.words);
     expect(saved().people.single.lookForWords, isNull);
+  });
+
+  testWidgets('switching someone on under a model of text adds no pictures', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      apiType: ImageGenApiType.a1111,
+      settings: ImageGenSettings(
+        people: [
+          ImagePerson(id: characterPersonId('c'), mode: ImagePersonMode.off),
+        ],
+      ),
+    );
+    await pick(tester, 'Alice', 'imggen_person_tags');
+    expect(saved().people.single.mode, ImagePersonMode.text);
+    expect(saved().people.single.lookForTags, ImageLook.tags);
+  });
+
+  testWidgets('an added picture is sent whatever the shared switch says', (
+    tester,
+  ) async {
+    Future<ImagePersonMode?> added(ImageGenSettings initial) async {
+      var settings = initial;
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [charactersProvider.overrideWith(_Characters.new)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: ImagePeopleCards(
+                settings: settings.withPerson(
+                  ImagePerson(id: characterPersonId('c'), avatar: false),
+                ),
+                character: const Character(
+                  id: 'c',
+                  name: 'Alice',
+                  avatarPath: 'alice.png',
+                ),
+                persona: null,
+                onUpdate: (change) => settings = change(settings),
+                pickImage: ({bool offerAvatar = false}) async =>
+                    offerAvatar ? imagePersonAvatarChoice : null,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Alice'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pumpAndSettle();
+      expect(settings.people.single.avatar, isTrue);
+      return settings.people.single.mode;
+    }
+
+    const described = ImageGenSettings(
+      apiType: ImageGenApiType.gemini,
+      sendCharAvatar: true,
+      charAppearanceSource: CharacterAppearanceSource.description,
+    );
+    expect(await added(described), ImagePersonMode.both);
+    // The same under a model that takes none, for when another is picked.
+    expect(
+      await added(described.copyWith(apiType: ImageGenApiType.a1111)),
+      ImagePersonMode.both,
+    );
+    expect(
+      await added(const ImageGenSettings(apiType: ImageGenApiType.gemini)),
+      ImagePersonMode.image,
+    );
   });
 
   testWidgets('tags are kept apart from the words', (tester) async {
