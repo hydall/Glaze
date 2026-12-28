@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/db/app_db.dart';
 import 'package:glaze_flutter/core/models/character.dart';
@@ -19,6 +20,7 @@ import 'package:glaze_flutter/features/extensions/providers/extension_presets_pr
 import 'package:glaze_flutter/features/extensions/providers/extensions_settings_provider.dart';
 import 'package:glaze_flutter/features/extensions/providers/info_blocks_provider.dart';
 import 'package:glaze_flutter/features/extensions/services/extension_post_gen_service.dart';
+import 'package:glaze_flutter/features/extensions/services/info_block_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _message = ChatMessage(
@@ -61,16 +63,37 @@ class _PostGen implements ExtensionPostGenService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A block's model that fails with [error], or is stopped while it writes.
+class _Blocks implements InfoBlockService {
+  _Blocks({this.error});
+
+  final String? error;
+  late void Function() stop;
+  int runs = 0;
+
+  Future<({String? content, String? error})> _run() async {
+    runs++;
+    if (error == null) stop();
+    return (content: null, error: error);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      invocation.memberName == #generateSingleBlockContent
+      ? _run()
+      : super.noSuchMethod(invocation);
+}
+
 /// A picture of a block shown in the message has no panel row to run the block
 /// from, so its own menu does it.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('only a picture written by a block can get a new prompt', () async {
+  /// A message with a picture of its own and one from each of two blocks.
+  Future<ProviderContainer> open(List<Override> overrides) async {
     SharedPreferences.setMockInitialValues({});
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
-    final postGen = _PostGen();
     final container = ProviderContainer(
       overrides: [
         appDbProvider.overrideWithValue(db),
@@ -82,7 +105,7 @@ void main() {
           charId: 'c',
           sessionId: 's',
         )).overrideWithValue(const Persona(id: 'p', name: 'Bob')),
-        extensionPostGenServiceProvider.overrideWithValue(postGen),
+        ...overrides,
       ],
     );
     addTearDown(container.dispose);
@@ -96,6 +119,7 @@ void main() {
     const written = BlockConfig(
       id: 'comic',
       name: 'comic',
+      prompt: 'Draw it.',
       render: BlockRender.message,
     );
     await container
@@ -134,6 +158,14 @@ void main() {
             ),
           );
     }
+    return container;
+  }
+
+  test('only a picture written by a block can get a new prompt', () async {
+    final postGen = _PostGen();
+    final container = await open([
+      extensionPostGenServiceProvider.overrideWithValue(postGen),
+    ]);
 
     final chat = container.read(chatProvider('c').notifier);
     expect(
@@ -146,5 +178,40 @@ void main() {
     expect(postGen.runs, isEmpty);
     await chat.rerunBlockOfImage('m', 1);
     expect(postGen.runs, ['s/m/comic with Bob']);
+  });
+
+  group('the pictures a block had come back', () {
+    Future<void> rerun(_Blocks blocks) async {
+      final container = await open([
+        infoBlockServiceProvider.overrideWithValue(blocks),
+      ]);
+      final repo = container.read(infoBlocksRepoProvider);
+      final row = container
+          .read(infoBlocksProvider('s'))
+          .firstWhere((row) => row.blockId == 'comic');
+      await repo.insert(row);
+      blocks.stop = container
+          .read(extensionPostGenServiceProvider)
+          .cancelBlocks;
+
+      // Twice: the second run must not take the failure for a result.
+      for (var i = 0; i < 2; i++) {
+        await container
+            .read(chatProvider('c').notifier)
+            .rerunBlockOfImage('m', 1);
+        final stored = (await repo.getByMessageId('s', 'm')).single;
+        final shown = container
+            .read(infoBlocksProvider('s'))
+            .firstWhere((row) => row.blockId == 'comic');
+        for (final it in [stored, shown]) {
+          expect(it.content, row.content);
+          expect(it.status, BlockRunStatus.done);
+        }
+      }
+      expect(blocks.runs, 2);
+    }
+
+    test('when its model fails', () => rerun(_Blocks(error: '429 rate limit')));
+    test('when it is stopped', () => rerun(_Blocks()));
   });
 }
