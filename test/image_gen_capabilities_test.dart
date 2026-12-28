@@ -185,6 +185,15 @@ void main() {
       );
     });
 
+    test('Gemini uses the default model when none is chosen', () {
+      expect(
+        providerMaxReferences(
+          const ImageGenSettings(apiType: ImageGenApiType.gemini),
+        ),
+        14,
+      );
+    });
+
     test('rout.my opens references for Gemini and edit models', () {
       // Gemini models take inlineData references through rout.my's
       // Gemini-compatible route; gpt-image models use `/images/edits`.
