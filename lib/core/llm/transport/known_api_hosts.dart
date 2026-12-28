@@ -29,6 +29,7 @@ class KnownApiHosts {
     'integrate.api.nvidia.com': 'v1',
     'api.anthropic.com': 'v1',
     'openrouter.ai': 'api/v1',
+    'api.trustedrouter.com': 'v1',
     'api.groq.com': 'openai/v1',
     'api.fireworks.ai': 'inference/v1',
     'api.deepinfra.com': 'v1/openai',

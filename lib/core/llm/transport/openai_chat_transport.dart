@@ -14,6 +14,7 @@ import 'endpoint_resolution_cache.dart';
 import 'extra_request_parameters.dart';
 import 'llm_protocol.dart';
 import 'same_origin_redirect_interceptor.dart';
+import 'trusted_router_endpoint.dart';
 
 /// OpenAI Chat Completions transport. Also handles any OpenAI-compatible
 /// custom endpoint (LM Studio, Koboldcpp, vLLM, OpenRouter-as-custom, etc.).
@@ -629,15 +630,24 @@ class OpenAiChatTransport implements ChatTransport {
     );
 
     for (final url in urls) {
+      final isTrustedRouter = TrustedRouterEndpoint.matches(url);
       try {
         final response = await _dio.get<Map<String, dynamic>>(
           url,
-          options: Options(headers: {'Authorization': 'Bearer $apiKey'}),
+          queryParameters: isTrustedRouter
+              ? TrustedRouterEndpoint.modelsQuery
+              : null,
+          options: Options(
+            headers: {if (!isTrustedRouter) 'Authorization': 'Bearer $apiKey'},
+          ),
         );
         final data = response.data?['data'] as List?;
         if (data == null) continue;
         EndpointResolutionCache.record(endpoint, _modelsRoute, url);
-        return data.cast<Map<String, dynamic>>();
+        final models = data.cast<Map<String, dynamic>>();
+        return isTrustedRouter
+            ? models.where(TrustedRouterEndpoint.isTextOrEmbedding).toList()
+            : models;
       } catch (_) {
         continue;
       }

@@ -925,6 +925,7 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
             LlmProvider.aiStudio || LlmProvider.vertex => 'AIza...',
             LlmProvider.anthropic => 'sk-ant-...',
             LlmProvider.openrouter => 'sk-or-...',
+            LlmProvider.trustedRouter => 'sk-tr-...',
             _ => 'sk-...',
           },
           obscure: !_showApiKey,

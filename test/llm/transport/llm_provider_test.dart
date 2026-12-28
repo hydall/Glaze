@@ -59,6 +59,14 @@ void main() {
         ),
         LlmProvider.deepSeek,
       );
+      expect(
+        resolve(
+          LlmProtocol.customChatCompletion,
+          'https://api.trustedrouter.com/v1/chat/completions',
+          providerId: 'custom_chat_completion',
+        ),
+        LlmProvider.trustedRouter,
+      );
     });
 
     test('keeps proxies and unusual pairings custom', () {
@@ -168,5 +176,12 @@ void main() {
       isFalse,
     );
     expect(LlmProvider.sharesHost(LlmProvider.chatGpt, ''), isFalse);
+    expect(
+      LlmProvider.sharesHost(
+        LlmProvider.trustedRouter,
+        'https://openrouter.ai/api/v1/chat/completions',
+      ),
+      isFalse,
+    );
   });
 }

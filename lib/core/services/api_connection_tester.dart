@@ -1,9 +1,13 @@
+import 'package:dio/dio.dart';
+
 import '../llm/embedding_service.dart';
 import '../llm/transport/chat_transport.dart';
 import '../llm/transport/chat_transport_request.dart';
 import '../llm/transport/endpoint_normalizer.dart';
 import '../llm/transport/llm_protocol.dart';
+import '../llm/transport/same_origin_redirect_interceptor.dart';
 import '../llm/transport/transport_factory.dart';
+import '../llm/transport/trusted_router_endpoint.dart';
 import '../llm/transport/vertex_endpoint.dart';
 
 sealed class ApiTestResult {
@@ -22,9 +26,12 @@ class ApiTestFailure extends ApiTestResult {
 
 class ApiConnectionTester {
   final ChatTransport Function(String protocol) _pickTransport;
+  final Dio? _dio;
 
-  ApiConnectionTester({ChatTransport Function(String protocol)? pickTransport})
-    : _pickTransport = pickTransport ?? pickChatTransport;
+  ApiConnectionTester({
+    ChatTransport Function(String protocol)? pickTransport,
+    this._dio,
+  }) : _pickTransport = pickTransport ?? pickChatTransport;
 
   Future<ApiTestResult> testLlm({
     required String endpoint,
@@ -43,6 +50,15 @@ class ApiConnectionTester {
         stream: false,
         useResponsesApi: useResponsesApi,
       );
+      // TrustedRouter lists its models to anyone, so the key is checked first.
+      if (TrustedRouterEndpoint.matches(requestEndpoint)) {
+        final dio =
+            _dio ?? createLlmDio(receiveTimeout: const Duration(seconds: 30));
+        await dio.get<dynamic>(
+          TrustedRouterEndpoint.keyUrl,
+          options: Options(headers: {'Authorization': 'Bearer $apiKey'}),
+        );
+      }
       // Vertex has no model listing, only a built-in list that would "succeed"
       // without a request — so it is tested with a real one, which needs a
       // model to be addressed to.

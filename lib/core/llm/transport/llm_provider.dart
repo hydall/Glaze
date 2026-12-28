@@ -1,5 +1,6 @@
 import 'endpoint_normalizer.dart';
 import 'llm_protocol.dart';
+import 'trusted_router_endpoint.dart';
 import 'vertex_endpoint.dart';
 
 /// Who a connection talks to — the main choice on the API screen, stored in
@@ -20,6 +21,7 @@ class LlmProvider {
   static const String anthropic = 'anthropic';
   static const String chatGpt = 'chatgpt';
   static const String openrouter = 'openrouter';
+  static const String trustedRouter = 'trustedrouter';
   static const String deepSeek = 'deepseek';
   static const String custom = 'custom';
 
@@ -30,6 +32,7 @@ class LlmProvider {
     anthropic,
     chatGpt,
     openrouter,
+    trustedRouter,
     deepSeek,
     custom,
   ];
@@ -41,6 +44,7 @@ class LlmProvider {
     anthropic: 'Anthropic',
     chatGpt: 'ChatGPT (OpenAI)',
     openrouter: 'OpenRouter',
+    trustedRouter: 'TrustedRouter',
     deepSeek: 'DeepSeek',
   };
 
@@ -60,7 +64,7 @@ class LlmProvider {
     anthropic => LlmProtocol.anthropic,
     chatGpt => LlmProtocol.openai,
     openrouter => LlmProtocol.openrouter,
-    deepSeek => LlmProtocol.customChatCompletion,
+    trustedRouter || deepSeek => LlmProtocol.customChatCompletion,
     _ => null,
   };
 
@@ -71,6 +75,7 @@ class LlmProvider {
     anthropic => 'https://api.anthropic.com/v1',
     chatGpt => 'https://api.openai.com/v1',
     openrouter => 'https://openrouter.ai/api/v1',
+    trustedRouter => TrustedRouterEndpoint.base,
     deepSeek => 'https://api.deepseek.com/v1',
     _ => null,
   };
@@ -104,6 +109,9 @@ class LlmProvider {
         'https://api.openai.com',
       ) =>
         chatGpt,
+      (LlmProtocol.customChatCompletion, TrustedRouterEndpoint.origin)
+          when !useResponsesApi =>
+        trustedRouter,
       (LlmProtocol.customChatCompletion, 'https://api.deepseek.com')
           when !useResponsesApi =>
         deepSeek,
