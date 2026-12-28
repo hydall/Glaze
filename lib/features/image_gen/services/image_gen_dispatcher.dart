@@ -14,6 +14,7 @@ import 'ddt_novelai_image_provider.dart';
 import 'gemini_image_provider.dart';
 import 'image_prompt_builder.dart';
 import 'image_gen_http.dart';
+import 'image_seed.dart';
 import 'naistera_image_provider.dart';
 import 'novelai_anlas_guard.dart';
 import 'novelai_image_provider.dart';
@@ -42,6 +43,7 @@ class ImageGenDispatcher {
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
+    settings = withDrawnSeed(settings);
     // Image providers talk to their own endpoints over Dio, so nothing in the
     // transport layer sees them: without this the turn that drew a picture
     // showed every request it made except the one that drew it.
@@ -55,6 +57,7 @@ class ImageGenDispatcher {
       ],
       params: {
         'apiType': settings.apiType.name,
+        'seed': ?imageSeedOf(settings),
         'referenceCount': references.length,
         'aspectRatio': ?instructionAspectRatio,
         'imageSize': ?instructionImageSize,
@@ -424,7 +427,7 @@ class ImageGenDispatcher {
         : settings.customEndpoint;
     final apiKey = settings.useSameEndpoint ? llmApiKey : settings.customApiKey;
     final model = settings.customModel.isEmpty
-        ? 'imagen-3.0-generate-002'
+        ? GeminiConstants.defaultModel
         : settings.customModel;
     final caps = geminiCapabilities(model);
 

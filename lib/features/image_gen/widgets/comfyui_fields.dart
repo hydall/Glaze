@@ -168,12 +168,9 @@ List<Widget> buildComfyUiModelFields(
       onChanged: (v) =>
           update(config.copyWith(cfgScale: _double(v, config.cfgScale, 1, 30))),
     ),
-    rows.ImageGenTextFieldItem(
-      label: 'Seed',
-      value: config.seed.toString(),
-      hint: '-1',
-      onChanged: (v) =>
-          update(config.copyWith(seed: _int(v, config.seed, -1, 2147483647))),
+    rows.imageGenSeedField(
+      seed: config.seed,
+      onChanged: (seed) => update(config.copyWith(seed: seed)),
     ),
     rows.ImageGenTextFieldItem(
       label: 'Denoise',

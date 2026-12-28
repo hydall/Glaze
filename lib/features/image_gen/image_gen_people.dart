@@ -59,7 +59,8 @@ extension ImageGenPeople on ImageGenSettings {
   int picturesOf(String? id) {
     if (id == null) return 1;
     final it = person(id);
-    return it.pictures.length + (it.avatar ? 1 : 0);
+    final count = it.pictures.length + (it.avatar ? 1 : 0);
+    return count > maxPicturesPerPerson ? maxPicturesPerPerson : count;
   }
 
   /// Appearance of the character or persona called [name]: their [own] text,
