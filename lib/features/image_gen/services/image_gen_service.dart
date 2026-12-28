@@ -393,11 +393,13 @@ class ImageGenService {
     // NovelAI draws whatever follows a `Text:` line, so for it the appearance
     // joins the scene tags instead of closing the prompt.
     // Tags written for any other model of tags join them just the same.
+    bool isTags(ImagePerson? person, String sent) =>
+        sent.isNotEmpty && sent == person?.tags.trim();
     final plainAppearance =
         providerTakesPlainAppearanceText(settings) ||
         (readsPromptAsTags(settings) &&
-            ((charAsText && (charPerson?.tags.trim() ?? '').isNotEmpty) ||
-                (userAsText && (userPerson?.tags.trim() ?? '').isNotEmpty)));
+            ((charAsText && isTags(charPerson, charDescription)) ||
+                (userAsText && isTags(userPerson, userDescription))));
     String withAppearance(String block) => plainAppearance
         ? addNovelAITags(finalPrompt, block)
         : addReferenceNotes(finalPrompt, block, lettering: lettering);

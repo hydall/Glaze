@@ -97,6 +97,22 @@ void main() {
   Finder field(String name) =>
       find.descendant(of: card(name), matching: find.byType(EditableText));
 
+  /// Opens the card of [name] and picks [option] in the list of what to send.
+  Future<void> pick(WidgetTester tester, String name, String option) async {
+    final list = find.descendant(
+      of: card(name),
+      matching: find.text('imggen_person_mode'),
+    );
+    if (list.hitTestable().evaluate().isEmpty) {
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(list);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(option).last);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('both people of the chat have a card', (tester) async {
     await pump(tester);
     expect(card('Alice'), findsOneWidget);
@@ -217,40 +233,72 @@ void main() {
 
   testWidgets('a persona described for the first time is sent', (tester) async {
     await pump(tester);
-    await tester.tap(find.text('Bob'));
-    await tester.pumpAndSettle();
-    await tester.enterText(field('Bob').first, 'grey coat');
+    await pick(tester, 'Bob', 'imggen_person_words');
+    await tester.enterText(field('Bob'), 'grey coat');
     await tester.pump();
     expect(saved().people, [
       ImagePerson(
         id: personaPersonId('p'),
-        mode: ImagePersonMode.text,
+        mode: ImagePersonMode.both,
+        lookForWords: ImageLook.words,
         appearance: 'grey coat',
       ),
     ]);
   });
 
-  testWidgets('a description leaves a choice alone', (tester) async {
-    await pump(
-      tester,
-      settings: ImageGenSettings(
-        people: [
-          ImagePerson(id: personaPersonId('p'), mode: ImagePersonMode.off),
-        ],
-      ),
-    );
-    await tester.tap(find.text('Bob'));
-    await tester.pumpAndSettle();
-    await tester.enterText(field('Bob').first, 'grey coat');
-    await tester.pump();
+  testWidgets('a field is shown only for a text', (tester) async {
+    await pump(tester);
+    await pick(tester, 'Bob', 'imggen_person_tags');
+    expect(field('Bob'), findsOneWidget);
+    await pick(tester, 'Bob', 'imggen_person_mode_image');
+    expect(field('Bob'), findsNothing);
+    expect(saved().people.single.mode, ImagePersonMode.image);
+    await pick(tester, 'Bob', 'imggen_person_mode_off');
+    expect(field('Bob'), findsNothing);
     expect(saved().people.single.mode, ImagePersonMode.off);
+  });
+
+  testWidgets('the list follows the model and offers no pictures it refuses', (
+    tester,
+  ) async {
+    final settings = ImageGenSettings(
+      novelai: const NovelAIImageSettings(model: 'nai-diffusion-4-5-full'),
+      people: [
+        ImagePerson(
+          id: characterPersonId('c'),
+          mode: ImagePersonMode.text,
+          tags: '1girl, ginger',
+        ),
+      ],
+    );
+    await pump(tester, settings: settings);
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    expect(find.text('imggen_person_words'), findsOneWidget);
+    expect(find.text('red hair'), findsOneWidget);
+    expect(find.text('1girl, ginger'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester, settings: settings, apiType: ImageGenApiType.novelai);
+    await tester.tap(find.text('Alice'));
+    await tester.pumpAndSettle();
+    expect(find.text('imggen_person_tags'), findsOneWidget);
+    expect(find.text('1girl, ginger'), findsOneWidget);
+    await tester.tap(find.text('imggen_person_mode').first);
+    await tester.pumpAndSettle();
+    expect(find.text('imggen_person_mode_image'), findsNothing);
+    await tester.tap(find.text('imggen_person_words').last);
+    await tester.pumpAndSettle();
+    // Nothing was said about the pictures, nor about models of words.
+    expect(saved().people.single.mode, ImagePersonMode.text);
+    expect(saved().people.single.lookForTags, ImageLook.words);
+    expect(saved().people.single.lookForWords, isNull);
   });
 
   testWidgets('tags are kept apart from the words', (tester) async {
     await pump(tester);
-    await tester.tap(find.text('Alice'));
-    await tester.pumpAndSettle();
-    await tester.enterText(field('Alice').last, '1girl, ginger');
+    await pick(tester, 'Alice', 'imggen_person_tags');
+    await tester.enterText(field('Alice'), '1girl, ginger');
     await tester.pump(const Duration(seconds: 1));
     expect(saved().people.single.tags, '1girl, ginger');
     expect(
@@ -261,10 +309,9 @@ void main() {
 
   testWidgets("the character's appearance goes to the card", (tester) async {
     await pump(tester);
-    await tester.tap(find.text('Alice'));
-    await tester.pumpAndSettle();
+    await pick(tester, 'Alice', 'imggen_person_words');
     expect(find.text('red hair'), findsOneWidget);
-    await tester.enterText(field('Alice').first, 'black hair');
+    await tester.enterText(field('Alice'), 'black hair');
     await tester.pump(const Duration(seconds: 1));
     expect(
       container.read(charactersProvider).value!.single.appearance,
@@ -275,9 +322,8 @@ void main() {
 
   testWidgets('closing the sheet keeps what was just typed', (tester) async {
     await pump(tester);
-    await tester.tap(find.text('Alice'));
-    await tester.pumpAndSettle();
-    await tester.enterText(field('Alice').first, 'black hair');
+    await pick(tester, 'Alice', 'imggen_person_words');
+    await tester.enterText(field('Alice'), 'black hair');
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
     expect(

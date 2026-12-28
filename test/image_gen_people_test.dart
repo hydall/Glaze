@@ -40,7 +40,7 @@ void main() {
           avatar: false,
           pictures: ['a.png'],
           tags: '1girl',
-        ),
+        ).copyWith(lookForWords: ImageLook.tags, lookForTags: ImageLook.words),
         _bob(null, 'grey coat'),
       ],
       references: const [
@@ -248,6 +248,26 @@ void main() {
         expect(sent, contains('- Alice: red hair'), reason: model);
         expect(sent, isNot(contains('ginger')), reason: model);
       }
+    });
+
+    test('what was picked goes, whatever the model reads', () async {
+      final alice = _alice(mode: ImagePersonMode.text, tags: '1girl, ginger');
+      final tags = await promptFor([
+        alice.copyWith(lookForWords: ImageLook.tags),
+      ]);
+      expect(tags, contains('- Alice: 1girl, ginger'));
+      expect(tags, isNot(contains('red hair')));
+
+      final words = await promptFor([
+        alice.copyWith(lookForTags: ImageLook.words),
+      ], type: ImageGenApiType.a1111);
+      expect(words, contains('red hair'));
+      expect(words, isNot(contains('ginger')));
+      // The pick is for models of the other kind.
+      expect(
+        await promptFor([alice.copyWith(lookForTags: ImageLook.words)]),
+        contains('- Alice: red hair'),
+      );
     });
 
     test('one of the two stands in for the other', () async {
