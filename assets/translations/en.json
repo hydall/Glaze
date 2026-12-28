@@ -1471,6 +1471,7 @@
   "imggen_person_tags_desc": "For NovelAI and Stable Diffusion. Empty: the words are sent",
   "imggen_person_tags_hint": "1girl, long red hair, green eyes",
   "imggen_person_no_pictures": "This model does not accept pictures. They are kept for one that does.",
+  "imggen_person_max_pictures": "Up to {} pictures of one person are sent, the avatar included.",
   "imggen_person_avatar": "Avatar",
   "imggen_person_saved_char": "For every chat with {}. The appearance in words is the field of the character card.",
   "imggen_person_saved_user": "For the persona {} in every chat.",

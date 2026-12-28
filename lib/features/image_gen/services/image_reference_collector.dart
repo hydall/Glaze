@@ -93,7 +93,7 @@ class ImageReferenceCollector {
       for (final path in [
         ?(person.avatar ? avatarPath : null),
         ...person.pictures,
-      ]) {
+      ].take(maxPicturesPerPerson)) {
         add(
           await _fromFile(
             path,
@@ -125,12 +125,32 @@ class ImageReferenceCollector {
       );
     }
 
+    // A library entry called like one of the two is one more picture of them.
+    final mainNames = {
+      'char': normalizeTriggerText(character?.name ?? ''),
+      'user': normalizeTriggerText(persona?.name ?? ''),
+    }..removeWhere((_, name) => name.isEmpty);
+    final sent = <String, int>{
+      for (final source in mainNames.keys)
+        source: refs.where((ref) => ref['source'] == source).length,
+    };
     for (final ref in matchReferences(
       prompt,
       settings.referencesFor(character?.id),
     )) {
       final stripped = _stripDataUrl(ref.imageData);
       if (stripped.isEmpty) continue;
+      final aliases = parseReferenceAliases(ref.name);
+      final main = mainNames.entries
+          .where((entry) => aliases.contains(entry.value))
+          .firstOrNull
+          ?.key;
+      final name = normalizeTriggerText(ref.name);
+      // Without a name nothing says that two entries show the same thing.
+      final who = main ?? 'library:${name.isEmpty ? stripped : name}';
+      final count = sent[who] ?? 0;
+      if (count >= (main == null ? 1 : maxPicturesPerPerson)) continue;
+      sent[who] = count + 1;
       var image = stripped;
       var mime = _mimeFromDataUrl(ref.imageData);
       if (_isNovelAi(transform)) {
