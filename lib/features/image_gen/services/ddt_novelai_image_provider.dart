@@ -61,27 +61,11 @@ class DdtNovelAIImageProvider {
     return ImageGenHttp.downloadImage(picture, cancelToken: cancelToken);
   }
 
-  static final _links = [
-    RegExp(r'data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+'),
-    RegExp(r'!\[[^\]]*\]\((https?:[^)\s]+)\)'),
-    RegExp(
-      r'''https?://[^\s"')]+\.(?:png|jpe?g|webp)(?:\?[^\s"')]*)?''',
-      caseSensitive: false,
-    ),
-  ];
-
   static String? _pictureIn(Map<String, dynamic> json) {
     final choices = json['choices'];
     final first = choices is List ? choices.firstOrNull : null;
     final message = first is Map ? first['message'] : null;
     final content = message is Map ? message['content'] : null;
-    if (content is! String) return null;
-    for (final link in _links) {
-      final match = link.firstMatch(content);
-      if (match != null) {
-        return match.groupCount > 0 ? match.group(1) : match.group(0);
-      }
-    }
-    return null;
+    return content is String ? pictureInText(content) : null;
   }
 }

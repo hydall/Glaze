@@ -15,11 +15,17 @@ import 'image_gen_http.dart';
 /// Which models accept references — and how many — comes from
 /// [openAiMaxReferences].
 class OpenaiImageProvider {
-  OpenaiImageProvider({this.allowMultiImageField = true});
+  OpenaiImageProvider({
+    this.allowMultiImageField = true,
+    this.referencesInGenerations = false,
+  });
 
   /// Electron Hub's `/v1/images/edits` only accepts a single `image` field,
   /// while OpenAI accepts a repeated `image[]`.
   final bool allowMultiImageField;
+
+  /// Sends the references to `/v1/images/generations` in an `image` field.
+  final bool referencesInGenerations;
 
   final ImageGenHttp _http = ImageGenHttp();
 
@@ -42,7 +48,7 @@ class OpenaiImageProvider {
         .take(maxRefs)
         .toList();
 
-    if (refs.isNotEmpty) {
+    if (refs.isNotEmpty && !referencesInGenerations) {
       return _edit(
         url: _imagesUrl(endpoint, 'edits'),
         apiKey: apiKey,
@@ -64,6 +70,7 @@ class OpenaiImageProvider {
       prompt: prompt,
       size: size,
       quality: quality,
+      references: refs,
       novelAIFields: novelAIFields,
       cancelToken: cancelToken,
     );
@@ -77,6 +84,7 @@ class OpenaiImageProvider {
     required String prompt,
     required String size,
     required String quality,
+    required List<String> references,
     required Map<String, Object> novelAIFields,
     CancelToken? cancelToken,
   }) {
@@ -95,6 +103,10 @@ class OpenaiImageProvider {
         // it does understand `moderation`, which dall-e-* does not.
         if (!gptImage) 'response_format': 'b64_json',
         if (gptImage) 'moderation': 'low',
+        if (references.isNotEmpty)
+          'image': references.length == 1
+              ? _toDataUrl(references.single)
+              : references.map(_toDataUrl).toList(),
         ...novelAIFields,
       },
       cancelToken: cancelToken,
@@ -171,6 +183,10 @@ class OpenaiImageProvider {
     }
     throw Exception('No b64_json or url in image response');
   }
+
+  static String _toDataUrl(String reference) => reference.startsWith('data:')
+      ? reference
+      : 'data:${ImageGenHttp.sniffMime(reference)};base64,$reference';
 
   Uint8List _toBytes(String reference) =>
       base64Decode(ImageGenHttp.stripBase64Prefix(reference));
