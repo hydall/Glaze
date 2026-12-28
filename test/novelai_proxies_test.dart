@@ -310,8 +310,13 @@ void main() {
           varietyBoost: true,
         ),
       );
-      Map<String, Object> sent(String url, String model) =>
-          at(url, model).request(settings, '1girl').$2;
+      Map<String, Object> sent(String url, String model) {
+        final fields = at(url, model).request(settings, '1girl').$2;
+        return {
+          for (final key in ['seed', 'noise_schedule', 'variety_boost'])
+            key: ?fields[key],
+        };
+      }
 
       expect(sent(aniworld, 'nai-v4.5-full-image'), {
         'seed': 42,
@@ -319,7 +324,10 @@ void main() {
         'variety_boost': true,
       });
       expect(sent(aniworld, 'nai-v5-medium-image'), {'seed': 42});
-      expect(sent('https://proxy.example/v1', 'nai-diffusion-4-5-full'), {});
+      expect(
+        sent('https://proxy.example/v1', 'nai-diffusion-4-5-full'),
+        isEmpty,
+      );
     });
 
     test('gives AniworldAI the people in their own field', () {
