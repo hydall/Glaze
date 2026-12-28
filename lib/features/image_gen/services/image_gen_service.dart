@@ -48,6 +48,9 @@ class ImageGenService {
     CancelToken? cancelToken,
     void Function(String updatedText)? onUpdate,
     void Function(String error)? onError,
+    // The prompts come from a model that was given the saved appearance, see
+    // `imageAppearanceNote`.
+    bool looksInPrompt = false,
     // Which chat and message the pictures belong to. Each picture gets its
     // own call identity on top of it, so the inspector lists it under the
     // chat with its outcome — without it a failed request left no trace.
@@ -105,6 +108,7 @@ class ImageGenService {
       persona: persona,
       recentImageContexts: recentImageContexts,
       cancelToken: cancelToken,
+      looksInPrompt: looksInPrompt,
       captureContext: _imageCallContext(captureContext),
     );
 
@@ -145,6 +149,7 @@ class ImageGenService {
     Character? character,
     Persona? persona,
     List<String>? recentImageContexts,
+    bool looksInPrompt = false,
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
@@ -169,6 +174,7 @@ class ImageGenService {
         recentImageContexts: recentImageContexts,
         instructionAspectRatio: instruction['aspect_ratio'] as String?,
         instructionImageSize: instruction['image_size'] as String?,
+        looksInPrompt: looksInPrompt,
         cancelToken: cancelToken,
         captureContext: captureContext,
       );
@@ -278,6 +284,7 @@ class ImageGenService {
     List<Map<String, String>> pluginReferences = const [],
     String? instructionAspectRatio,
     String? instructionImageSize,
+    bool looksInPrompt = false,
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
@@ -338,27 +345,11 @@ class ImageGenService {
       persona?.id,
       takesImages: takesImages,
     );
-    // Nothing at all about someone the user switched off by name.
-    final charDescription = charPerson?.mode == ImagePersonMode.off
-        ? ''
-        : settings.appearanceForModel(
-            words: settings.appearanceOf(
-              character?.name,
-              own: character?.appearance,
-              charId: character?.id,
-            ),
-            tags: charPerson?.tags ?? '',
-          );
-    final userDescription = userPerson?.mode == ImagePersonMode.off
-        ? ''
-        : settings.appearanceForModel(
-            words: settings.appearanceOf(
-              persona?.name,
-              own: userPerson?.appearance,
-              charId: character?.id,
-            ),
-            tags: userPerson?.tags ?? '',
-          );
+    final charDescription = settings.characterLooks(character);
+    final userDescription = settings.personaLooks(
+      persona,
+      charId: character?.id,
+    );
 
     // NovelAI V4 and later take every person apart from the scene. A service
     // that resells it gets the text the same way only when the prompt itself
@@ -386,8 +377,18 @@ class ImageGenService {
             !pictured.contains('user'));
     final wantsAppearanceText = charAsText || userAsText;
     final sendAppearanceText = wantsAppearanceText && !separatePeople;
-    final charAppearanceText = charAsText ? charDescription : '';
-    final userAppearanceText = userAsText ? userDescription : '';
+    // Whoever wrote the prompt may have described them already. A second
+    // description would take weight from the scene and argue with it.
+    bool described(ImagePersonMode mode, String? name) =>
+        (looksInPrompt && mode.sendsText) ||
+        describesPerson(prompt, name ?? '');
+    final charAppearanceText =
+        charAsText && !described(charMode, character?.name)
+        ? charDescription
+        : '';
+    final userAppearanceText = userAsText && !described(userMode, persona?.name)
+        ? userDescription
+        : '';
 
     // NovelAI draws whatever follows a `Text:` line, so for it the appearance
     // joins the scene tags instead of closing the prompt.

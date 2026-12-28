@@ -18,6 +18,7 @@ void main() {
     String model = 'nai-diffusion-4-5-full',
     bool sendCharacter = true,
     bool quality = false,
+    bool looksInPrompt = false,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
@@ -51,6 +52,7 @@ void main() {
         ],
       ),
       prompt: prompt,
+      looksInPrompt: looksInPrompt,
       llmEndpoint: '',
       llmApiKey: '',
       llmModel: '',
@@ -101,6 +103,23 @@ void main() {
       '2girls, park, very aesthetic, masterpiece',
     );
     expect(people(body), ['red dress', 'Text: "Hi"']);
+  });
+
+  test('someone the prompt describes is not described again', () async {
+    final body = await send(
+      '1girl, 1boy, park | girl, Alice, copper hair, green eyes | boy, Bob',
+    );
+    expect(people(body), [
+      'girl, Alice, copper hair, green eyes',
+      'boy, Bob, grey coat',
+    ]);
+  });
+
+  test('a prompt written with the saved looks goes out as it is', () async {
+    const prompt = '1girl, 1boy, park, the girl has red hair, the boy a coat';
+    final body = await send(prompt, looksInPrompt: true);
+    expect(body['input'], prompt);
+    expect(people(body), isEmpty);
   });
 
   test('a scene with one person gets no second one', () async {

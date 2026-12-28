@@ -42,6 +42,35 @@ final _headcount = RegExp(
 /// Whether [prompt] asks NovelAI to draw a line of text.
 bool asksForDrawnText(String prompt) => _drawnText.hasMatch(prompt);
 
+/// What a description of someone's looks is made of, a pattern per feature.
+final _features = [
+  r'\bhair(?:ed)?\b|\bbald\b',
+  r'\b(?:blue|green|gr[ae]y|brown|hazel|amber|black|red|golden|yellow|violet|purple|pink|aqua|orange|silver)(?:[- ]\w+)? eyes\b',
+  r'\b(?:pale|fair|light|dark|tan|tanned|olive|brown)(?:[- ]\w+)? skin\b|\bfreckles\b',
+  r'\b(?:slim|slender|lean|skinny|petite|stocky|muscular|curvy|plump|tall|broad[- ]shouldered|broad shoulders|narrow shoulders)\b',
+].map((pattern) => RegExp(pattern, caseSensitive: false)).toList();
+
+/// Whether [part] already says what its person looks like. One feature is not
+/// enough: "wet hair" is about the scene.
+bool _describesLooks(String part) =>
+    _features.where((feature) => feature.hasMatch(part)).length > 1;
+
+/// Whether [prompt] already describes the person called [name].
+///
+/// With character parts it is the one that names them. When the parts carry no
+/// such name but every one of them is a finished description, there is nobody
+/// left to describe. A prompt in one piece is only clear about a single person:
+/// with more, nothing says whose hair it is.
+bool describesPerson(String prompt, String name) {
+  final split = splitNovelAICharacters(prompt, max: 1 << 20);
+  final parts = split.characters;
+  if (parts.isEmpty) {
+    return _peopleIn(split.scene) == 1 && _describesLooks(split.scene);
+  }
+  final own = parts.where((part) => _names(part, name.trim())).firstOrNull;
+  return own != null ? _describesLooks(own) : parts.every(_describesLooks);
+}
+
 /// Puts the appearance of [people] into [prompt].
 ///
 /// Someone the prompt already gives a character part gets the text there,

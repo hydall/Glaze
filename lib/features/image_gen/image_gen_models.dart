@@ -168,6 +168,7 @@ enum ImagePersonMode {
   off;
 
   bool get sendsPictures => this == image || this == both;
+  bool get sendsText => this == text || this == both;
 }
 
 /// What the image model is given about one character or persona. [id] comes
