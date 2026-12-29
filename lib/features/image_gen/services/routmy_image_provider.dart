@@ -22,8 +22,8 @@ class RoutmyImageProvider {
     List<String>? referenceImages,
     CancelToken? cancelToken,
     bool? supportsReferences,
-    // NovelAI's own fields, for the NovelAI models of the catalog.
-    Map<String, Object> novelAIFields = const {},
+    // Fields the images API does not have but the model takes.
+    Map<String, Object> extraFields = const {},
   }) async {
     final hasRefs = referenceImages != null && referenceImages.isNotEmpty;
 
@@ -51,7 +51,7 @@ class RoutmyImageProvider {
       aspectRatio: aspectRatio,
       imageSize: imageSize,
       quality: quality,
-      novelAIFields: novelAIFields,
+      extraFields: extraFields,
       cancelToken: cancelToken,
     );
   }
@@ -63,7 +63,7 @@ class RoutmyImageProvider {
     required String aspectRatio,
     required String imageSize,
     required String quality,
-    required Map<String, Object> novelAIFields,
+    required Map<String, Object> extraFields,
     CancelToken? cancelToken,
   }) async {
     final url = '$baseUrl/v1/images/generations';
@@ -84,7 +84,7 @@ class RoutmyImageProvider {
         'image_size': normalizedImageSize,
       },
       if (!isSeedreamModel) 'quality': ?normalizedQuality,
-      ...novelAIFields,
+      ...extraFields,
     };
 
     final json = await _http.post(

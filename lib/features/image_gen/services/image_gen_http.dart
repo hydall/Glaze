@@ -5,6 +5,14 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/error_format.dart';
 
+/// Whether the service refused the request because of what [about] matches in
+/// its answer. A refused prompt is never worth a second request.
+bool isRefusedOver(DioException error, RegExp about) {
+  final response = error.response;
+  return const [400, 422].contains(response?.statusCode) &&
+      about.hasMatch('${response?.data}');
+}
+
 class ImageGenHttp {
   final Dio _dio;
 

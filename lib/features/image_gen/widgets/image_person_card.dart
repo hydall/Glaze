@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -6,11 +7,15 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/platform_paths.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/utils/avatar_image.dart';
+import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_expansion_tile.dart';
 import '../../../shared/widgets/glaze_text_field.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../image_gen_models.dart';
 import 'rows.dart' as rows;
+
+/// An entry of the list of what to send: a text, or none.
+typedef _Choice = (ImagePersonMode, ImageLook?);
 
 /// One person of the picture in the image-gen sheet: what of them is sent,
 /// their appearance and their pictures. Collapsed it says what will go.
@@ -24,9 +29,12 @@ class ImagePersonCard extends StatelessWidget {
     required this.person,
     required this.mode,
     required this.takesImages,
+    required this.look,
+    required this.readsTags,
     required this.noPicturesNote,
     required this.appearance,
     required this.onChanged,
+    required this.onLookChanged,
     required this.onAppearanceChanged,
     required this.onTagsChanged,
     required this.onAddPicture,
@@ -46,10 +54,17 @@ class ImagePersonCard extends StatelessWidget {
   final ImagePersonMode mode;
   final bool takesImages;
 
+  /// Which text is sent, see `ImageGenPeople.lookOf`.
+  final ImageLook look;
+
+  /// Whether the model reads the prompt as tags.
+  final bool readsTags;
+
   /// Why pictures do not go when [takesImages] is false.
   final String noPicturesNote;
   final String appearance;
   final ValueChanged<ImagePerson> onChanged;
+  final ValueChanged<ImageLook> onLookChanged;
   final ValueChanged<String> onAppearanceChanged;
   final ValueChanged<String> onTagsChanged;
   final VoidCallback onAddPicture;
@@ -58,8 +73,10 @@ class ImagePersonCard extends StatelessWidget {
 
   bool get _hasAvatar => person.avatar && (avatarPath ?? '').isNotEmpty;
 
+  int get _pictureCount => person.pictures.length + (_hasAvatar ? 1 : 0);
+
   String get _summary {
-    final pictures = person.pictures.length + (_hasAvatar ? 1 : 0);
+    final pictures = min(_pictureCount, maxPicturesPerPerson);
     final undescribed = appearance.trim().isEmpty && person.tags.trim().isEmpty;
     final key = switch (mode) {
       ImagePersonMode.off => 'imggen_person_sends_nothing',
@@ -92,48 +109,97 @@ class ImagePersonCard extends StatelessWidget {
       children: [
         MenuSelectorItem(
           label: 'imggen_person_mode'.tr(),
-          currentValue: _modeLabel(mode),
-          onTap: () => rows.showImageGenOptions<ImagePersonMode>(
-            context,
-            title: 'imggen_person_mode'.tr(),
-            items: [
-              for (final it in ImagePersonMode.values)
-                if (takesImages || !it.sendsPictures) it,
-            ],
-            labelBuilder: _modeLabel,
-            isSelected: (it) => it == mode,
-            onSelected: (it) => onChanged(person.copyWith(mode: it)),
+          currentValue: _choiceLabel(_choice),
+          onTap: () => _choose(context),
+        ),
+        if (_choice case (_, final look?))
+          _TextField(
+            key: ValueKey(look),
+            hint: 'imggen_person_${look.name}_hint'.tr(),
+            value: _textOf(look),
+            note: _textNote(look),
+            onChanged: look == ImageLook.tags
+                ? onTagsChanged
+                : onAppearanceChanged,
           ),
-        ),
-        _TextField(
-          label: 'imggen_person_words'.tr(),
-          note: 'imggen_person_words_desc'.tr(),
-          hint: 'imggen_person_words_hint'.tr(),
-          value: appearance,
-          onChanged: onAppearanceChanged,
-        ),
-        _TextField(
-          label: 'imggen_person_tags'.tr(),
-          note: 'imggen_person_tags_desc'.tr(),
-          hint: 'imggen_person_tags_hint'.tr(),
-          value: person.tags,
-          onChanged: onTagsChanged,
-        ),
         MenuSubHeader('imggen_refs'.tr()),
-        if (!takesImages) rows.ImageGenCaption(noPicturesNote),
+        if (!takesImages)
+          rows.ImageGenCaption(noPicturesNote)
+        else if ((_hasAvatar || person.pictures.isNotEmpty) && mode.sendsText)
+          rows.ImageGenCaption(
+            (mode == ImagePersonMode.both
+                    ? 'imggen_person_pictures_along'
+                    : 'imggen_person_pictures_kept')
+                .tr(),
+          ),
         _pictures(context),
-        const SizedBox(height: 10),
+        rows.ImageGenCaption(
+          'imggen_person_max_pictures'.tr(args: ['$maxPicturesPerPerson']),
+        ),
         rows.ImageGenCaption(savedFor),
       ],
     );
   }
 
-  static String _modeLabel(ImagePersonMode mode) => switch (mode) {
-    ImagePersonMode.image => 'imggen_person_mode_image'.tr(),
-    ImagePersonMode.both => 'imggen_person_mode_both'.tr(),
-    ImagePersonMode.text => 'imggen_person_mode_text'.tr(),
-    ImagePersonMode.off => 'imggen_person_mode_off'.tr(),
+  /// The entry of the list that is picked: a text, or no text at all.
+  _Choice get _choice =>
+      mode.sendsText ? (ImagePersonMode.both, look) : (mode, null);
+
+  static String _choiceLabel(_Choice choice) => switch (choice) {
+    (_, final look?) => 'imggen_person_${look.name}'.tr(),
+    (ImagePersonMode.image, _) => 'imggen_person_mode_image'.tr(),
+    _ => 'imggen_person_mode_off'.tr(),
   };
+
+  String _textOf(ImageLook look) =>
+      look == ImageLook.tags ? person.tags : appearance;
+
+  void _choose(BuildContext context) => GlazeBottomSheet.show<void>(
+    context,
+    title: 'imggen_person_mode'.tr(),
+    items: [
+      for (final choice in <_Choice>[
+        for (final look in ImageLook.values) (ImagePersonMode.both, look),
+        if (takesImages) (ImagePersonMode.image, null),
+        (ImagePersonMode.off, null),
+      ])
+        BottomSheetItem(
+          label: _choiceLabel(choice),
+          hint: switch (choice.$2) {
+            null => null,
+            final look => [
+              'imggen_person_${look.name}_desc'.tr(),
+              if (_textOf(look).trim().isNotEmpty) 'imggen_person_filled'.tr(),
+            ].join(' · '),
+          },
+          icon: choice == _choice ? Icons.check : null,
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            if (choice.$2 case final look?) {
+              onLookChanged(look);
+            } else {
+              onChanged(person.copyWith(mode: choice.$1));
+            }
+          },
+        ),
+    ],
+  );
+
+  /// What becomes of the text in the field.
+  String _textNote(ImageLook look) {
+    final fits = (look == ImageLook.tags) == readsTags;
+    if (_textOf(look).trim().isNotEmpty) {
+      return (fits
+              ? 'imggen_person_text_sent'
+              : 'imggen_person_text_other_${look.name}')
+          .tr();
+    }
+    final other = look == ImageLook.tags ? ImageLook.words : ImageLook.tags;
+    return (_textOf(other).trim().isEmpty
+            ? 'imggen_person_text_empty'
+            : 'imggen_person_text_empty_${other.name}')
+        .tr();
+  }
 
   Widget _pictures(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -150,29 +216,31 @@ class ImagePersonCard extends StatelessWidget {
               label: 'imggen_person_avatar'.tr(),
               onRemove: () => onChanged(person.copyWith(avatar: false)),
             ),
-          for (final path in person.pictures)
+          for (final (i, path) in person.pictures.indexed)
             _PictureTile(
+              sent: i + (_hasAvatar ? 1 : 0) < maxPicturesPerPerson,
               image: FileImage(File(resolveGlazeFilePath(path) ?? path)),
               onRemove: () => onRemovePicture(path),
             ),
-          Semantics(
-            button: true,
-            label: 'imggen_add_ref'.tr(),
-            child: InkWell(
-              mouseCursor: SystemMouseCursors.click,
-              onTap: onAddPicture,
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                width: _PictureTile.width,
-                height: _PictureTile.height,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: context.cs.outlineVariant),
+          if (_pictureCount < maxPicturesPerPerson)
+            Semantics(
+              button: true,
+              label: 'imggen_add_ref'.tr(),
+              child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
+                onTap: onAddPicture,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: _PictureTile.width,
+                  height: _PictureTile.height,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: context.cs.outlineVariant),
+                  ),
+                  child: Icon(Icons.add, color: context.cs.primary),
                 ),
-                child: Icon(Icons.add, color: context.cs.primary),
               ),
             ),
-          ),
         ],
       ),
     ),
@@ -180,7 +248,12 @@ class ImagePersonCard extends StatelessWidget {
 }
 
 class _PictureTile extends StatelessWidget {
-  const _PictureTile({required this.image, required this.onRemove, this.label});
+  const _PictureTile({
+    required this.image,
+    required this.onRemove,
+    this.label,
+    this.sent = true,
+  });
 
   static const double width = 72;
   static const double height = 92;
@@ -188,6 +261,9 @@ class _PictureTile extends StatelessWidget {
   final ImageProvider? image;
   final String? label;
   final VoidCallback onRemove;
+
+  /// False for one past [maxPicturesPerPerson], added before there was a limit.
+  final bool sent;
 
   @override
   Widget build(BuildContext context) {
@@ -205,6 +281,7 @@ class _PictureTile extends StatelessWidget {
               Image(
                 image: image,
                 fit: BoxFit.cover,
+                opacity: sent ? null : const AlwaysStoppedAnimation(0.35),
                 errorBuilder: (_, _, _) => broken,
               )
             else
@@ -252,14 +329,13 @@ class _PictureTile extends StatelessWidget {
 
 class _TextField extends StatefulWidget {
   const _TextField({
-    required this.label,
+    super.key,
     required this.note,
     required this.hint,
     required this.value,
     required this.onChanged,
   });
 
-  final String label;
   final String note;
   final String hint;
   final String value;
@@ -295,15 +371,6 @@ class _TextFieldState extends State<_TextField> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          widget.label,
-          style: TextStyle(fontSize: 13, color: context.cs.onSurface),
-        ),
-        Text(
-          widget.note,
-          style: TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant),
-        ),
-        const SizedBox(height: 6),
         GlazeTextField(
           controller: _controller,
           focusNode: _focus,
@@ -311,6 +378,11 @@ class _TextFieldState extends State<_TextField> {
           maxLines: 8,
           hint: widget.hint,
           onChanged: widget.onChanged,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          widget.note,
+          style: TextStyle(fontSize: 12, color: context.cs.onSurfaceVariant),
         ),
       ],
     ),

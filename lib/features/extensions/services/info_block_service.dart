@@ -15,6 +15,8 @@ import '../../../core/llm/prompt/main_model_context_snapshot.dart';
 import '../../../core/state/active_regex_provider.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/utils/error_format.dart';
+import '../../image_gen/image_appearance_note.dart';
+import '../../image_gen/image_gen_provider.dart';
 import '../../image_gen/services/image_tag_markup.dart';
 import '../../plugins/compat/tavo/tavo_manifest_converter.dart';
 import '../../plugins/models/plugin_manifest.dart';
@@ -236,6 +238,7 @@ class InfoBlockService {
       ?leadingSystemPrompt,
       blockSystemContent,
       ?_pluginNotes(sessionVars),
+      ?await _imageNote(blockSystemContent, character, personaModel),
     ].join('\n\n');
     final supplementalContent = _buildSupplementalMessage(
       blockConfig: blockConfig,
@@ -490,6 +493,23 @@ class InfoBlockService {
       sessionVars: sessionVars,
       globalVars: globalVars,
     );
+  }
+
+  /// The looks set up in the image settings, for a block that writes an image
+  /// prompt, or null.
+  Future<String?> _imageNote(
+    String instructions,
+    Character? character,
+    Persona? persona,
+  ) async {
+    if (!asksForImageTag(instructions)) return null;
+    final settings = await _ref.read(imageGenSettingsProvider.future);
+    final note = imageAppearanceNote(
+      settings,
+      character: character,
+      persona: persona,
+    );
+    return note.isEmpty ? null : note;
   }
 
   /// What the plugins that are on tell the blocks, or null.

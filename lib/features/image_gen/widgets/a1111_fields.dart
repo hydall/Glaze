@@ -117,12 +117,9 @@ List<Widget> buildA1111ModelFields(
       onChanged: (v) =>
           update(config.copyWith(clipSkip: _int(v, config.clipSkip, 1, 12))),
     ),
-    rows.ImageGenTextFieldItem(
-      label: 'Seed',
-      value: config.seed.toString(),
-      hint: '-1',
-      onChanged: (v) =>
-          update(config.copyWith(seed: _int(v, config.seed, -1, 2147483647))),
+    rows.imageGenSeedField(
+      seed: config.seed,
+      onChanged: (seed) => update(config.copyWith(seed: seed)),
     ),
     rows.ImageGenTextFieldItem(
       label: 'Prompt prefix',

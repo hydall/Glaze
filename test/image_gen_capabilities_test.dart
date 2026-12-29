@@ -14,6 +14,21 @@ void main() {
         classifyGeminiImageModel('nano-banana-2'),
         'gemini-3.1-flash-image',
       );
+      for (final (id, kind) in [
+        ('gemini-nano-banana-3', 'gemini-nano-banana-3'),
+        ('google/gemini-nano-banana-3-8k', 'gemini-nano-banana-3'),
+        ('Nano Banana 3', 'gemini-nano-banana-3'),
+        ('gemini-nano-banana-2.1', 'gemini-nano-banana-2.1'),
+        ('nano-banana-2-lite', 'gemini-3.1-flash-image'),
+      ]) {
+        expect(classifyGeminiImageModel(id), kind);
+        expect(geminiCapabilities(id).maxReferences, 14);
+      }
+      expect(geminiCapabilities('nano-banana-3').imageSizes, contains('8K'));
+      expect(
+        geminiCapabilities('gemini-nano-banana-2.1').imageSizes,
+        isNot(contains('512')),
+      );
       expect(classifyGeminiImageModel('nano-banana-pro'), 'gemini-3-pro-image');
       expect(classifyGeminiImageModel('nano-banana'), 'gemini-2.5-flash-image');
       expect(classifyGeminiImageModel('some-proxy-model'), 'unknown');
@@ -170,6 +185,15 @@ void main() {
       );
     });
 
+    test('Gemini uses the default model when none is chosen', () {
+      expect(
+        providerMaxReferences(
+          const ImageGenSettings(apiType: ImageGenApiType.gemini),
+        ),
+        14,
+      );
+    });
+
     test('rout.my opens references for Gemini and edit models', () {
       // Gemini models take inlineData references through rout.my's
       // Gemini-compatible route; gpt-image models use `/images/edits`.
@@ -247,6 +271,47 @@ void main() {
       );
 
       expect(providerMaxReferences(settings), greaterThan(0));
+    });
+
+    test('anime checkpoints accept none on every provider', () {
+      for (final settings in [
+        const ImageGenSettings(
+          apiType: ImageGenApiType.openrouter,
+          openrouter: OpenRouterImageSettings(model: 'animagine-xl-4'),
+        ),
+        const ImageGenSettings(
+          apiType: ImageGenApiType.routmy,
+          routmyModel: 'animagine-xl-4',
+          routmyModels: [
+            RoutmyModelInfo(id: 'animagine-xl-4', supportsEdits: true),
+          ],
+        ),
+        const ImageGenSettings(
+          apiType: ImageGenApiType.tensorart,
+          tensorart: TensorArtImageSettings(
+            toolName: 'illustrious_edit',
+            tools: [
+              TensorArtTool(
+                name: 'illustrious_edit',
+                inputs: [
+                  TensorArtToolInput(type: 'STRING', description: 'prompt'),
+                  TensorArtToolInput(type: 'FILE', description: 'source'),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const ImageGenSettings(
+          apiType: ImageGenApiType.naistera,
+          naisteraModel: 'animagine-xl-4',
+        ),
+      ]) {
+        expect(
+          providerMaxReferences(settings),
+          0,
+          reason: settings.apiType.name,
+        );
+      }
     });
   });
 

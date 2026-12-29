@@ -17,6 +17,11 @@ const routmyMaxInjectedReferenceImages = 10;
 /// a single request. Providers narrow it further via their capability tables.
 const maxGenerationReferenceImages = 10;
 
+/// Pictures sent of one character or persona, the avatar included: more add
+/// little to a likeness and leave no room for anyone else. Anyone from the
+/// reference library gets one.
+const maxPicturesPerPerson = 3;
+
 /// Sentinel size value shown as the last entry of every size / resolution
 /// picker. Picking it swaps the preset list for the manual width / height
 /// fields; the request then carries `{width}x{height}`.
@@ -243,9 +248,16 @@ class NaisteraConstants {
     NovelAIConstants.qualityTagsFor(novelAIModelFor(model)),
   );
 
-  static String addSceneTags(String prompt, String qualityTags) {
+  /// [lettering] says the picture has written words even though [prompt] has no
+  /// `Text:` line of its own; `no text` would fight them.
+  static String addSceneTags(
+    String prompt,
+    String qualityTags, {
+    bool lettering = false,
+  }) {
     var tags = qualityTags;
-    if (RegExp(r'\btext\s*:', caseSensitive: false).hasMatch(prompt)) {
+    if (lettering ||
+        RegExp(r'\btext\s*:', caseSensitive: false).hasMatch(prompt)) {
       tags = tags.split(', ').where((tag) => tag != 'no text').join(', ');
     }
     final end = _sceneEnd.firstMatch(prompt)?.start ?? prompt.length;
@@ -362,6 +374,9 @@ class OpenAIConstants {
 }
 
 class GeminiConstants {
+  /// Drawn with while no model is chosen. Imagen is no longer served.
+  static const defaultModel = 'gemini-nano-banana-2.1';
+
   static const String defaultEndpoint =
       'https://generativelanguage.googleapis.com';
 

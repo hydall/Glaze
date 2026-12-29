@@ -608,6 +608,43 @@ class ImageTagMarkup {
     return <String, dynamic>{'prompt': instruction};
   }
 
+  /// Instruction key naming the people whose saved appearance the author of the
+  /// prompt was given. Only trusted on a block's own prompt: a model may copy
+  /// it from one it has seen.
+  static const String _looksKey = 'looks_of';
+
+  /// The people named by [markLooks] in [instruction].
+  static Set<String> looksIn(Map<String, dynamic> instruction) =>
+      switch (instruction[_looksKey]) {
+        final List<dynamic> ids => ids.whereType<String>().toSet(),
+        _ => const {},
+      };
+
+  /// [text] with every pending prompt marked as written with the saved
+  /// appearance of [people]. A mark that was there is replaced.
+  static String markLooks(String text, List<String> people) {
+    var result = text;
+    // Right to left: rewriting one tag must not move the spans of the rest.
+    for (final tag in scanPendingTags(text).reversed) {
+      final instruction = _decodeInstruction(tag);
+      if (people.isEmpty && !instruction.containsKey(_looksKey)) continue;
+      final marked = {...instruction}..remove(_looksKey);
+      if (people.isNotEmpty) marked[_looksKey] = people;
+      result = result.replaceRange(
+        tag.start,
+        tag.end,
+        // An element: the list of people holds a `]`.
+        pendingTag(
+          ImageBlockPayload.parsePending(tag.payload)
+              .withInstruction(jsonEncode(marked))
+              .withPresentation(tag.presentation),
+          asElement: true,
+        ),
+      );
+    }
+    return result;
+  }
+
   static String replaceTagWithResult(String text, int index, String imagePath) {
     final tags = scanPendingTags(text);
     if (index < 0 || index >= tags.length) return text;
