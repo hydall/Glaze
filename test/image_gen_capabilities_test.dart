@@ -273,6 +273,21 @@ void main() {
       expect(providerMaxReferences(settings), greaterThan(0));
     });
 
+    test('NovelAI on rout.my takes none, whatever the catalog lists', () {
+      const settings = ImageGenSettings(
+        apiType: ImageGenApiType.routmy,
+        routmyModel: 'novelai/nai-diffusion-5-full',
+        routmyModels: [
+          RoutmyModelInfo(
+            id: 'novelai/nai-diffusion-5-full',
+            supportsEdits: true,
+          ),
+        ],
+      );
+
+      expect(providerMaxReferences(settings), 0);
+    });
+
     test('anime checkpoints accept none on every provider', () {
       for (final settings in [
         const ImageGenSettings(
