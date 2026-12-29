@@ -44,6 +44,8 @@ List<Widget> buildResoldNovelAIFields(
     qualityTagsOf: resold.takesQualityTags ? resold.model : null,
     update: (next) => onUpdate(s.copyWith(resoldNovelAI: next)),
     showOptions: showOptions,
+    takesSeed: resold.takesSeed,
+    takesNoiseAndVariety: resold.takesNoiseAndVariety,
   ),
 ];
 
@@ -56,6 +58,8 @@ List<Widget> _generationFields({
   required String? qualityTagsOf,
   required ValueChanged<NaisteraGenerationSettings> update,
   required ShowOptionsCallback showOptions,
+  bool takesSeed = false,
+  bool takesNoiseAndVariety = false,
 }) {
   Widget number(
     String label,
@@ -80,6 +84,11 @@ List<Widget> _generationFields({
   final sampler = samplers.contains(config.sampler)
       ? config.sampler
       : rules?.defaultSampler ?? '';
+
+  const noises = NovelAIConstants.noiseSchedules;
+  final noise = noises.contains(config.noiseSchedule)
+      ? config.noiseSchedule
+      : noises.first;
 
   return [
     if (samplers.length > 1)
@@ -115,6 +124,24 @@ List<Widget> _generationFields({
         config.cfgRescale,
         (v) => update(config.copyWith(cfgRescale: v)),
       ),
+    if (takesNoiseAndVariety)
+      MenuSelectorItem(
+        label: 'Noise schedule',
+        currentValue: noise,
+        onTap: () => showOptions<String>(
+          title: 'Noise schedule',
+          items: NovelAIConstants.noiseSchedules,
+          labelBuilder: (id) => id,
+          isSelected: (id) => id == noise,
+          onSelected: (id) => update(config.copyWith(noiseSchedule: id)),
+        ),
+      ),
+    if (takesSeed)
+      rows.imageGenSeedField(
+        seed: config.seed,
+        max: 4294967295,
+        onChanged: (seed) => update(config.copyWith(seed: seed)),
+      ),
     if (takesNegative)
       MenuSelectorItem(
         label: 'Undesired content',
@@ -137,6 +164,13 @@ List<Widget> _generationFields({
         description: NovelAIConstants.qualityTagsFor(qualityTagsOf),
         value: config.qualityTags,
         onChanged: (v) => update(config.copyWith(qualityTags: v)),
+      ),
+    if (takesNoiseAndVariety)
+      MenuSwitchItem(
+        label: 'Variety boost',
+        description: 'Skip CFG on the early steps for more variation',
+        value: config.varietyBoost,
+        onChanged: (v) => update(config.copyWith(varietyBoost: v)),
       ),
   ];
 }

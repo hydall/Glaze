@@ -15,6 +15,9 @@ void main() {
         steps: 20,
         sampler: 'k_euler',
         ucPreset: 'heavy',
+        seed: 42,
+        noiseSchedule: 'exponential',
+        varietyBoost: true,
       ),
       resoldNovelAINegative: 'hat',
     );
@@ -55,12 +58,17 @@ void main() {
       required bool nai,
       required bool scale,
       required bool sampler,
+      bool seed = false,
     }) async {
       await show(url, model);
       expect(find.text('Undesired content'), rows(nai));
       expect(find.text('Quality'), rows(!nai));
       expect(find.textContaining('Prompt guidance'), rows(scale));
       expect(find.text('Sampler'), rows(sampler));
+      expect(find.text('Seed'), rows(seed));
+      // V5 is refused with either of these.
+      expect(find.text('Noise schedule'), rows(seed && sampler));
+      expect(find.text('Variety boost'), rows(seed && sampler));
     }
 
     const ddt = 'https://api-eo.ddtnew.com/v1';
@@ -78,6 +86,7 @@ void main() {
       nai: true,
       scale: true,
       sampler: false,
+      seed: true,
     );
     await check(
       aniworld,
@@ -85,6 +94,7 @@ void main() {
       nai: true,
       scale: true,
       sampler: true,
+      seed: true,
     );
   });
 }
