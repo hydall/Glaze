@@ -168,7 +168,11 @@ enum ImagePersonMode {
   off;
 
   bool get sendsPictures => this == image || this == both;
+  bool get sendsText => this == text || this == both;
 }
+
+/// What an appearance is written in.
+enum ImageLook { words, tags }
 
 /// What the image model is given about one character or persona. [id] comes
 /// from `characterPersonId` / `personaPersonId`.
@@ -185,6 +189,11 @@ abstract class ImagePerson with _$ImagePerson {
 
     /// The same appearance as tags, for models that read the prompt as tags.
     @Default('') String tags,
+
+    /// Which of the two goes to a model of words and to a model of tags. Null
+    /// until the user picks one: see `ImageGenPeople.lookOf`.
+    ImageLook? lookForWords,
+    ImageLook? lookForTags,
 
     /// Whether the avatar is one of the pictures.
     @Default(true) bool avatar,

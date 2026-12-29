@@ -41,6 +41,8 @@ class CustomReferenceImageProvider {
     required String model,
     required String prompt,
     required String size,
+    // Asked for once more when the service refuses [size].
+    String? fallbackSize,
     required String quality,
     required List<Map<String, String>> references,
     String? aspectRatio,
@@ -86,6 +88,7 @@ class CustomReferenceImageProvider {
           model: model,
           prompt: prompt,
           size: size,
+          fallbackSize: fallbackSize,
           quality: quality,
           referenceImages: images,
           cancelToken: cancelToken,

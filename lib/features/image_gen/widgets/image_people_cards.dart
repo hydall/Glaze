@@ -98,6 +98,7 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
               character.id,
               takesImages: takesImages,
             ),
+            wantedMode: settings.characterMode(character.id, takesImages: true),
             takesImages: takesImages,
             name: character.name,
             role: 'imggen_person_role_char'.tr(),
@@ -122,6 +123,7 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
           _card(
             person: settings.person(personaPersonId(persona.id)),
             mode: settings.personaMode(persona.id, takesImages: takesImages),
+            wantedMode: settings.personaMode(persona.id, takesImages: true),
             takesImages: takesImages,
             name: persona.name,
             role: 'imggen_person_role_user'.tr(),
@@ -141,6 +143,7 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
   Widget _card({
     required ImagePerson person,
     required ImagePersonMode mode,
+    required ImagePersonMode wantedMode,
     required bool takesImages,
     required String name,
     required String role,
@@ -151,11 +154,17 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
     withAppearance,
   }) {
     final id = person.id;
-    // Filling in someone nothing was chosen for is choosing to send it.
-    ImagePerson chosen(ImagePerson next, ImagePersonMode filled) =>
-        next.mode == null && mode == ImagePersonMode.off
-        ? next.copyWith(mode: filled)
-        : next;
+    // Adding a picture is choosing to send it, unless they are switched off.
+    // Someone not set up yet follows the shared switches: [wantedMode], the
+    // mode under a model that takes pictures.
+    ImagePerson withPictures(ImagePerson next) =>
+        switch (next.mode ?? wantedMode) {
+          ImagePersonMode.off when next.mode == null => next.copyWith(
+            mode: ImagePersonMode.image,
+          ),
+          ImagePersonMode.text => next.copyWith(mode: ImagePersonMode.both),
+          _ => next,
+        };
 
     return ImagePersonCard(
       key: ValueKey(id),
@@ -166,17 +175,26 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
       person: person,
       mode: mode,
       takesImages: takesImages,
+      look: widget.settings.lookOf(person, appearance),
+      readsTags: readsPromptAsTags(widget.settings),
       noPicturesNote: noPicturesNoteKey(widget.settings).tr(),
       appearance: appearance,
       onChanged: (next) => _save(id, (_) => next),
-      onAppearanceChanged: (text) => _save(id, (latest) {
-        final next = withAppearance(latest, text);
-        return text.trim().isEmpty ? next : chosen(next, ImagePersonMode.text);
-      }),
-      onTagsChanged: (text) => _save(id, (latest) {
-        final next = latest.copyWith(tags: text);
-        return text.trim().isEmpty ? next : chosen(next, ImagePersonMode.text);
-      }),
+      onLookChanged: (look) => _save(
+        id,
+        (latest) => widget.settings.withLook(
+          // Switching someone on here says nothing about their pictures.
+          takesImages || mode.sendsText
+              ? latest
+              : latest.copyWith(mode: ImagePersonMode.text),
+          look,
+          keepMode: !takesImages,
+        ),
+      ),
+      onAppearanceChanged: (text) =>
+          _save(id, (latest) => withAppearance(latest, text)),
+      onTagsChanged: (text) =>
+          _save(id, (latest) => latest.copyWith(tags: text)),
       onAddPicture: () async {
         final image = await widget.pickImage(
           offerAvatar: !person.avatar && (avatarPath ?? '').isNotEmpty,
@@ -185,17 +203,15 @@ class _ImagePeopleCardsState extends ConsumerState<ImagePeopleCards> {
         if (image == imagePersonAvatarChoice) {
           return _save(
             id,
-            (latest) =>
-                chosen(latest.copyWith(avatar: true), ImagePersonMode.image),
+            (latest) => withPictures(latest.copyWith(avatar: true)),
           );
         }
         final path = await _storePicture(image);
         if (path == null || !mounted) return;
         _save(
           id,
-          (latest) => chosen(
+          (latest) => withPictures(
             latest.copyWith(pictures: [...latest.pictures, path]),
-            ImagePersonMode.image,
           ),
         );
       },

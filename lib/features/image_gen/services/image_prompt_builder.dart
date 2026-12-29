@@ -5,6 +5,7 @@
 /// labels sent alongside reference images.
 library;
 
+import '../anime_tag_prompt.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
 
@@ -244,11 +245,33 @@ String withParticipantNames(
       );
 }
 
-/// Assembles style block + prompt + reference descriptions. The descriptions
+final _weightMark = RegExp(r'-?\d*\.?\d*::|[{}\[\]]');
+
+/// `Avoid: glasses, hat` — the active style's negative prompt for a model that
+/// has no other way to get it ([readsNegativeInPrompt]). Empty when there is
+/// nothing to avoid.
+String negativePromptLine(ImageGenSettings settings) {
+  if (!readsNegativeInPrompt(settings)) return '';
+  final seen = <String>{};
+  final items = [
+    for (final part
+        in (settings.activeStyle?.negativePrompt ?? '')
+            .replaceAll(_weightMark, '')
+            .split(RegExp(r'[,\n]')))
+      if (part.trim() case final item
+          when item.isNotEmpty && seen.add(item.toLowerCase()))
+        item,
+  ];
+  return items.isEmpty ? '' : 'Avoid: ${items.join(', ')}';
+}
+
+/// Assembles style block + prompt + reference descriptions + what to avoid.
+/// The descriptions
 /// are left out for a provider that would draw them
 /// ([providerReadsReferenceText]).
 /// [wrapStyle] false keeps the style as a plain prefix — see
-/// [injectPlainStyle]. A local Stable Diffusion backend always gets it so.
+/// [injectPlainStyle]. A local Stable Diffusion backend always gets it so, and
+/// an anime checkpoint gets it among its tags ([animeTagPrompt]).
 String buildFinalGenerationPrompt({
   required String prompt,
   required String? tagStyle,
@@ -257,11 +280,16 @@ String buildFinalGenerationPrompt({
   bool wrapStyle = true,
 }) {
   final style = resolveEffectiveStyle(tagStyle, settings);
-  var fullPrompt = wrapStyle && !isLocalDiffusion(settings.apiType)
+  final lettering = promptAsksForLettering(prompt);
+  // Without a library style the one written into the prompt is unwrapped.
+  var fullPrompt = drawsWithAnimeTags(settings)
+      ? style.isEmpty
+            ? animeTagPrompt(injectPlainStyle(prompt, ''), '')
+            : animeTagPrompt(prompt.replaceAll(_styleBlockRegex, ''), style)
+      : wrapStyle && !isLocalDiffusion(settings.apiType)
       ? injectStyleBlock(prompt, style)
       : injectPlainStyle(prompt, style);
   if (settings.sendRefDescriptions && providerReadsReferenceText(settings)) {
-    final lettering = promptAsksForLettering(prompt);
     fullPrompt = addReferenceNotes(
       fullPrompt,
       buildReferenceDescriptionsBlock(references),
@@ -273,7 +301,11 @@ String buildFinalGenerationPrompt({
       lettering: lettering,
     );
   }
-  return fullPrompt;
+  return addReferenceNotes(
+    fullPrompt,
+    negativePromptLine(settings),
+    lettering: lettering,
+  );
 }
 
 /// Prefixes the critical "copy these appearances" instruction when at least

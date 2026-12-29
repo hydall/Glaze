@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/llm/transport/llm_capture_context.dart';
 import '../../../core/llm/transport/llm_request_capture.dart';
+import '../anime_tag_prompt.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
 import '../resold_novelai.dart';
@@ -13,6 +14,7 @@ import 'custom_reference_image_provider.dart';
 import 'ddt_novelai_image_provider.dart';
 import 'gemini_image_provider.dart';
 import 'image_prompt_builder.dart';
+import 'image_gen_http.dart';
 import 'image_seed.dart';
 import 'naistera_image_provider.dart';
 import 'novelai_anlas_guard.dart';
@@ -298,19 +300,31 @@ class ImageGenDispatcher {
       );
     }
 
+    final (size, fallbackSize) = resold == null
+        ? _openAiSize(
+            instructionAspectRatio,
+            model,
+            configured: settings.openaiSize,
+            width: settings.openaiCustomWidth,
+            height: settings.openaiCustomHeight,
+          )
+        : (
+            _novelAISizeForAspect(instructionAspectRatio) ??
+                _effectiveSize(
+                  settings.openaiSize,
+                  settings.openaiCustomWidth,
+                  settings.openaiCustomHeight,
+                ),
+            null,
+          );
     if (references.isNotEmpty && providerMaxReferences(settings) > 0) {
       return CustomReferenceImageProvider().generate(
         endpoint: endpoint,
         apiKey: apiKey,
         model: model,
         prompt: prompt,
-        size:
-            _sizeForAspect(instructionAspectRatio, model) ??
-            _effectiveSize(
-              settings.openaiSize,
-              settings.openaiCustomWidth,
-              settings.openaiCustomHeight,
-            ),
+        size: size,
+        fallbackSize: fallbackSize,
         quality: settings.openaiQuality,
         references: references,
         aspectRatio: instructionAspectRatio,
@@ -318,7 +332,7 @@ class ImageGenDispatcher {
       );
     }
 
-    return _withNovelAIFields(
+    return _withModelFields(
       settings,
       resold,
       prompt,
@@ -327,20 +341,11 @@ class ImageGenDispatcher {
         apiKey: apiKey,
         model: model,
         prompt: text,
-        // The configured size wins; a per-tag aspect ratio maps to the size the
-        // model family understands.
-        size:
-            (resold == null
-                ? _sizeForAspect(instructionAspectRatio, model)
-                : _novelAISizeForAspect(instructionAspectRatio)) ??
-            _effectiveSize(
-              settings.openaiSize,
-              settings.openaiCustomWidth,
-              settings.openaiCustomHeight,
-            ),
+        size: size,
+        fallbackSize: fallbackSize,
         quality: settings.openaiQuality,
         referenceImages: _imagesOf(references),
-        novelAIFields: fields,
+        extraFields: fields,
         cancelToken: cancelToken,
       ),
     );
@@ -394,18 +399,32 @@ class ImageGenDispatcher {
         ? ElectronHubConstants.defaultEndpoint
         : config.endpoint.trim();
 
-    // Electron Hub's /v1/images/edits takes a single `image` field only.
-    return OpenaiImageProvider(allowMultiImageField: false).generate(
-      endpoint: endpoint,
-      apiKey: config.apiKey,
-      model: config.model,
-      prompt: prompt,
-      size:
-          _sizeForAspect(instructionAspectRatio, config.model) ??
-          _effectiveSize(config.size, config.customWidth, config.customHeight),
-      quality: config.quality,
-      referenceImages: _imagesOf(references),
-      cancelToken: cancelToken,
+    final (size, fallbackSize) = _openAiSize(
+      instructionAspectRatio,
+      config.model,
+      configured: config.size,
+      width: config.customWidth,
+      height: config.customHeight,
+    );
+
+    return _withModelFields(
+      settings,
+      null,
+      prompt,
+      // Electron Hub's /v1/images/edits takes a single `image` field only.
+      (text, fields) =>
+          OpenaiImageProvider(allowMultiImageField: false).generate(
+            endpoint: endpoint,
+            apiKey: config.apiKey,
+            model: config.model,
+            prompt: text,
+            size: size,
+            fallbackSize: fallbackSize,
+            quality: config.quality,
+            referenceImages: _imagesOf(references),
+            extraFields: fields,
+            cancelToken: cancelToken,
+          ),
     );
   }
 
@@ -530,7 +549,7 @@ class ImageGenDispatcher {
 
     final images = _imagesOf(references);
     final resold = ResoldNovelAI.of(settings);
-    return _withNovelAIFields(
+    return _withModelFields(
       settings,
       resold,
       prompt,
@@ -545,7 +564,7 @@ class ImageGenDispatcher {
         prompt: providerReadsReferenceText(settings)
             ? imagePromptWithReferenceLabels(prompt, references)
             : text,
-        novelAIFields: fields,
+        extraFields: fields,
         aspectRatio: _validOverride(
           instructionAspectRatio,
           RoutMyConstants.aspectRatios,
@@ -566,15 +585,32 @@ class ImageGenDispatcher {
     );
   }
 
-  /// Draws with the NovelAI fields of [resold]. A service that refuses them is
+  static final _negativeField = RegExp('negative', caseSensitive: false);
+
+  /// Draws with the fields a tag model takes: those of [resold] for NovelAI, a
+  /// negative prompt for an anime checkpoint. A service that refuses them is
   /// asked again without, unless the user set some of them: a chosen setting is
   /// not dropped silently.
-  static Future<Uint8List> _withNovelAIFields(
+  static Future<Uint8List> _withModelFields(
     ImageGenSettings settings,
     ResoldNovelAI? resold,
     String prompt,
     Future<Uint8List> Function(String prompt, Map<String, Object> fields) draw,
   ) async {
+    if (drawsWithAnimeTags(settings)) {
+      final request = animeTagRequest(settings, prompt);
+      try {
+        return await draw(request.prompt, {
+          'negative_prompt': request.negative,
+        });
+      } on DioException catch (e) {
+        // The base negative is ours; one the user wrote is not dropped.
+        final chosen =
+            (settings.activeStyle?.negativePrompt.trim() ?? '').isNotEmpty;
+        if (chosen || !isRefusedOver(e, _negativeField)) rethrow;
+        return draw(request.prompt, const {});
+      }
+    }
     final (text, fields) =
         resold?.request(settings, prompt) ?? (prompt, const <String, Object>{});
     try {
@@ -597,14 +633,20 @@ class ImageGenDispatcher {
     return size == null ? null : '${size.$1}x${size.$2}';
   }
 
-  /// `size` for a per-tag aspect ratio on the OpenAI images API, or null when
-  /// the tag carried no (usable) ratio for this model family.
-  static String? _sizeForAspect(String? instructionAspectRatio, String model) {
-    final aspect = instructionAspectRatio?.trim();
-    if (aspect == null || !OpenAIConstants.aspectRatios.contains(aspect)) {
-      return null;
-    }
-    return openAiAspectRatioToSize(aspect, classifyOpenAiImageModel(model));
+  /// `size` on the OpenAI images API and the one to ask for when it is refused:
+  /// the frame of a per-tag aspect ratio, or the configured size when the tag
+  /// carried no ratio this model draws.
+  static (String, String?) _openAiSize(
+    String? instructionAspectRatio,
+    String model, {
+    required String configured,
+    required int width,
+    required int height,
+  }) {
+    final asked = imageSizeForAspect(instructionAspectRatio, model);
+    return asked == null
+        ? (_effectiveSize(configured, width, height), null)
+        : (asked.size, asked.fallback);
   }
 
   static List<String>? _imagesOf(List<Map<String, String>> references) {
