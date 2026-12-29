@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 
 import '../image_gen_models.dart';
 import 'image_gen_http.dart';
+import 'negative_prompt_limit.dart';
 import 'novelai_characters.dart';
 
 /// NovelAI Image Generation (`POST {base}/ai/generate-image`).
@@ -46,10 +47,13 @@ class NovelAIImageProvider {
     if (quality && characters.any(asksForDrawnText)) {
       positive = positive.replaceFirst(RegExp(r',\s*no text\b'), '');
     }
-    final negative = NovelAIConstants.resolveNegativePrompt(
-      model: model,
-      presetId: settings.ucPreset,
-      userNegative: settings.negativePrompt,
+    final negative = negativeFor(
+      prompt,
+      NovelAIConstants.resolveNegativePrompt(
+        model: model,
+        presetId: settings.ucPreset,
+        userNegative: settings.negativePrompt,
+      ),
     );
 
     final size =

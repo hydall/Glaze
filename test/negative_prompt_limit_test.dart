@@ -55,4 +55,37 @@ void main() {
     // The tags after it still fit.
     expect(fitNegativePrompt('$braces, lowres', 10), 'lowres');
   });
+
+  group('what the prompt asks for is not banned', () {
+    const page = '1boy, comic, main frame';
+    const banned = 'lowres, text, multiple views, blank page';
+
+    test('a comic page keeps its frames, and its line when it has one', () {
+      expect(negativeFor(page, banned), 'lowres, text');
+      expect(negativeFor('$page | boy, Text: Hello', banned), 'lowres');
+      expect(negativeFor('$page, «Hello»', banned), 'lowres');
+      expect(negativeFor('1girl, Text: Hello', 'text, collage'), 'collage');
+    });
+
+    test('any other picture is sent the negative as it was written', () {
+      const own = 'lowres,text ,  blank page';
+      expect(negativeFor('1girl, solo, park', own), own);
+      expect(negativeFor('1girl, comic book shop, 1.2::text::', own), own);
+      expect(negativeFor(page, 'lowres,bad  hands'), 'lowres,bad  hands');
+    });
+
+    test('the page is recognised however the tag is written', () {
+      for (final tag in ['1.2::comic::', '{comic}', '4koma', '2 panels']) {
+        expect(negativeFor('1boy, $tag', banned), 'lowres, text');
+      }
+    });
+
+    test('groups lose only the tag, and are gone when nothing is left', () {
+      expect(
+        negativeFor(page, '1.5::blurry, multiple_views::, {{blank page}}, 3d'),
+        '1.5::blurry::, 3d',
+      );
+      expect(negativeFor(page, '(Multiple views:1.3), 3d'), '3d');
+    });
+  });
 }
