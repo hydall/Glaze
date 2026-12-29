@@ -309,6 +309,14 @@ class ImageGenService {
         ? [
             for (final ref in collected) {...ref, 'description': ''},
           ]
+        : captionsReferences(settings)
+        ? [
+            for (final ref in collected)
+              if (ref['source'] == 'context')
+                ref
+              else
+                {...ref, 'description': referenceCaption(ref)},
+          ]
         : collected;
     final lettering = promptAsksForLettering(prompt);
 
@@ -318,7 +326,6 @@ class ImageGenService {
           : prompt,
       tagStyle: tagStyle,
       settings: settings,
-      references: references,
       // NovelAI parses the whole prompt as tags — the [STYLE: ...] wrapper
       // would reach the sampler verbatim.
       wrapStyle: !drawsWithNovelAI(settings),
@@ -396,7 +403,7 @@ class ImageGenService {
         : addReferenceNotes(finalPrompt, block, lettering: lettering);
     final scene = finalPrompt;
 
-    if (isNaistera && settings.sendRefDescriptions && !sendAppearanceText) {
+    if (isNaistera && !sendAppearanceText) {
       final block = buildCharacterDescriptionPromptBlock(
         references: references,
         charDescription: charDescription,
@@ -423,11 +430,7 @@ class ImageGenService {
         (references.isNotEmpty || finalPrompt != scene)) {
       finalPrompt = '$referenceNotesNotLettering\n\n$finalPrompt';
     }
-    finalPrompt = withReferenceInstruction(
-      finalPrompt,
-      settings,
-      hasReferences: references.isNotEmpty,
-    );
+    finalPrompt = withReferenceWords(finalPrompt, settings, references);
     // The blocks above label people as {{char}} / {{user}}; an image model
     // has no macro engine, so it gets the names.
     finalPrompt = withParticipantNames(

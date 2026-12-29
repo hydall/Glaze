@@ -1414,7 +1414,7 @@ feature-local adapters to `SyncService`.
   It stays in the scene when the scene counts fewer people than that would make.
   Someone the prompt already describes (`describesPerson`) gets nothing, for any provider
 - `image_appearance_note.dart` — the same appearance text for the model of an ext block that writes an image tag,
-  so that it goes into the prompt once and fits the scene. Nothing is added to such a prompt later (`looksInPrompt`)
+  so that it goes into the prompt once and fits the scene. Nothing is added to such a prompt later (`ImageTagMarkup.markLooks`)
 - Provider adapters: `routmy_image_provider.dart`, `openai_image_provider.dart` (also serves Electron Hub),
   `gemini_image_provider.dart`, `naistera_image_provider.dart`, `openrouter_image_provider.dart`,
   `a1111_image_provider.dart`, `novelai_image_provider.dart`, `comfyui_image_provider.dart`
@@ -1476,9 +1476,11 @@ base negative, and no references (`drawsWithAnimeTags`).
 The aspect ratio of an image tag becomes the exact frame for every model that is
 not tied to fixed sizes (`imageSizeForAspect`); a service that refuses it is
 asked once more for the nearest fixed one, and remembered until the restart.
-NovelAI gets none of the prose written about references for chat-style image
-models (reference and avatar captions, the "copy these appearances"
-instruction) and gets appearance text as bare lines: it reads the prompt as
+The words about reference pictures are not a setting (`withReferenceWords`):
+everyone is named once, next to the picture where the service takes a caption
+with it (`captionsReferences`), else at the start of the prompt, and the model
+is asked to keep face, hair, skin and build while clothing follows the scene.
+NovelAI gets none of that prose and gets appearance text as bare lines: it reads the prompt as
 tags and would draw that text into the image (`providerReadsReferenceText`).
 The same holds for a NovelAI model behind another service
 (`drawsWithNovelAI`). It also draws everything after a `Text:` line, so the
@@ -1491,8 +1493,7 @@ quoted line, a comic page) gets the reference notes in front of it instead of
 behind it, with a line telling the model not to write them
 (`addReferenceNotes`).
 In the sheet all of this is one group: a card for the character and one for the
-persona (`ImagePeopleCards`), the library, the previous pictures and the text
-added to the prompt.
+persona (`ImagePeopleCards`), the library and the previous pictures.
 
 The NovelAI models Naistera resells can be tuned as far as its catalog allows:
 `GET /api/models` lists the range of steps, guidance and CFG rescale and the

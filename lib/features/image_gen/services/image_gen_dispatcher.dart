@@ -519,31 +519,25 @@ class ImageGenDispatcher {
       settings,
       resold,
       prompt,
-      (
-        text,
-        fields,
-      ) => RoutmyImageProvider(baseUrl: settings.routmyMirror.baseUrl).generate(
-        apiKey: settings.routmyApiKey,
-        model: settings.routmyModel,
-        // rout.my sends references without captions — name them in the prompt,
-        // unless the model would draw the labels.
-        prompt: providerReadsReferenceText(settings)
-            ? imagePromptWithReferenceLabels(prompt, references)
-            : text,
-        extraFields: fields,
-        aspectRatio: aspectRatio,
-        imageSize: _resolveSize(
-          override: instructionImageSize,
-          allowed: RoutMyConstants.imageSizes,
-          configured: settings.routmyImageSize,
-          width: settings.routmyCustomWidth,
-          height: settings.routmyCustomHeight,
-        ),
-        quality: settings.routmyQuality,
-        referenceImages: images,
-        supportsReferences: settings.routmySupportsReferences,
-        cancelToken: cancelToken,
-      ),
+      (text, fields) =>
+          RoutmyImageProvider(baseUrl: settings.routmyMirror.baseUrl).generate(
+            apiKey: settings.routmyApiKey,
+            model: settings.routmyModel,
+            prompt: text,
+            extraFields: fields,
+            aspectRatio: aspectRatio,
+            imageSize: _resolveSize(
+              override: instructionImageSize,
+              allowed: RoutMyConstants.imageSizes,
+              configured: settings.routmyImageSize,
+              width: settings.routmyCustomWidth,
+              height: settings.routmyCustomHeight,
+            ),
+            quality: settings.routmyQuality,
+            referenceImages: images,
+            supportsReferences: settings.routmySupportsReferences,
+            cancelToken: cancelToken,
+          ),
     );
   }
 

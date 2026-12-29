@@ -18,11 +18,7 @@ enum _CharacterMode { image, text, off }
 ///
 /// - the character, as a picture or as text (one choice);
 /// - **pictures**: the persona avatar, previous images, the reference library
-///   and, on NovelAI, its Precise Reference settings;
-/// - **text in the prompt**: the reference captions and the "copy these
-///   appearances" instruction. NovelAI reads neither — it takes the pictures
-///   natively and would draw the text — so there the subsection says so
-///   instead of offering switches that do nothing.
+///   and, on NovelAI, its Precise Reference settings.
 ///
 /// Opened from a chat, [people] holds a card for the character and one for the
 /// persona, and the library shows what applies in chats with [charId]. Without
@@ -128,11 +124,6 @@ List<Widget> buildReferencesGroup({
               settings: settings,
               onUpdate: onUpdate,
             ),
-          ..._textItems(
-            context: context,
-            settings: settings,
-            onUpdate: onUpdate,
-          ),
         ],
       ],
     ),
@@ -293,43 +284,5 @@ List<Widget> _libraryItems({
         ),
       ),
     ),
-  ];
-}
-
-/// Text Glaze writes into the prompt about the pictures. Only offered where
-/// the provider reads it ([providerReadsReferenceText]).
-List<Widget> _textItems({
-  required BuildContext context,
-  required ImageGenSettings settings,
-  required ValueChanged<ImageGenSettings> onUpdate,
-}) {
-  if (!providerReadsReferenceText(settings)) {
-    return [
-      MenuSubHeader('imggen_refs_text'.tr()),
-      rows.ImageGenCaption('imggen_refs_text_novelai'.tr()),
-    ];
-  }
-  return [
-    MenuSubHeader('imggen_refs_text'.tr()),
-    rows.ImageGenCaption('imggen_refs_text_desc'.tr()),
-    MenuSwitchItem(
-      label: 'imggen_send_ref_descriptions'.tr(),
-      description: 'imggen_send_ref_descriptions_desc'.tr(),
-      value: settings.sendRefDescriptions,
-      onChanged: (v) => onUpdate(settings.copyWith(sendRefDescriptions: v)),
-    ),
-    MenuSwitchItem(
-      label: 'imggen_ref_instruction'.tr(),
-      description: 'imggen_ref_instruction_desc'.tr(),
-      value: settings.refInstructionEnabled,
-      onChanged: (v) => onUpdate(settings.copyWith(refInstructionEnabled: v)),
-    ),
-    if (settings.refInstructionEnabled)
-      rows.ImageGenTextFieldItem(
-        label: 'imggen_ref_instruction_text'.tr(),
-        value: settings.refInstruction,
-        hint: defaultReferenceInstruction,
-        onChanged: (v) => onUpdate(settings.copyWith(refInstruction: v)),
-      ),
   ];
 }

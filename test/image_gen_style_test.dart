@@ -14,7 +14,10 @@ void main() {
 
   group('negative prompt resolution', () {
     test('appends the active style negative to the provider one', () {
-      const settings = ImageGenSettings(styles: [animeNeg], activeStyleId: 's2');
+      const settings = ImageGenSettings(
+        styles: [animeNeg],
+        activeStyleId: 's2',
+      );
       expect(
         resolveEffectiveNegativePrompt('watermark', settings),
         'watermark, lowres, bad hands',
@@ -22,16 +25,19 @@ void main() {
     });
 
     test('uses the style negative alone when the provider has none', () {
-      const settings = ImageGenSettings(styles: [animeNeg], activeStyleId: 's2');
-      expect(
-        resolveEffectiveNegativePrompt('', settings),
-        'lowres, bad hands',
+      const settings = ImageGenSettings(
+        styles: [animeNeg],
+        activeStyleId: 's2',
       );
+      expect(resolveEffectiveNegativePrompt('', settings), 'lowres, bad hands');
     });
 
     test('leaves the provider negative alone without an active style', () {
       const settings = ImageGenSettings(styles: [animeNeg]);
-      expect(resolveEffectiveNegativePrompt('watermark', settings), 'watermark');
+      expect(
+        resolveEffectiveNegativePrompt('watermark', settings),
+        'watermark',
+      );
     });
   });
 
@@ -86,65 +92,13 @@ void main() {
   });
 
   group('buildFinalGenerationPrompt', () {
-    test('adds matched reference descriptions', () {
-      const settings = ImageGenSettings();
+    test('puts the style in front of the scene', () {
       final prompt = buildFinalGenerationPrompt(
         prompt: 'Zoe waves',
         tagStyle: 'anime',
-        settings: settings,
-        references: const [
-          {
-            'name': 'Zoe',
-            'description': 'red-haired mage',
-            'source': 'additional',
-          },
-        ],
+        settings: const ImageGenSettings(),
       );
-      expect(prompt, startsWith('[STYLE: anime]'));
-      expect(prompt, contains('- Zoe: red-haired mage'));
-    });
-
-    test('descriptions are omitted when the toggle is off', () {
-      const settings = ImageGenSettings(sendRefDescriptions: false);
-      final prompt = buildFinalGenerationPrompt(
-        prompt: 'Zoe waves',
-        tagStyle: '',
-        settings: settings,
-        references: const [
-          {'name': 'Zoe', 'description': 'mage', 'source': 'additional'},
-        ],
-      );
-      expect(prompt, 'Zoe waves');
-    });
-  });
-
-  group('reference instruction', () {
-    test('is prefixed only when references are attached', () {
-      const settings = ImageGenSettings();
-      expect(
-        withReferenceInstruction('a cat', settings, hasReferences: false),
-        'a cat',
-      );
-      expect(
-        withReferenceInstruction('a cat', settings, hasReferences: true),
-        startsWith(defaultReferenceInstruction),
-      );
-    });
-
-    test('can be switched off', () {
-      const settings = ImageGenSettings(refInstructionEnabled: false);
-      expect(
-        withReferenceInstruction('a cat', settings, hasReferences: true),
-        'a cat',
-      );
-    });
-
-    test('a custom instruction replaces the default', () {
-      const settings = ImageGenSettings(refInstruction: 'keep the faces');
-      expect(
-        withReferenceInstruction('a cat', settings, hasReferences: true),
-        'keep the faces\n\na cat',
-      );
+      expect(prompt, '[STYLE: anime]\n\nZoe waves');
     });
   });
 

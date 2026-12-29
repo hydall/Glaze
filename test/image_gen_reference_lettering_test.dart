@@ -115,7 +115,14 @@ void main() {
       final parameters = body['parameters'] as Map<String, dynamic>;
       expect(parameters['director_reference_images'], hasLength(3));
       expect(body['input'], endsWith('Text: Hi, bunny?'));
-      for (final word in ['Alice', 'Bob', 'Zoe', 'mage', 'eference', 'blonde']) {
+      for (final word in [
+        'Alice',
+        'Bob',
+        'Zoe',
+        'mage',
+        'eference',
+        'blonde',
+      ]) {
         expect(text, isNot(contains(word)), reason: word);
       }
     });
@@ -125,18 +132,25 @@ void main() {
     final (_, body) = await sent(gemini);
     final prompt = lastPart(body);
     expect(prompt, endsWith(scene));
-    expect(prompt, contains('- Zoe: red-haired mage'));
+    expect(prompt, startsWith(referenceInstruction));
     expect(prompt, contains(referenceNotesNotLettering));
   });
 
-  test('a scene without lettering keeps the usual order', () async {
-    final (_, body) = await sent(gemini, prompt: 'a walk in the rain');
+  test('everyone is named once, next to their picture', () async {
+    final (text, body) = await sent(gemini, prompt: 'a walk in the rain');
     final prompt = lastPart(body);
     expect(prompt, isNot(contains(referenceNotesNotLettering)));
-    expect(
-      prompt.indexOf('a walk in the rain'),
-      lessThan(prompt.indexOf('- Zoe: red-haired mage')),
-    );
+    expect(prompt, endsWith('a walk in the rain'));
+    for (final caption in [
+      'IMAGE_1: Alice',
+      'IMAGE_2: Bob',
+      'IMAGE_3: Zoe: red-haired mage',
+    ]) {
+      expect(text.split('\n'), contains(caption));
+    }
+    for (final name in ['Alice', 'Bob', 'Zoe']) {
+      expect(name.allMatches(text), hasLength(1), reason: name);
+    }
   });
 
   test('lettering is recognized by its marks', () {

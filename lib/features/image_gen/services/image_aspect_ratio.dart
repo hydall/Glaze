@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import '../image_gen_capabilities.dart';
-import '../image_gen_constants.dart';
 import '../image_gen_models.dart';
 
 /// The ratio the active service is asked for: the one in the image tag, or the
