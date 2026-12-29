@@ -91,6 +91,42 @@ void main() {
     });
   });
 
+  group('RoutmyImageProvider NovelAI contract', () {
+    for (final (ratio, size) in [
+      ('3:4', '896x1152'),
+      ('2:3', '832x1216'),
+      ('16:9', '1344x768'),
+      ('1:1', '1024x1024'),
+      // No frame of its own: the closest one.
+      ('4:5', '896x1152'),
+      ('21:9', '1344x768'),
+    ]) {
+      test('asks for $ratio as a size', () async {
+        final fixture = await createProvider({
+          'data': [
+            {'b64_json': 'AQ=='},
+          ],
+        });
+
+        await fixture.provider.generate(
+          apiKey: 'test-key',
+          model: 'novelai/nai-diffusion-5-full@main',
+          prompt: '1girl, solo',
+          aspectRatio: ratio,
+          imageSize: '4K',
+          quality: 'hd',
+          extraFields: const {'negative_prompt': 'lowres'},
+        );
+        final request = await fixture.request;
+
+        expect(request['size'], size);
+        expect(request['negative_prompt'], 'lowres');
+        expect(request, isNot(contains('image_config')));
+        expect(request, isNot(contains('quality')));
+      });
+    }
+  });
+
   group('RoutmyImageProvider Seedream contract', () {
     test('normalizes 4K to 2K and omits generic quality', () async {
       final fixture = await createProvider({

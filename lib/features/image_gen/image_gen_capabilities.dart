@@ -222,7 +222,8 @@ const _exactSizes = {
   '16:9': '1536x864',
 };
 
-/// The frames SDXL checkpoints were trained on, about one megapixel each.
+/// The frames SDXL checkpoints were trained on, about one megapixel each. Their
+/// sides divide by 64, so NovelAI models draw them too.
 const _sdxlSizes = {
   '1:1': '1024x1024',
   '2:3': '832x1216',
@@ -232,6 +233,12 @@ const _sdxlSizes = {
   '9:16': '768x1344',
   '16:9': '1344x768',
 };
+
+/// The one-megapixel frame of [ratio], or the closest there is, as `WxH`.
+String megapixelSizeFor(String ratio) =>
+    _sdxlSizes[const {'4:5': '3:4', '5:4': '4:3', '21:9': '16:9'}[ratio] ??
+        ratio] ??
+    _sdxlSizes['1:1']!;
 
 /// The `size` to ask [model] for, and the one to fall back to when the service
 /// refuses it. Only DALL·E and the first GPT image models are tied to a few
@@ -430,6 +437,9 @@ int providerMaxReferences(ImageGenSettings settings) {
       if (isRoutmyGeminiModel(settings.routmyModel)) {
         return geminiCapabilities(settings.routmyModel).maxReferences;
       }
+      // The catalog lists that route for NovelAI models as well, but there it
+      // redraws the picture it is given.
+      if (isNovelAIModelId(settings.routmyModel)) return 0;
       return settings.routmySupportsReferences
           ? routmyMaxInjectedReferenceImages
           : 0;
