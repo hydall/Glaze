@@ -186,9 +186,14 @@ class ImageGenSettingsCodec {
     'mode': ?p.mode?.name,
     if (p.appearance.isNotEmpty) 'appearance': p.appearance,
     if (p.tags.isNotEmpty) 'tags': p.tags,
+    'lookForWords': ?p.lookForWords?.name,
+    'lookForTags': ?p.lookForTags?.name,
     'avatar': p.avatar,
     if (p.pictures.isNotEmpty) 'pictures': p.pictures,
   };
+
+  static ImageLook? _look(Object? name) =>
+      ImageLook.values.where((look) => look.name == name).firstOrNull;
 
   static List<ImagePerson> _peopleFromJson(dynamic value) => [
     if (value is List)
@@ -201,6 +206,8 @@ class ImageGenSettingsCodec {
                 .firstOrNull,
             appearance: it['appearance'] as String? ?? '',
             tags: it['tags'] as String? ?? '',
+            lookForWords: _look(it['lookForWords']),
+            lookForTags: _look(it['lookForTags']),
             avatar: castBool(it['avatar'], true),
             pictures: [
               if (it['pictures'] case final List<Object?> paths)

@@ -80,13 +80,44 @@ extension ImageGenPeople on ImageGenSettings {
     return '';
   }
 
-  /// What the active model is told about a person: their [tags] when it reads
-  /// the prompt as tags, their [words] otherwise. One stands in for the other.
-  String appearanceForModel({required String words, required String tags}) {
-    final (first, second) = readsPromptAsTags(this)
-        ? (tags, words)
-        : (words, tags);
-    return first.trim().isNotEmpty ? first.trim() : second.trim();
+  /// Whether [person], described in [words], is sent in words or in tags: as
+  /// the user picked for models like the active one, else what it reads best,
+  /// unless only the other is written.
+  ImageLook lookOf(ImagePerson? person, String words) {
+    final readsTags = readsPromptAsTags(this);
+    final picked = readsTags ? person?.lookForTags : person?.lookForWords;
+    if (picked != null) return picked;
+    final hasWords = words.trim().isNotEmpty;
+    final hasTags = (person?.tags.trim() ?? '').isNotEmpty;
+    return readsTags
+        ? (hasTags || !hasWords ? ImageLook.tags : ImageLook.words)
+        : (hasWords || !hasTags ? ImageLook.words : ImageLook.tags);
+  }
+
+  /// [person] with [look] picked for models like the active one. Their pictures
+  /// go along, unless [keepMode]: under a model that takes none, the choice
+  /// says nothing about them.
+  ImagePerson withLook(
+    ImagePerson person,
+    ImageLook look, {
+    bool keepMode = false,
+  }) {
+    final next = keepMode
+        ? person
+        : person.copyWith(mode: ImagePersonMode.both);
+    return readsPromptAsTags(this)
+        ? next.copyWith(lookForTags: look)
+        : next.copyWith(lookForWords: look);
+  }
+
+  /// What the active model is told about [person], described in [words]. The
+  /// other text stands in for an empty one.
+  String appearanceForModel(ImagePerson? person, String words) {
+    final tags = person?.tags.trim() ?? '';
+    final plain = words.trim();
+    return lookOf(person, words) == ImageLook.tags
+        ? (tags.isNotEmpty ? tags : plain)
+        : (plain.isNotEmpty ? plain : tags);
   }
 
   /// Library entries that apply in a chat with [charId].

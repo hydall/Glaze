@@ -76,6 +76,7 @@ class BlockImageRenderer {
         character: context.character,
         persona: context.persona,
         recentImageContexts: await _recentImageContexts(context),
+        fromBlock: true,
         cancelToken: context.cancelToken,
         captureContext: LlmCaptureContext(
           stage: 'image.generate',

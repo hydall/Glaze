@@ -288,7 +288,11 @@ void main() {
         aniworld,
         'nai-v5-medium-image',
       ).request(tuned, '1girl');
-      expect(medium, {'scale': 5.0, 'negative_prompt': 'hat, blurry'});
+      expect(medium, {
+        'scale': 5.0,
+        'quality_tags': false,
+        'negative_prompt': 'hat, blurry',
+      });
 
       final (_, high) = at(
         aniworld,
@@ -309,11 +313,29 @@ void main() {
       ).request(const ImageGenSettings(), '2girls | red hair | blue hair');
       expect(prompt, '2girls');
       expect(fields, {
+        'quality_tags': false,
         'character_prompts': [
           {'prompt': 'red hair'},
           {'prompt': 'blue hair'},
         ],
       });
+    });
+
+    test('leaves the quality tags of AniworldAI to the user', () {
+      final model = at(aniworld, 'nai-v5-medium-image');
+      expect(
+        model.request(tuned, '1girl, cafe').$1,
+        '1girl, cafe, very aesthetic, masterpiece, no text',
+      );
+      // Someone speaks in a part that is sent apart from the scene.
+      expect(
+        model.request(tuned, '1girl, cafe | girl, Text: Hi').$1,
+        '1girl, cafe, very aesthetic, masterpiece',
+      );
+      expect(
+        model.request(const ImageGenSettings(), '1girl, cafe').$1,
+        '1girl, cafe',
+      );
     });
 
     test(

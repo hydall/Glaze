@@ -1,6 +1,7 @@
 import '../../core/llm/transport/endpoint_normalizer.dart';
 import 'image_gen_models.dart';
 import 'novelai_prompt.dart';
+import 'services/image_prompt_builder.dart';
 import 'services/novelai_characters.dart';
 
 /// What the service behind a NovelAI model lets the user tune, when the model
@@ -11,6 +12,7 @@ class ResoldNovelAI {
     required this.rules,
     required this.takesQualityTags,
     required this.splitsPeople,
+    this.addsQualityTags = false,
   });
 
   /// NovelAI's own id of the model: its tags and presets are looked up by it.
@@ -19,12 +21,16 @@ class ResoldNovelAI {
   /// Null when the service ignores all of it.
   final NaisteraGenerationRules? rules;
 
-  /// Whether the quality tags are left to the user. DDT and AniworldAI add
-  /// them on their side.
+  /// Whether the quality tags are left to the user. DDT always adds its own.
   final bool takesQualityTags;
 
   /// Whether the people of a prompt go in a field of their own.
   final bool splitsPeople;
+
+  /// Whether the service adds quality tags of its own unless told not to. They
+  /// would be there whatever the user picks, `no text` next to a speech bubble
+  /// included.
+  final bool addsQualityTags;
 
   /// AniworldAI refuses a longer character prompt.
   static const _maxCharacterLength = 1500;
@@ -56,8 +62,9 @@ class ResoldNovelAI {
     return ResoldNovelAI._(
       model: model,
       rules: _rules(id, model, aniworld: aniworld),
-      takesQualityTags: !aniworld,
+      takesQualityTags: true,
       splitsPeople: aniworld,
+      addsQualityTags: aniworld,
     );
   }
 
@@ -100,6 +107,8 @@ class ResoldNovelAI {
           ? NaisteraConstants.addSceneTags(
               scene,
               NovelAIConstants.qualityTagsFor(model),
+              // A line may be spoken in a part that is sent apart.
+              lettering: promptAsksForLettering(prompt),
             )
           : scene,
       {
@@ -109,6 +118,7 @@ class ResoldNovelAI {
           scale: config.scale,
           cfgRescale: config.cfgRescale,
         ),
+        if (addsQualityTags) 'quality_tags': false,
         if (negative.isNotEmpty) 'negative_prompt': negative,
         if (apart)
           'character_prompts': [

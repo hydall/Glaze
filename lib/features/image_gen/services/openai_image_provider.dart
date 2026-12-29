@@ -30,9 +30,54 @@ class OpenaiImageProvider {
     required String prompt,
     required String size,
     required String quality,
+    // Asked for once more when the service refuses [size].
+    String? fallbackSize,
     List<String>? referenceImages,
-    // NovelAI's own fields, for a service that resells its models.
-    Map<String, Object> novelAIFields = const {},
+    // Fields the images API does not have but the model takes.
+    Map<String, Object> extraFields = const {},
+    CancelToken? cancelToken,
+  }) async {
+    Future<Uint8List> draw(String size) => _draw(
+      endpoint: endpoint,
+      apiKey: apiKey,
+      model: model,
+      prompt: prompt,
+      size: size,
+      quality: quality,
+      referenceImages: referenceImages,
+      extraFields: extraFields,
+      cancelToken: cancelToken,
+    );
+
+    if (fallbackSize == null || fallbackSize == size) return draw(size);
+    final refused = '$endpoint|$model';
+    if (_fixedSizes.contains(refused)) return draw(fallbackSize);
+    try {
+      return await draw(size);
+    } on DioException catch (e) {
+      final about = RegExp(
+        '\\bsizes?\\b|resolution|dimension|${RegExp.escape(size)}',
+        caseSensitive: false,
+      );
+      if (!isRefusedOver(e, about)) rethrow;
+      final image = await draw(fallbackSize);
+      _fixedSizes.add(refused);
+      return image;
+    }
+  }
+
+  /// Addresses and models that turned out to know only the fixed sizes.
+  static final _fixedSizes = <String>{};
+
+  Future<Uint8List> _draw({
+    required String endpoint,
+    required String apiKey,
+    required String model,
+    required String prompt,
+    required String size,
+    required String quality,
+    required List<String>? referenceImages,
+    required Map<String, Object> extraFields,
     CancelToken? cancelToken,
   }) async {
     final kind = classifyOpenAiImageModel(model);
@@ -64,7 +109,7 @@ class OpenaiImageProvider {
       prompt: prompt,
       size: size,
       quality: quality,
-      novelAIFields: novelAIFields,
+      extraFields: extraFields,
       cancelToken: cancelToken,
     );
   }
@@ -77,7 +122,7 @@ class OpenaiImageProvider {
     required String prompt,
     required String size,
     required String quality,
-    required Map<String, Object> novelAIFields,
+    required Map<String, Object> extraFields,
     CancelToken? cancelToken,
   }) {
     final normalizedQuality = normalizeOpenAiQuality(quality, kind);
@@ -95,7 +140,7 @@ class OpenaiImageProvider {
         // it does understand `moderation`, which dall-e-* does not.
         if (!gptImage) 'response_format': 'b64_json',
         if (gptImage) 'moderation': 'low',
-        ...novelAIFields,
+        ...extraFields,
       },
       cancelToken: cancelToken,
       extract: (json) => _extractImage(json, cancelToken),

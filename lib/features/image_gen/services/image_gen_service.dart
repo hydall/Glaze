@@ -16,6 +16,7 @@ import '../../../core/utils/error_format.dart';
 import '../../../core/utils/id_generator.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
+import '../image_gen_looks.dart';
 import '../image_gen_people.dart';
 import '../novelai_prompt.dart';
 import 'image_gen_dispatcher.dart';
@@ -48,6 +49,9 @@ class ImageGenService {
     CancelToken? cancelToken,
     void Function(String updatedText)? onUpdate,
     void Function(String error)? onError,
+    // The prompts are a block's, so what `ImageTagMarkup.markLooks` left on
+    // them can be trusted.
+    bool fromBlock = false,
     // Which chat and message the pictures belong to. Each picture gets its
     // own call identity on top of it, so the inspector lists it under the
     // chat with its outcome — without it a failed request left no trace.
@@ -105,6 +109,9 @@ class ImageGenService {
       persona: persona,
       recentImageContexts: recentImageContexts,
       cancelToken: cancelToken,
+      describedPeople: fromBlock
+          ? ImageTagMarkup.looksIn(instruction)
+          : const {},
       captureContext: _imageCallContext(captureContext),
     );
 
@@ -145,6 +152,7 @@ class ImageGenService {
     Character? character,
     Persona? persona,
     List<String>? recentImageContexts,
+    Set<String> describedPeople = const {},
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
@@ -169,6 +177,7 @@ class ImageGenService {
         recentImageContexts: recentImageContexts,
         instructionAspectRatio: instruction['aspect_ratio'] as String?,
         instructionImageSize: instruction['image_size'] as String?,
+        describedPeople: describedPeople,
         cancelToken: cancelToken,
         captureContext: captureContext,
       );
@@ -278,6 +287,8 @@ class ImageGenService {
     List<Map<String, String>> pluginReferences = const [],
     String? instructionAspectRatio,
     String? instructionImageSize,
+    // Ids of the people whose saved appearance the prompt was written with.
+    Set<String> describedPeople = const {},
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
@@ -329,27 +340,17 @@ class ImageGenService {
       persona?.id,
       takesImages: takesImages,
     );
-    // Nothing at all about someone the user switched off by name.
-    final charDescription = charPerson?.mode == ImagePersonMode.off
+    // Whoever wrote the prompt may have described them already. A second
+    // description would take weight from the scene and argue with it.
+    bool described(ImagePerson? person, String? name) =>
+        describedPeople.contains(person?.id) ||
+        describesPerson(prompt, name ?? '');
+    final charDescription = described(charPerson, character?.name)
         ? ''
-        : settings.appearanceForModel(
-            words: settings.appearanceOf(
-              character?.name,
-              own: character?.appearance,
-              charId: character?.id,
-            ),
-            tags: charPerson?.tags ?? '',
-          );
-    final userDescription = userPerson?.mode == ImagePersonMode.off
+        : settings.characterLooks(character);
+    final userDescription = described(userPerson, persona?.name)
         ? ''
-        : settings.appearanceForModel(
-            words: settings.appearanceOf(
-              persona?.name,
-              own: userPerson?.appearance,
-              charId: character?.id,
-            ),
-            tags: userPerson?.tags ?? '',
-          );
+        : settings.personaLooks(persona, charId: character?.id);
 
     // NovelAI V4 and later take every person apart from the scene. A service
     // that resells it gets the text the same way only when the prompt itself
@@ -383,11 +384,13 @@ class ImageGenService {
     // NovelAI draws whatever follows a `Text:` line, so for it the appearance
     // joins the scene tags instead of closing the prompt.
     // Tags written for any other model of tags join them just the same.
+    bool isTags(ImagePerson? person, String sent) =>
+        sent.isNotEmpty && sent == person?.tags.trim();
     final plainAppearance =
         providerTakesPlainAppearanceText(settings) ||
         (readsPromptAsTags(settings) &&
-            ((charAsText && (charPerson?.tags.trim() ?? '').isNotEmpty) ||
-                (userAsText && (userPerson?.tags.trim() ?? '').isNotEmpty)));
+            ((charAsText && isTags(charPerson, charDescription)) ||
+                (userAsText && isTags(userPerson, userDescription))));
     String withAppearance(String block) => plainAppearance
         ? addNovelAITags(finalPrompt, block)
         : addReferenceNotes(finalPrompt, block, lettering: lettering);
