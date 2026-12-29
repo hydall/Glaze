@@ -170,6 +170,9 @@ bool isDdtEndpoint(String endpoint) => _isHost(endpoint, 'ddtnew.com');
 /// AniworldAI (https://novelai.api.aniworldai.org).
 bool isAniworldEndpoint(String endpoint) => _isHost(endpoint, 'aniworldai.org');
 
+/// rout.my entered as an address of one's own, either mirror.
+bool isRoutmyEndpoint(String endpoint) => _isHost(endpoint, 'rout.my');
+
 bool _isHost(String endpoint, String domain) {
   final host = Uri.tryParse(EndpointNormalizer.baseUrl(endpoint))?.host ?? '';
   return host == domain || host.endsWith('.$domain');

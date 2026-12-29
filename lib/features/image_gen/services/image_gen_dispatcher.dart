@@ -10,6 +10,7 @@ import '../image_gen_models.dart';
 import '../resold_novelai.dart';
 import 'a1111_image_provider.dart';
 import 'comfyui_image_provider.dart';
+import 'custom_reference_image_provider.dart';
 import 'ddt_novelai_image_provider.dart';
 import 'gemini_image_provider.dart';
 import 'image_aspect_ratio.dart';
@@ -314,6 +315,21 @@ class ImageGenDispatcher {
                 ),
             null,
           );
+    if (references.isNotEmpty && providerMaxReferences(settings) > 0) {
+      return CustomReferenceImageProvider().generate(
+        endpoint: endpoint,
+        apiKey: apiKey,
+        model: model,
+        prompt: prompt,
+        size: size,
+        fallbackSize: fallbackSize,
+        quality: settings.openaiQuality,
+        references: references,
+        aspectRatio: instructionAspectRatio,
+        cancelToken: cancelToken,
+      );
+    }
+
     return _withModelFields(
       settings,
       resold,
