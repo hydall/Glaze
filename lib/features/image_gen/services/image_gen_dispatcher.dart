@@ -334,7 +334,11 @@ class ImageGenDispatcher {
         size: size,
         fallbackSize: fallbackSize,
         quality: settings.openaiQuality,
-        references: references,
+        // The prompt already says who is on which picture
+        // ([withReferenceWords]), whichever way the pictures go.
+        references: [
+          for (final ref in references) {...ref, 'description': ''},
+        ],
         aspectRatio: instructionAspectRatio,
         cancelToken: cancelToken,
       );
