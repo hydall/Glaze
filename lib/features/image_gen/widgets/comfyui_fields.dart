@@ -192,12 +192,9 @@ List<Widget> buildComfyUiModelFields(
       hint: 'masterpiece, best quality',
       onChanged: (v) => update(config.copyWith(promptPrefix: v)),
     ),
-    rows.ImageGenTextFieldItem(
-      label: 'Negative prompt',
+    rows.ImageGenOldNegativeItem(
+      key: const ValueKey('old-negative-comfyui'),
       value: config.negativePrompt,
-      hint: 'lowres, bad anatomy',
-      clearable: true,
-      maxLines: 6,
       onChanged: (v) => update(config.copyWith(negativePrompt: v)),
     ),
   ];

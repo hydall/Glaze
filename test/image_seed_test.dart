@@ -69,6 +69,19 @@ void main() {
     expect(sent, [42, 42]);
   });
 
+  test('AniworldAI draws one for a NovelAI model', () {
+    const settings = ImageGenSettings(customModel: 'nai-v5-medium-image');
+    const url = 'https://novelai.api.aniworldai.org/v1';
+    expect(
+      imageSeedOf(
+        withDrawnSeed(settings, chatEndpoint: url),
+        chatEndpoint: url,
+      ),
+      greaterThanOrEqualTo(0),
+    );
+    expect(imageSeedOf(settings, chatEndpoint: 'https://a.example'), isNull);
+  });
+
   test('every service with a seed draws one, the others have none', () {
     for (final type in ImageGenApiType.values) {
       final seed = imageSeedOf(withDrawnSeed(ImageGenSettings(apiType: type)));

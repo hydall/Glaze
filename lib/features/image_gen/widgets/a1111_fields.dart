@@ -10,8 +10,7 @@ import 'rows.dart' as rows;
 ///
 /// Ported from https://github.com/0xl0cal/sillyimages (`src/providers.js`,
 /// `A1111Provider`). Local Stable Diffusion backends want a tag-style prompt,
-/// so the tag prefix and negative prompt below take the place of the style
-/// block used by the hosted providers.
+/// so the tag prefix below goes in front of the active style.
 List<Widget> buildA1111ModelFields(
   ImageGenSettings s, {
   required bool isFetching,
@@ -127,12 +126,9 @@ List<Widget> buildA1111ModelFields(
       hint: 'masterpiece, best quality',
       onChanged: (v) => update(config.copyWith(promptPrefix: v)),
     ),
-    rows.ImageGenTextFieldItem(
-      label: 'Negative prompt',
+    rows.ImageGenOldNegativeItem(
+      key: const ValueKey('old-negative-a1111'),
       value: config.negativePrompt,
-      hint: 'lowres, bad anatomy',
-      clearable: true,
-      maxLines: 6,
       onChanged: (v) => update(config.copyWith(negativePrompt: v)),
     ),
     rows.ImageGenTextFieldItem(
