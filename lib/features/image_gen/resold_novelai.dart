@@ -9,12 +9,19 @@ import 'services/novelai_characters.dart';
 /// is picked under OpenAI or rout.my rather than under NovelAI itself.
 class ResoldNovelAI {
   const ResoldNovelAI._({
+    this.takesSeed = false,
+    this.takesNoiseAndVariety = false,
     required this.model,
     required this.rules,
     required this.takesQualityTags,
     required this.splitsPeople,
     this.addsQualityTags = false,
   });
+
+  final bool takesSeed;
+
+  /// The noise schedule and Variety+: refused for V5.
+  final bool takesNoiseAndVariety;
 
   /// NovelAI's own id of the model: its tags and presets are looked up by it.
   final String model;
@@ -61,6 +68,8 @@ class ResoldNovelAI {
     }
     final aniworld = isAniworldEndpoint(endpoint);
     return ResoldNovelAI._(
+      takesSeed: aniworld,
+      takesNoiseAndVariety: aniworld && !NovelAIConstants.isV5(model),
       model: model,
       rules: _rules(id, model, aniworld: aniworld),
       takesQualityTags: true,
@@ -125,6 +134,11 @@ class ResoldNovelAI {
           'character_prompts': [
             for (final text in split.characters) {'prompt': text},
           ],
+        if (takesSeed && config.seed >= 0) 'seed': config.seed,
+        if (takesNoiseAndVariety &&
+            NovelAIConstants.noiseSchedules.contains(config.noiseSchedule))
+          'noise_schedule': config.noiseSchedule,
+        if (takesNoiseAndVariety && config.varietyBoost) 'variety_boost': true,
       },
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/db/repositories/info_blocks_repository.dart';
 import '../../../../core/utils/id_generator.dart';
+import '../../../../shared/widgets/glaze_toast.dart';
 import '../../models/block_config.dart';
 import '../../models/block_run_status.dart';
 import '../../models/info_block.dart';
@@ -39,6 +40,7 @@ class PreparedBlockRun {
     required this.placeholderId,
     required this.placeholder,
     this.previousContent = '',
+    this.previousResult,
   });
 
   final String placeholderId;
@@ -46,6 +48,9 @@ class PreparedBlockRun {
 
   /// The reused row's content before it was cleared; empty for a new row.
   final String previousContent;
+
+  /// The reused row as it was, when it held a finished result.
+  final InfoBlock? previousResult;
 }
 
 class BlockStatusTracker {
@@ -92,6 +97,14 @@ class BlockStatusTracker {
     required BlockContext context,
     required String errorMessage,
   }) async {
+    if (context.previousResult case final previous?) {
+      GlazeToast.showWithoutContext(
+        '${context.blockConfig.name}: $errorMessage',
+        isError: true,
+        duration: 4000,
+      );
+      return restore(context.charId, previous);
+    }
     return markErrorForPlaceholder(
       charId: context.charId,
       sessionId: context.sessionId,
@@ -100,6 +113,24 @@ class BlockStatusTracker {
       placeholder: context.placeholder,
       errorMessage: errorMessage,
     );
+  }
+
+  /// Puts back the result a failed or stopped run has cleared: the pictures in
+  /// it would be lost with it.
+  Future<InfoBlock> restore(String charId, InfoBlock previous) async {
+    await repo.updateContent(previous.id, previous.content);
+    await repo.updateStatus(previous.id, previous.status);
+    ref
+        .read(infoBlocksProvider(previous.sessionId).notifier)
+        .addOrReplace(previous);
+    refreshPanelForMessage(
+      charId,
+      previous.sessionId,
+      previous.messageId,
+      previous.swipeId,
+      previous.agentSwipeId,
+    );
+    return previous;
   }
 
   Future<InfoBlock> markErrorForPlaceholder({
@@ -219,6 +250,12 @@ class BlockStatusTracker {
       placeholderId: reuseBlockId,
       placeholder: placeholder,
       previousContent: row?.content ?? '',
+      previousResult:
+          row != null &&
+              row.content.isNotEmpty &&
+              row.status == BlockRunStatus.done
+          ? row
+          : null,
     );
   }
 

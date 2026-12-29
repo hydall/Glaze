@@ -444,6 +444,9 @@ class ImageGenSettingsCodec {
     'cfgRescale': s.cfgRescale,
     'ucPreset': s.ucPreset,
     'qualityTags': s.qualityTags,
+    'seed': s.seed,
+    'noiseSchedule': s.noiseSchedule,
+    'varietyBoost': s.varietyBoost,
   };
 
   static NaisteraGenerationSettings _naisteraGenerationFromJson(dynamic value) {
@@ -458,6 +461,9 @@ class ImageGenSettingsCodec {
       cfgRescale: number('cfgRescale')?.toDouble(),
       ucPreset: text('ucPreset', NovelAIConstants.ucPresetNone),
       qualityTags: castBool(value['qualityTags'], false),
+      seed: number('seed')?.round() ?? -1,
+      noiseSchedule: text('noiseSchedule', ''),
+      varietyBoost: castBool(value['varietyBoost'], false),
     );
   }
 

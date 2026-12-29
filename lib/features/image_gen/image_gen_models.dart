@@ -103,6 +103,11 @@ abstract class NaisteraGenerationSettings with _$NaisteraGenerationSettings {
     /// NovelAI undesired-content preset put in front of the negative prompt.
     @Default(NovelAIConstants.ucPresetNone) String ucPreset,
     @Default(false) bool qualityTags,
+
+    /// Taken by AniworldAI only. An empty schedule leaves it to the service.
+    @Default(-1) int seed,
+    @Default('') String noiseSchedule,
+    @Default(false) bool varietyBoost,
   }) = _NaisteraGenerationSettings;
 }
 
