@@ -7,6 +7,7 @@ import '../../../../core/models/persona.dart';
 import '../../../../core/llm/prompt/main_model_context_snapshot.dart';
 import '../../../../core/utils/error_format.dart';
 import '../../models/block_config.dart';
+import '../../models/block_run_status.dart';
 import '../../models/extension_preset.dart';
 import '../../models/info_block.dart';
 import 'block_context.dart';
@@ -55,15 +56,18 @@ class SingleBlockRunner {
     final placeholderId = prepared.placeholderId;
     final placeholder = prepared.placeholder;
 
-    if (cancelToken.isCancelled) {
-      return statusTracker.markStoppedForPlaceholder(
+    Future<InfoBlock> stop() => switch (prepared.previousResult) {
+      final previous? => statusTracker.restore(charId, previous),
+      null => statusTracker.markStoppedForPlaceholder(
         charId: charId,
         sessionId: sessionId,
         messageId: messageId,
         placeholderId: placeholderId,
         placeholder: placeholder,
-      );
-    }
+      ),
+    };
+
+    if (cancelToken.isCancelled) return stop();
 
     refreshPanelForMessage(charId, sessionId, messageId, swipeId, agentSwipeId);
 
@@ -85,38 +89,23 @@ class SingleBlockRunner {
       mainModelContextSnapshot: mainModelContextSnapshot,
       group: group,
       previousContent: prepared.previousContent,
+      previousResult: prepared.previousResult,
     );
 
     try {
       final result = await handlerFor(blockConfig.type).handle(context);
-      if (cancelToken.isCancelled && result == null) {
-        return statusTracker.markStoppedForPlaceholder(
-          charId: charId,
-          sessionId: sessionId,
-          messageId: messageId,
-          placeholderId: placeholderId,
-          placeholder: placeholder,
-        );
-      }
-      return result;
+      // The handlers settle a stopped run themselves, with nothing in it.
+      final cleared =
+          result == null ||
+          (result.status == BlockRunStatus.stopped &&
+              prepared.previousResult != null);
+      return cancelToken.isCancelled && cleared ? stop() : result;
     } catch (e) {
-      if (!cancelToken.isCancelled) {
-        debugPrint('[ExtPostGen] Error in block "${blockConfig.name}": $e');
-        return statusTracker.markErrorForPlaceholder(
-          charId: charId,
-          sessionId: sessionId,
-          messageId: messageId,
-          placeholderId: placeholderId,
-          placeholder: placeholder,
-          errorMessage: formatError(e),
-        );
-      }
-      return statusTracker.markStoppedForPlaceholder(
-        charId: charId,
-        sessionId: sessionId,
-        messageId: messageId,
-        placeholderId: placeholderId,
-        placeholder: placeholder,
+      if (cancelToken.isCancelled) return stop();
+      debugPrint('[ExtPostGen] Error in block "${blockConfig.name}": $e');
+      return statusTracker.markError(
+        context: context,
+        errorMessage: formatError(e),
       );
     }
   }

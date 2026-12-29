@@ -1408,6 +1408,8 @@
   "imggen_tag_hint": "AI must include tags to trigger generation:",
   "imggen_disabled": "Image generation disabled",
   "imggen_enable_btn": "Enable and generate",
+  "imggen_new_prompt": "New prompt and picture",
+  "imggen_new_prompt_desc": "The block reads the scene again, writes another prompt and draws it",
   "imggen_find_on_disk": "Find on disk",
   "imggen_status_on": "On",
   "imggen_status_off": "Off",
