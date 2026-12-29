@@ -127,9 +127,8 @@ abstract class XaiImageSettings with _$XaiImageSettings {
 /// One entry of the shared reference library: an image plus the trigger names
 /// that pull it into a prompt.
 ///
-/// [name] is a comma-separated alias list. [description] is sent to the
-/// provider next to the image when `sendRefDescriptions` is on, so the model
-/// knows *who* the picture shows. [novelaiType] is the NovelAI Precise
+/// [name] is a comma-separated alias list. [description] is sent along
+/// with the name, next to the image or in the prompt, so the model knows *who* the picture shows. [novelaiType] is the NovelAI Precise
 /// Reference type of this entry; empty follows the provider setting.
 @freezed
 abstract class ReferenceImage with _$ReferenceImage {
@@ -591,9 +590,6 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     @Default(false) bool sendUserAvatar,
     @Default([]) List<ReferenceImage> references,
     @Default([]) List<ImagePerson> people,
-    @Default(true) bool sendRefDescriptions,
-    @Default(true) bool refInstructionEnabled,
-    @Default('') String refInstruction,
     @Default(false) bool imageContextEnabled,
     @Default(1) int imageContextCount,
     // Style library. An empty [activeStyleId] means "no style" — the style
@@ -603,14 +599,6 @@ abstract class ImageGenSettings with _$ImageGenSettings {
   }) = _ImageGenSettings;
 
   const ImageGenSettings._();
-
-  /// Effective critical instruction sent with reference images, or an empty
-  /// string when the user switched it off.
-  String get effectiveRefInstruction {
-    if (!refInstructionEnabled) return '';
-    final raw = refInstruction.trim();
-    return raw.isEmpty ? defaultReferenceInstruction : raw;
-  }
 
   /// Whether the character avatar is attached as a reference image.
   bool get sendsCharAvatarImage =>

@@ -27,13 +27,12 @@ const maxPicturesPerPerson = 3;
 /// fields; the request then carries `{width}x{height}`.
 const customImageSizeOption = 'Custom';
 
-/// Default critical instruction prefixed to a prompt whenever at least one
-/// reference image is sent. Editable and switchable off in settings.
-const defaultReferenceInstruction =
-    '[CRITICAL: The reference image(s) above show the EXACT appearance of the '
-    'character(s). You MUST precisely copy their: face structure, eye color, '
-    'hair color and style, skin tone, body type, clothing, and all distinctive '
-    'features. Do not deviate from the reference appearances.]';
+/// Goes in front of a prompt whenever a reference picture is sent.
+const referenceInstruction =
+    "[The reference images show what these people and things look like. Copy "
+    "each person's face, eyes, hair, skin tone and build exactly. Clothing, "
+    "pose and expression follow the scene. Use a reference only when what it "
+    "shows is in the picture.]";
 
 /// Which rout.my host the single rout.my provider talks to. Both mirrors serve
 /// the same API and catalog; the RU host is offered as an option, with the
@@ -235,10 +234,7 @@ class NaisteraConstants {
       ? 'nai-diffusion-4-5-full'
       : 'nai-diffusion-5-full';
 
-  static final _sceneEnd = RegExp(
-    r'\\?\||\btext\s*:',
-    caseSensitive: false,
-  );
+  static final _sceneEnd = RegExp(r'\\?\||\btext\s*:', caseSensitive: false);
 
   /// Adds NovelAI's quality tags to the scene, ahead of the character lines
   /// (`\| ...`) and of a `Text:` line: NovelAI draws whatever follows that one.
@@ -515,7 +511,8 @@ class NovelAIConstants {
     'nai-diffusion-4-full': 'no text, best quality, very aesthetic, absurdres',
     'nai-diffusion-4-curated-preview':
         'rating:general, best quality, very aesthetic, absurdres',
-    'nai-diffusion-3': 'best quality, amazing quality, very aesthetic, absurdres',
+    'nai-diffusion-3':
+        'best quality, amazing quality, very aesthetic, absurdres',
     'nai-diffusion-furry-3': '{best quality}, {amazing quality}',
   };
 

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_models.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_prompt_builder.dart';
 import 'package:glaze_flutter/features/image_gen/widgets/reference_library_section.dart';
+import 'package:glaze_flutter/features/image_gen/widgets/rows.dart';
 
 /// NovelAI reads the prompt as tags and takes its references natively, so the
 /// prose Glaze writes about references for chat-style image models must not
@@ -11,44 +12,82 @@ import 'package:glaze_flutter/features/image_gen/widgets/reference_library_secti
 /// the image.
 const _refs = [
   {'source': 'char', 'name': 'Hope', 'description': 'Hope'},
-  {'source': 'additional', 'name': 'Zoe', 'description': 'red-haired mage'},
+  {'source': 'additional', 'name': 'Zoe', 'description': 'red-haired\nmage'},
+  {'source': 'context', 'name': 'context', 'description': ''},
 ];
 
 void main() {
   group('reference text in the prompt', () {
-    test('a chat-style model gets the captions and the instruction', () {
-      const settings = ImageGenSettings(apiType: ImageGenApiType.gemini);
-      final prompt = withReferenceInstruction(
-        buildFinalGenerationPrompt(
-          prompt: 'two people talk',
-          tagStyle: null,
-          settings: settings,
-          references: _refs,
+    test('a service with bare pictures is told who is on which', () {
+      for (final settings in const [
+        ImageGenSettings(
+          apiType: ImageGenApiType.openai,
+          customModel: 'gpt-image-2',
         ),
-        settings,
-        hasReferences: true,
+        ImageGenSettings(
+          apiType: ImageGenApiType.routmy,
+          routmyModel: 'openai/gpt-image-2',
+        ),
+        ImageGenSettings(apiType: ImageGenApiType.xai),
+      ]) {
+        expect(
+          withReferenceWords('two people talk', settings, _refs),
+          'Reference image 1 shows "Hope". '
+          'Reference image 2 shows "Zoe": red-haired mage.\n\n'
+          '$referenceInstruction\n\ntwo people talk',
+        );
+      }
+    });
+
+    test('Electron Hub is told only about the picture it gets', () {
+      final prompt = withReferenceWords(
+        'two people talk',
+        const ImageGenSettings(apiType: ImageGenApiType.electronhub),
+        _refs,
       );
 
-      expect(prompt, contains('Character reference descriptions'));
-      expect(prompt, contains('Reference descriptions'));
-      expect(prompt, startsWith('[CRITICAL'));
+      expect(prompt, contains('"Hope"'));
+      expect(prompt, isNot(contains('Zoe')));
+    });
+
+    test('a service that captions its pictures is not told twice', () {
+      for (final settings in const [
+        ImageGenSettings(apiType: ImageGenApiType.gemini),
+        ImageGenSettings(apiType: ImageGenApiType.openrouter),
+        ImageGenSettings(apiType: ImageGenApiType.naistera),
+        ImageGenSettings(
+          apiType: ImageGenApiType.routmy,
+          routmyModel: 'google/gemini-3.1-flash-image-preview',
+        ),
+      ]) {
+        expect(
+          withReferenceWords('two people talk', settings, _refs),
+          '$referenceInstruction\n\ntwo people talk',
+        );
+      }
+    });
+
+    test('a caption carries the name and what is known about it', () {
+      expect(referenceCaption(_refs[0]), 'Hope');
+      expect(referenceCaption(_refs[1]), 'Zoe: red-haired mage');
+      expect(referenceCaption(const {'description': 'a hat'}), 'a hat');
+    });
+
+    test('clothing is left to the scene', () {
+      expect(referenceInstruction, contains('Clothing, pose and expression'));
+    });
+
+    test('nothing is added without pictures', () {
+      const settings = ImageGenSettings(apiType: ImageGenApiType.gemini);
+      expect(withReferenceWords('a cat', settings, const []), 'a cat');
     });
 
     test('NovelAI gets the prompt alone', () {
       const settings = ImageGenSettings(apiType: ImageGenApiType.novelai);
-      final prompt = withReferenceInstruction(
-        buildFinalGenerationPrompt(
-          prompt: 'two people talk',
-          tagStyle: null,
-          settings: settings,
-          references: _refs,
-          wrapStyle: false,
-        ),
-        settings,
-        hasReferences: true,
+      expect(
+        withReferenceWords('two people talk', settings, _refs),
+        'two people talk',
       );
-
-      expect(prompt, 'two people talk');
     });
 
     test('appearance text goes as bare lines when asked', () {
@@ -98,31 +137,14 @@ void main() {
       );
     }
 
-    testWidgets('splits pictures from prompt text', (tester) async {
-      await pump(
-        tester,
-        const ImageGenSettings(apiType: ImageGenApiType.gemini),
-      );
+    testWidgets('asks nothing about the words in the prompt', (tester) async {
+      for (final type in [ImageGenApiType.gemini, ImageGenApiType.novelai]) {
+        await pump(tester, ImageGenSettings(apiType: type));
 
-      expect(find.text('imggen_send_user_avatar'), findsOneWidget);
-      expect(find.text('imggen_refs_text'), findsOneWidget);
-      expect(find.text('imggen_send_ref_descriptions'), findsOneWidget);
-      expect(find.text('imggen_ref_instruction'), findsOneWidget);
-      expect(find.text('imggen_refs_text_novelai'), findsNothing);
-    });
-
-    testWidgets('NovelAI explains instead of offering text switches', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        const ImageGenSettings(apiType: ImageGenApiType.novelai),
-      );
-
-      expect(find.text('imggen_refs_text_novelai'), findsOneWidget);
-      expect(find.text('imggen_send_ref_descriptions'), findsNothing);
-      expect(find.text('imggen_ref_instruction'), findsNothing);
-      expect(find.text('imggen_nai_ref_title'), findsOneWidget);
+        expect(find.text('imggen_send_user_avatar'), findsOneWidget);
+        expect(find.text('imggen_image_context_enabled'), findsOneWidget);
+        expect(find.byType(ImageGenTextFieldItem), findsNothing);
+      }
     });
 
     testWidgets('a model without pictures offers the character as text only', (

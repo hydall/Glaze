@@ -325,13 +325,24 @@ bool drawsWithNovelAI(ImageGenSettings settings) => switch (settings.apiType) {
 };
 
 /// Whether the active provider reads the prose Glaze writes about references:
-/// the reference and avatar descriptions and the "copy these appearances"
+/// who is on which picture and the "copy these appearances"
 /// instruction. Chat-style image models need it to tell who is in which
 /// picture. NovelAI takes its references natively (Precise Reference) and
 /// reads the prompt as tags, so that text only gets drawn into the image.
 /// Anime checkpoints read tags too.
 bool providerReadsReferenceText(ImageGenSettings settings) =>
     !drawsWithNovelAI(settings) && !drawsWithAnimeTags(settings);
+
+/// Whether the service takes a caption along with each reference picture. The
+/// others get bare pictures, so the prompt has to say who is on which.
+bool captionsReferences(ImageGenSettings settings) =>
+    switch (settings.apiType) {
+      ImageGenApiType.naistera ||
+      ImageGenApiType.gemini ||
+      ImageGenApiType.openrouter => true,
+      ImageGenApiType.routmy => isRoutmyGeminiModel(settings.routmyModel),
+      _ => false,
+    };
 
 /// Whether character appearance text goes into the prompt as bare lines
 /// instead of a "Character descriptions:" block — for NovelAI, which would

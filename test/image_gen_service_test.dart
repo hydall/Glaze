@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_gen_service.dart';
-import 'package:glaze_flutter/features/image_gen/services/image_prompt_builder.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_tag_markup.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_models.dart';
 import 'package:glaze_flutter/core/services/image_storage_service.dart';
@@ -64,9 +63,7 @@ void main() {
         isFalse,
       );
       expect(
-        ImageTagMarkup.hasImageGenTags(
-          '<THINK>maybe [IMG:GEN]</THINK> body',
-        ),
+        ImageTagMarkup.hasImageGenTags('<THINK>maybe [IMG:GEN]</THINK> body'),
         isFalse,
       );
     });
@@ -199,7 +196,7 @@ void main() {
       expect(
         result,
         'Hello <img data-iig-instruction=\'{"prompt":"test"}\' '
-            'src="/path/to/image.png">',
+        'src="/path/to/image.png">',
       );
       expect(result, isNot(contains('[IMG:GEN')));
       expect(result, isNot(contains('[IMG:RESULT')));
@@ -283,11 +280,7 @@ void main() {
           """[IMG:GEN:{"prompt":"three"}]""";
 
       final instructions = ImageTagMarkup.extractImageGenInstructions(text);
-      expect(instructions.map((i) => i['prompt']), [
-        'one',
-        'two',
-        'three',
-      ]);
+      expect(instructions.map((i) => i['prompt']), ['one', 'two', 'three']);
       expect(ImageTagMarkup.pendingImageGenTagCount(text), 3);
     });
   });
@@ -366,7 +359,10 @@ void main() {
       final result = ImageTagMarkup.resetErrorTags(
         '[IMG:RESULT:/path/to/img.png|{"prompt":"scene"}]',
       );
-      expect(result, contains('[IMG:GEN:@/path/to/img.png|{"prompt":"scene"}]'));
+      expect(
+        result,
+        contains('[IMG:GEN:@/path/to/img.png|{"prompt":"scene"}]'),
+      );
       expect(result, isNot(contains('[IMG:RESULT')));
     });
 
@@ -408,19 +404,6 @@ void main() {
       );
       final prompt = style.isNotEmpty ? '$style, $cleanPrompt' : cleanPrompt;
       expect(prompt, 'cinematic manga, A group walks');
-    });
-
-    test('labels rout.my references by their transmitted order', () {
-      final prompt = imagePromptWithReferenceLabels('Danvi drives.', [
-        {'name': 'Lucy', 'image': 'first'},
-        {'name': 'Danvi', 'image': 'second'},
-        {'name': 'context', 'image': 'third'},
-      ]);
-
-      expect(prompt, contains('Reference image 1 shows "Lucy".'));
-      expect(prompt, contains('Reference image 2 shows "Danvi".'));
-      expect(prompt, isNot(contains('shows "context"')));
-      expect(prompt, endsWith('Danvi drives.'));
     });
   });
 

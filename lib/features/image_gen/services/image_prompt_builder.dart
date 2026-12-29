@@ -102,39 +102,6 @@ String naisteraNegativePrompt(ImageGenSettings settings) {
   );
 }
 
-/// Text block describing every matched library reference, so the model can
-/// keep characters and items visually consistent.
-String buildReferenceDescriptionsBlock(List<Map<String, String>> references) {
-  final items = <String>[];
-  for (final ref in references) {
-    if (ref['source'] != 'additional') continue;
-    final name = (ref['name'] ?? '').trim();
-    final description = (ref['description'] ?? '').trim();
-    final line = name.isNotEmpty && description.isNotEmpty
-        ? '$name: $description'
-        : (description.isNotEmpty ? description : name);
-    if (line.isNotEmpty) items.add('- $line');
-  }
-  if (items.isEmpty) return '';
-  return 'Reference descriptions (use these to keep characters and items '
-      'visually consistent):\n${items.join('\n')}';
-}
-
-/// Text block describing the character / persona avatars that are being sent.
-String buildAvatarDescriptionsBlock(List<Map<String, String>> references) {
-  final lines = <String>[];
-  for (var i = 0; i < references.length; i++) {
-    final source = references[i]['source'];
-    if (source != 'char' && source != 'user') continue;
-    final description = (references[i]['description'] ?? '').trim();
-    if (description.isEmpty) continue;
-    final label = source == 'char' ? '{{char}} avatar' : '{{user}} avatar';
-    lines.add('- Reference ${i + 1} ($label): $description');
-  }
-  if (lines.isEmpty) return '';
-  return 'Character reference descriptions:\n${lines.join('\n')}';
-}
-
 /// Appearance descriptions of {{char}} / {{user}} as a prompt block.
 ///
 /// Only those whose avatar is *not* among [references] are described: the ones
@@ -241,10 +208,7 @@ String negativePromptLine(ImageGenSettings settings) {
   return items.isEmpty ? '' : 'Avoid: ${items.join(', ')}';
 }
 
-/// Assembles style block + prompt + reference descriptions + what to avoid.
-/// The descriptions
-/// are left out for a provider that would draw them
-/// ([providerReadsReferenceText]).
+/// Assembles style block + prompt + what to avoid.
 /// [wrapStyle] false keeps the style as a plain prefix — see
 /// [injectPlainStyle]. A local Stable Diffusion backend always gets it so, and
 /// an anime checkpoint gets it among its tags ([animeTagPrompt]).
@@ -252,31 +216,18 @@ String buildFinalGenerationPrompt({
   required String prompt,
   required String? tagStyle,
   required ImageGenSettings settings,
-  List<Map<String, String>> references = const [],
   bool wrapStyle = true,
 }) {
   final style = resolveEffectiveStyle(tagStyle, settings);
   final lettering = promptAsksForLettering(prompt);
   // Without a library style the one written into the prompt is unwrapped.
-  var fullPrompt = drawsWithAnimeTags(settings)
+  final fullPrompt = drawsWithAnimeTags(settings)
       ? style.isEmpty
             ? animeTagPrompt(injectPlainStyle(prompt, ''), '')
             : animeTagPrompt(prompt.replaceAll(_styleBlockRegex, ''), style)
       : wrapStyle && !isLocalDiffusion(settings.apiType)
       ? injectStyleBlock(prompt, style)
       : injectPlainStyle(prompt, style);
-  if (settings.sendRefDescriptions && providerReadsReferenceText(settings)) {
-    fullPrompt = addReferenceNotes(
-      fullPrompt,
-      buildReferenceDescriptionsBlock(references),
-      lettering: lettering,
-    );
-    fullPrompt = addReferenceNotes(
-      fullPrompt,
-      buildAvatarDescriptionsBlock(references),
-      lettering: lettering,
-    );
-  }
   return addReferenceNotes(
     fullPrompt,
     negativePromptLine(settings),
@@ -284,40 +235,55 @@ String buildFinalGenerationPrompt({
   );
 }
 
-/// Prefixes the critical "copy these appearances" instruction when at least
-/// one reference image is attached, the instruction is enabled and the
-/// provider reads it ([providerReadsReferenceText]).
-String withReferenceInstruction(
+/// Puts the words about the attached [references] in front of [prompt], for a
+/// provider that reads them ([providerReadsReferenceText]).
+///
+/// Everyone is named once: next to the picture where the service takes a
+/// caption with it ([captionsReferences]), else here.
+String withReferenceWords(
   String prompt,
-  ImageGenSettings settings, {
-  required bool hasReferences,
-}) {
-  if (!hasReferences || !providerReadsReferenceText(settings)) return prompt;
-  final instruction = settings.effectiveRefInstruction;
-  if (instruction.isEmpty) return prompt;
-  return '$instruction\n\n$prompt';
-}
-
-/// Positional reference labels for rout.my, which sends every reference as a
-/// bare image without a per-image caption: the prompt has to state which
-/// picture is whom before the scene description.
-String imagePromptWithReferenceLabels(
-  String prompt,
+  ImageGenSettings settings,
   List<Map<String, String>> references,
 ) {
-  if (references.isEmpty) return prompt;
-  final labels = <String>[];
-  for (var i = 0; i < references.length; i++) {
-    final rawName = references[i]['name']?.trim() ?? '';
-    if (rawName.isEmpty || rawName == 'context') continue;
-    final name = rawName
-        .replaceAll(RegExp(r'[\r\n\t]+'), ' ')
-        .replaceAll('"', "'");
-    labels.add('Reference image ${i + 1} shows "$name".');
+  if (references.isEmpty || !providerReadsReferenceText(settings)) {
+    return prompt;
   }
-  if (labels.isEmpty) return prompt;
-  return '${labels.join(' ')} Preserve these exact identities and assign each '
-      'person the role and position stated in the prompt.\n\n$prompt';
+  final labels = captionsReferences(settings)
+      ? ''
+      : referenceLabels([
+          // Electron Hub's /v1/images/edits takes a single image.
+          ...settings.apiType == ImageGenApiType.electronhub
+              ? references.take(1)
+              : references,
+        ]);
+  return [
+    if (labels.isNotEmpty) labels,
+    referenceInstruction,
+    prompt,
+  ].join('\n\n');
+}
+
+/// `Reference image 1 shows "Zoe": red-haired mage.` for each of [references],
+/// in the order they are sent. A previous picture has no name to give.
+String referenceLabels(List<Map<String, String>> references) => [
+  for (final (i, ref) in references.indexed)
+    if (ref['source'] != 'context')
+      if (referenceCaption(ref, quoted: true) case final caption
+          when caption.isNotEmpty)
+        'Reference image ${i + 1} shows $caption.',
+].join(' ');
+
+/// `Zoe: red-haired mage`, or whichever of the two there is.
+String referenceCaption(Map<String, String> ref, {bool quoted = false}) {
+  String line(String? text) =>
+      (text ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  final name = line(ref['name']);
+  final description = line(ref['description']);
+  final shownName = quoted && name.isNotEmpty
+      ? '"${name.replaceAll('"', "'")}"'
+      : name;
+  if (description.isEmpty || description == name) return shownName;
+  return name.isEmpty ? description : '$shownName: $description';
 }
 
 /// `Reference 1: red-haired mage` — inline label for chat-completion providers.

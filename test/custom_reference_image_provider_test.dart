@@ -97,11 +97,13 @@ void main() {
     final body = jsonDecode(asked.single.$2) as Map;
     expect(body['generationConfig']['imageConfig'], {'aspectRatio': '3:4'});
     final parts = body['contents'][0]['parts'] as List;
-    expect(parts[0]['text'], 'IMAGE_1: Zoe');
-    expect(parts[1]['inlineData'], {
-      'mimeType': 'image/jpeg',
-      'data': _picture,
-    });
+    // The prompt names who is on which picture, so no caption repeats it.
+    expect(parts, [
+      {
+        'inlineData': {'mimeType': 'image/jpeg', 'data': _picture},
+      },
+      {'text': 'Zoe waves'},
+    ]);
   });
 
   test('goes to the chat when there is no Gemini address', () async {
