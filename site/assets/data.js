@@ -9,20 +9,21 @@ window.GLAZE = {
 
   // Shown until the GitHub API answers (or when it is rate-limited).
   fallbackRelease: {
-    tag: 'v26.12.11',
-    date: '2026-12-23',
+    tag: 'v26.12.12',
+    date: '2026-12-29',
     assets: [
-      { name: 'v26.12.11-arm64-v8a.apk', size: 50525464 },
-      { name: 'v26.12.11-armeabi-v7a.apk', size: 49979794 },
-      { name: 'v26.12.11-linux.pkg.tar.zst', size: 26238803 },
-      { name: 'v26.12.11-linux.tar.zst', size: 25131227 },
-      { name: 'v26.12.11-windows-setup.exe', size: 42207871 },
-      { name: 'v26.12.11-windows.zip', size: 29809773 },
-      { name: 'v26.12.11.apk', size: 92282145 },
+      { name: 'v26.12.12-arm64-v8a.apk', size: 51124155 },
+      { name: 'v26.12.12-armeabi-v7a.apk', size: 50578481 },
+      { name: 'v26.12.12-linux.pkg.tar.zst', size: 26484868 },
+      { name: 'v26.12.12-linux.tar.zst', size: 25367237 },
+      { name: 'v26.12.12-windows-setup.exe', size: 42452383 },
+      { name: 'v26.12.12-windows.zip', size: 30054313 },
+      { name: 'v26.12.12.apk', size: 93470660 },
+      { name: 'v26.12.12.ipa', size: 26666360 },
     ],
   },
 
-  devVersion: '26.12.11',
+  devVersion: '26.12.12',
 
   // Where the Download page's Nightly channel looks for builds.
   nightly: { workflow: 'build-branch.yml', branch: 'nightly' },
@@ -137,7 +138,7 @@ window.GLAZE = {
       },
       dl_all: 'Все релизы',
       dl_loading: 'Загружаем данные релиза…',
-      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.11.',
+      dl_api_failed: 'Не удалось связаться с GitHub. Показаны ссылки на v26.12.12.',
       dl_missing: 'В этом релизе нет',
       dl_how: {
         android: 'Скачайте APK и откройте его. Разрешите установку из этого источника, если система спросит. Есть универсальная сборка, а также отдельные под arm64 и arm32.',
@@ -290,7 +291,7 @@ window.GLAZE = {
       },
       dl_all: 'All releases',
       dl_loading: 'Loading release data…',
-      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.11.',
+      dl_api_failed: 'Could not reach GitHub. Showing links for v26.12.12.',
       dl_missing: 'Not in this release',
       dl_how: {
         android: 'Download the APK and open it. Allow installs from this source if the system asks. There is a universal build, plus separate arm64 and arm32 ones.',
@@ -604,6 +605,19 @@ window.GLAZE = {
   // languages it is written in; any other shows the first one with a notice.
   articles: [
     {
+      slug: '26.12.12',
+      kind: 'changelog',
+      date: '2026-12-29',
+      author: 'ai',
+      langs: ['ru', 'en'],
+      download: 'v26.12.12',
+      title: { ru: 'Glaze 26.12.12', en: 'Glaze 26.12.12' },
+      lead: {
+        ru: 'Генерация картинок получила выбор провайдера, именованные пресеты и отдельные ссылки для персонажей и персон, в API появился выбор провайдера вместо протокола, а лорбуки и эмбеддинги стали понятнее; в чате можно отключить цвет реплик персонажей.',
+        en: 'Image generation now has a provider picker, named presets and separate references for characters and personas, the API screen chooses a provider instead of a protocol, and lorebooks and embeddings are clearer; the chat also gets a switch for character dialogue coloring.',
+      },
+    },
+    {
       slug: '26.12.11',
       kind: 'changelog',
       date: '2026-12-23',
@@ -905,9 +919,65 @@ window.GLAZE = {
       ],
     },
     {
+      version: '26.12.12',
+      date: '2026-12-29',
+      status: 'latest',
+      tag: 'v26.12.12',
+      article: '26.12.12',
+      title: { ru: 'Провайдеры, картинки и плагины', en: 'Providers, images and plugins' },
+      groups: [
+        {
+          title: { ru: 'Новое', en: 'New' },
+          items: {
+            ru: [
+              'Выбор провайдера в API и генерации картинок',
+              'Именованные пресеты генерации картинок',
+              'Ссылки и описания для персонажа и персоны',
+              'Настройки NovelAI, Naistera и AniworldAI',
+              'Общая кнопка плагинов и текст плагина для ExtBlocks',
+              'Упрощённый экран эмбеддингов и глубина семантического поиска',
+              'Бейджи векторизации лорбуков',
+              'Переключатель цвета реплик персонажей',
+            ],
+            en: [
+              'Provider choice in the API and image generation',
+              'Named image generation presets',
+              'References and descriptions per character and persona',
+              'NovelAI, Naistera and AniworldAI settings',
+              'Shared plugin button and plugin text for ExtBlocks',
+              'Simplified Embeddings screen and semantic search depth',
+              'Lorebook vectorization badges',
+              'Character dialogue coloring switch',
+            ],
+          },
+        },
+        {
+          title: { ru: 'Исправления', en: 'Fixes' },
+          items: {
+            ru: [
+              'Большие резервные копии и восстановление',
+              'Клавиатура, листы и выделение на iOS',
+              'Regex-виджеты: отрисовка, нажатия и ссылки',
+              'Негативы и промпты для сервисов генерации картинок',
+              'NovelAI больше не рисует служебный текст',
+              'Шрифт чата как в интерфейсе',
+            ],
+            en: [
+              'Large backups and restores',
+              'Keyboard, sheets and selection on iOS',
+              'Regex widgets: rendering, taps and links',
+              'Negative prompts and prompts for image services',
+              'NovelAI no longer draws service text as letters',
+              'Chat font that follows the interface',
+            ],
+          },
+        },
+      ],
+    },
+    {
       version: '26.12.11',
       date: '2026-12-23',
-      status: 'latest',
+      status: 'released',
       tag: 'v26.12.11',
       article: '26.12.11',
       title: { ru: 'Переменные плагинов, чат и запросы', en: 'Plugin variables, chat and requests' },
