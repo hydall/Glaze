@@ -302,23 +302,14 @@ class ImageGenService {
     );
 
     final isNaistera = settings.apiType == ImageGenApiType.naistera;
-    final descriptionsMode = isNaistera
-        ? settings.naisteraCharacterDescriptionsMode
-        : CharacterDescriptionsMode.asIs;
 
-    // Outside "as-is" the avatars travel without their caption: the
-    // descriptions are carried by the prompt block instead, so leaving them on
-    // the images would send each one twice.
-    //
     // NovelAI gets no captions at all: whatever a service that resells it
     // does with them, they can only end up drawn.
     final references = drawsWithNovelAI(settings)
         ? [
             for (final ref in collected) {...ref, 'description': ''},
           ]
-        : descriptionsMode == CharacterDescriptionsMode.asIs
-        ? collected
-        : _withoutAvatarDescriptions(collected);
+        : collected;
     final lettering = promptAsksForLettering(prompt);
 
     var finalPrompt = buildFinalGenerationPrompt(
@@ -407,23 +398,18 @@ class ImageGenService {
 
     if (isNaistera && settings.sendRefDescriptions && !sendAppearanceText) {
       final block = buildCharacterDescriptionPromptBlock(
-        mode: descriptionsMode,
         references: references,
         charDescription: charDescription,
         userDescription: userDescription,
         plain: plainAppearance,
       );
-      // Character-prompt lines are sections of their own and go last.
-      finalPrompt = descriptionsMode == CharacterDescriptionsMode.asIs
-          ? withAppearance(block)
-          : appendPromptBlock(finalPrompt, block);
+      finalPrompt = withAppearance(block);
     } else if (sendAppearanceText) {
       // Models without reference support — and an explicit "text description"
       // choice on a model that has them — carry the character card's
       // appearance in the prompt instead of as an image.
       finalPrompt = withAppearance(
         buildCharacterDescriptionPromptBlock(
-          mode: CharacterDescriptionsMode.asIs,
           // Who needs text next to their pictures is settled above.
           references: const [],
           charDescription: charAppearanceText,
@@ -472,16 +458,6 @@ class ImageGenService {
       cancelToken: cancelToken,
       captureContext: captureContext,
     );
-  }
-
-  static List<Map<String, String>> _withoutAvatarDescriptions(
-    List<Map<String, String>> references,
-  ) {
-    return references.map((ref) {
-      final source = ref['source'];
-      if (source != 'char' && source != 'user') return ref;
-      return {...ref, 'description': ''};
-    }).toList();
   }
 
   /// Delegates to the shared [formatError] — the same helper the chat and the

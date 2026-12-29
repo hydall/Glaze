@@ -9,7 +9,7 @@ import 'package:glaze_flutter/features/image_gen/services/image_prompt_builder.d
 import 'package:glaze_flutter/features/image_gen/services/naistera_image_provider.dart';
 
 /// Ported behaviour from https://github.com/0xl0cal/sillyimages:
-/// the Naistera character-description modes, the plain style prefix used for
+/// the character descriptions, the plain style prefix used for
 /// NovelAI models, and the model catalog loaded from `GET /api/models`.
 void main() {
   List<Map<String, String>> refs(List<String> sources) => [
@@ -22,22 +22,9 @@ void main() {
       },
   ];
 
-  group('character description modes', () {
-    test('none sends nothing at all', () {
-      expect(
-        buildCharacterDescriptionPromptBlock(
-          mode: CharacterDescriptionsMode.none,
-          references: const [],
-          charDescription: 'red hair',
-          userDescription: 'tall',
-        ),
-        '',
-      );
-    });
-
-    test('as-is describes only the characters whose avatar is not sent', () {
+  group('character descriptions', () {
+    test('describes only the characters whose avatar is not sent', () {
       final block = buildCharacterDescriptionPromptBlock(
-        mode: CharacterDescriptionsMode.asIs,
         references: refs(['char']),
         charDescription: 'red hair',
         userDescription: 'tall',
@@ -47,10 +34,9 @@ void main() {
       expect(block, isNot(contains('red hair')));
     });
 
-    test('as-is describes both when no avatar travels', () {
+    test('describes both when no avatar travels', () {
       expect(
         buildCharacterDescriptionPromptBlock(
-          mode: CharacterDescriptionsMode.asIs,
           references: refs(['additional', 'context']),
           charDescription: 'red hair',
           userDescription: 'tall',
@@ -59,28 +45,8 @@ void main() {
       );
     });
 
-    test('as-is stays empty when there is nothing to describe', () {
-      expect(
-        buildCharacterDescriptionPromptBlock(
-          mode: CharacterDescriptionsMode.asIs,
-          references: const [],
-        ),
-        '',
-      );
-    });
-
-    test('character-prompt emits NovelAI lines, persona first', () {
-      expect(
-        buildCharacterDescriptionPromptBlock(
-          mode: CharacterDescriptionsMode.characterPrompt,
-          // Both avatars are sent and are still described: the image captions
-          // are stripped in this mode, so the prompt is the only carrier.
-          references: refs(['char', 'user']),
-          charDescription: 'red hair',
-          userDescription: 'tall',
-        ),
-        '\\| tall\n\\| red hair',
-      );
+    test('stays empty when there is nothing to describe', () {
+      expect(buildCharacterDescriptionPromptBlock(references: const []), '');
     });
   });
 
@@ -270,8 +236,6 @@ void main() {
           quality: 'low',
         ),
         naisteraModels: [NaisteraModelInfo(id: 'flux-pro', name: 'FLUX Pro')],
-        naisteraCharacterDescriptionsMode:
-            CharacterDescriptionsMode.characterPrompt,
       );
 
       final restored = ImageGenSettingsCodec.fromJson(
@@ -330,30 +294,6 @@ void main() {
             )
             .naisteraSupportsNegativePrompt,
         isTrue,
-      );
-    });
-  });
-
-  group('legacy settings', () {
-    test('the mode defaults to as-is for a blob written before it existed', () {
-      expect(
-        ImageGenSettingsCodec.fromJson({}).naisteraCharacterDescriptionsMode,
-        CharacterDescriptionsMode.asIs,
-      );
-    });
-
-    test('the retired on/off switch maps onto the modes', () {
-      expect(
-        ImageGenSettingsCodec.fromJson({
-          'naisteraSendCharacterDescriptions': false,
-        }).naisteraCharacterDescriptionsMode,
-        CharacterDescriptionsMode.none,
-      );
-      expect(
-        ImageGenSettingsCodec.fromJson({
-          'naisteraSendCharacterDescriptions': true,
-        }).naisteraCharacterDescriptionsMode,
-        CharacterDescriptionsMode.asIs,
       );
     });
   });

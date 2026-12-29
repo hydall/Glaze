@@ -137,43 +137,19 @@ String buildAvatarDescriptionsBlock(List<Map<String, String>> references) {
 
 /// Appearance descriptions of {{char}} / {{user}} as a prompt block.
 ///
-/// Ported from https://github.com/0xl0cal/sillyimages
-/// (`buildCharacterDescriptionPromptBlock`). In [CharacterDescriptionsMode.asIs]
-/// only characters whose avatar is *not* among [references] are described —
-/// the ones that are sent already carry their description next to the image.
-/// [CharacterDescriptionsMode.characterPrompt] describes both regardless and
-/// emits NovelAI character-prompt lines, persona first. [plain] drops the
-/// heading and the `{{char}}:` labels in "as is" mode, for a model that reads
-/// the prompt as tags and would draw them.
+/// Only those whose avatar is *not* among [references] are described: the ones
+/// that are sent already carry their description next to the image. [plain]
+/// drops the heading and the `{{char}}:` labels, for a model that reads the
+/// prompt as tags and would draw them.
 String buildCharacterDescriptionPromptBlock({
-  required CharacterDescriptionsMode mode,
   required List<Map<String, String>> references,
   String charDescription = '',
   String userDescription = '',
   bool plain = false,
 }) {
-  if (mode == CharacterDescriptionsMode.none) return '';
-
-  final sentSources = references
-      .map((ref) => ref['source'] ?? '')
-      .where((source) => source.isNotEmpty)
-      .toSet();
-  final asCharacterPrompt = mode == CharacterDescriptionsMode.characterPrompt;
-
-  final char = asCharacterPrompt || !sentSources.contains('char')
-      ? charDescription.trim()
-      : '';
-  final user = asCharacterPrompt || !sentSources.contains('user')
-      ? userDescription.trim()
-      : '';
-
-  if (asCharacterPrompt) {
-    final lines = [
-      user,
-      char,
-    ].where((line) => line.isNotEmpty).map((line) => '\\| $line');
-    return lines.join('\n');
-  }
+  final sentSources = {for (final ref in references) ref['source']};
+  final char = sentSources.contains('char') ? '' : charDescription.trim();
+  final user = sentSources.contains('user') ? '' : userDescription.trim();
 
   if (plain) {
     return [char, user].where((line) => line.isNotEmpty).join('\n');

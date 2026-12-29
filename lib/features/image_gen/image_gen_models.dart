@@ -54,23 +54,6 @@ enum CharacterAppearanceSource {
   description,
 }
 
-/// How the character / persona appearance descriptions reach a Naistera
-/// prompt.
-///
-/// Ported from https://github.com/0xl0cal/sillyimages
-/// (`naisteraCharacterDescriptionsMode`).
-enum CharacterDescriptionsMode {
-  /// Never append them.
-  none,
-
-  /// `Character descriptions:` block with one `- {{char}}: ...` line each.
-  asIs,
-
-  /// NovelAI character prompts — one `\| description` line per character,
-  /// persona first.
-  characterPrompt,
-}
-
 /// One model of the Naistera catalog as served by `GET /api/models`.
 ///
 /// The catalog is fetched in the settings sheet and persisted, so reference
@@ -574,8 +557,6 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     /// Catalog last loaded from `GET /api/models`. Empty until the user hits
     /// refresh — [NaisteraConstants.models] is the fallback shortlist.
     @Default([]) List<NaisteraModelInfo> naisteraModels,
-    @Default(CharacterDescriptionsMode.asIs)
-    CharacterDescriptionsMode naisteraCharacterDescriptionsMode,
 
     /// For a NovelAI model picked under OpenAI or rout.my, see [ResoldNovelAI].
     @Default(NaisteraGenerationSettings())

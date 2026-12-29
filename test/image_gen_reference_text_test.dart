@@ -53,7 +53,6 @@ void main() {
 
     test('appearance text goes as bare lines when asked', () {
       final block = buildCharacterDescriptionPromptBlock(
-        mode: CharacterDescriptionsMode.asIs,
         references: const [],
         charDescription: 'red hair, green eyes',
         userDescription: 'tall, glasses',
@@ -62,7 +61,6 @@ void main() {
       expect(block, 'red hair, green eyes\ntall, glasses');
 
       final labelled = buildCharacterDescriptionPromptBlock(
-        mode: CharacterDescriptionsMode.asIs,
         references: const [],
         charDescription: 'red hair, green eyes',
       );
