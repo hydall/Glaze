@@ -8,6 +8,7 @@ library;
 import 'image_gen_capabilities.dart';
 import 'image_gen_models.dart';
 import 'services/image_prompt_builder.dart';
+import 'services/negative_prompt_limit.dart';
 
 final _removedTag = RegExp(r'-\d*\.?\d+::[^:]*(?:::|$)');
 final _weightMark = RegExp(r'\d*\.?\d*::');
@@ -88,6 +89,6 @@ String animeTagPrompt(String prompt, String style) {
         : pony
         ? '$quality, $prompt'
         : '$prompt, $quality',
-    negative: negative.join(', '),
+    negative: negativeFor(prompt, negative.join(', ')),
   );
 }

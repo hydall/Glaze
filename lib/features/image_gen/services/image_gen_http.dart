@@ -192,6 +192,14 @@ class ImageGenHttp {
     return b64;
   }
 
+  /// The type of a base64 picture by its first bytes.
+  static String sniffMime(String b64) {
+    if (b64.startsWith('/9j/')) return 'image/jpeg';
+    if (b64.startsWith('UklGR')) return 'image/webp';
+    if (b64.startsWith('R0lGOD')) return 'image/gif';
+    return 'image/png';
+  }
+
   static Uint8List base64ToBytes(String b64) {
     return base64Decode(b64);
   }
@@ -257,4 +265,24 @@ class ImageGenHttp {
       rethrow;
     }
   }
+}
+
+final _pictureLinks = [
+  RegExp(r'data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+'),
+  RegExp(r'!\[[^\]]*\]\((https?:[^)\s]+)\)'),
+  RegExp(
+    r'''https?://[^\s"')]+\.(?:png|jpe?g|webp)(?:\?[^\s"')]*)?''',
+    caseSensitive: false,
+  ),
+];
+
+/// The picture a chat answer carries in its text: a data URL or a link.
+String? pictureInText(String text) {
+  for (final link in _pictureLinks) {
+    final match = link.firstMatch(text);
+    if (match != null) {
+      return match.groupCount > 0 ? match.group(1) : match.group(0);
+    }
+  }
+  return null;
 }

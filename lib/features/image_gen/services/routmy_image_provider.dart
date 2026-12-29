@@ -4,7 +4,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'image_gen_http.dart';
+import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
+import '../novelai_prompt.dart';
 
 class RoutmyImageProvider {
   final ImageGenHttp _http = ImageGenHttp();
@@ -79,11 +81,16 @@ class RoutmyImageProvider {
       'model': model,
       'prompt': prompt,
       'n': 1,
-      'image_config': {
-        'aspect_ratio': aspectRatio,
-        'image_size': normalizedImageSize,
+      // NovelAI models read only `size` and draw a square without it.
+      if (isNovelAIModelId(model))
+        'size': megapixelSizeFor(aspectRatio)
+      else ...{
+        'image_config': {
+          'aspect_ratio': aspectRatio,
+          'image_size': normalizedImageSize,
+        },
+        if (!isSeedreamModel) 'quality': ?normalizedQuality,
       },
-      if (!isSeedreamModel) 'quality': ?normalizedQuality,
       ...extraFields,
     };
 

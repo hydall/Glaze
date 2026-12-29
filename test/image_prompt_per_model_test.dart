@@ -181,6 +181,25 @@ void main() {
       );
     });
 
+    test('does not ban the frames a comic page asks for', () {
+      final settings = _settings('illustrious-xl').copyWith(
+        styles: const [
+          ImageStyle(
+            id: 's',
+            name: 'Style',
+            negativePrompt: 'multiple views, bad feet',
+          ),
+        ],
+        activeStyleId: 's',
+      );
+      String negative(String prompt) =>
+          animeTagRequest(settings, prompt).negative;
+
+      expect(negative('1boy, solo'), contains('multiple views'));
+      expect(negative('1boy, comic'), isNot(contains('multiple views')));
+      expect(negative('1boy, comic'), contains('bad feet'));
+    });
+
     test('keeps quality tags the prompt already has', () {
       final request = animeTagRequest(
         _settings('pony-v6'),

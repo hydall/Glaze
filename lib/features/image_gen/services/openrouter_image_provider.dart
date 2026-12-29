@@ -26,6 +26,8 @@ class OpenRouterImageProvider {
     required String aspectRatio,
     required String imageSize,
     List<Map<String, String>>? references,
+    // Null: by what OpenRouter's catalog says of the model.
+    List<String>? modalities,
     CancelToken? cancelToken,
   }) async {
     final base =
@@ -69,9 +71,9 @@ class OpenRouterImageProvider {
           {'role': 'user', 'content': content},
         ],
         // Gemini answers with text and image; FLUX / Sourceful only image.
-        'modalities': isGeminiOpenRouterModel(model)
-            ? ['image', 'text']
-            : ['image'],
+        'modalities':
+            modalities ??
+            (isGeminiOpenRouterModel(model) ? ['image', 'text'] : ['image']),
         // OpenRouter-compatible proxies default to CDN links; this asks for
         // base64. openrouter.ai itself ignores it.
         'enable_base64_output': true,
@@ -86,7 +88,7 @@ class OpenRouterImageProvider {
 
     final imageUrl = _extractImageUrl(json);
     if (imageUrl == null || imageUrl.isEmpty) {
-      throw Exception('No image in OpenRouter response');
+      throw Exception('No image in the chat response');
     }
     if (imageUrl.startsWith('data:')) {
       return ImageGenHttp.base64ToBytes(
@@ -147,7 +149,8 @@ class OpenRouterImageProvider {
         }
       }
     }
-    return null;
+    // Proxies in front of Gemini write the picture into the text.
+    return content is String ? pictureInText(content) : null;
   }
 
   String _asDataUrl(Map<String, String> reference) {
@@ -157,14 +160,6 @@ class OpenRouterImageProvider {
         image.startsWith('https://')) {
       return image;
     }
-    return 'data:${reference['mime'] ?? _sniffMime(image)};base64,$image';
-  }
-
-  String _sniffMime(String b64) {
-    if (b64.startsWith('/9j/')) return 'image/jpeg';
-    if (b64.startsWith('iVBORw0KGgo')) return 'image/png';
-    if (b64.startsWith('UklGR')) return 'image/webp';
-    if (b64.startsWith('R0lGOD')) return 'image/gif';
-    return 'image/png';
+    return 'data:${reference['mime'] ?? ImageGenHttp.sniffMime(image)};base64,$image';
   }
 }

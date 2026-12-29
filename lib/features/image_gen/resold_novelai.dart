@@ -2,6 +2,7 @@ import '../../core/llm/transport/endpoint_normalizer.dart';
 import 'image_gen_models.dart';
 import 'novelai_prompt.dart';
 import 'services/image_prompt_builder.dart';
+import 'services/negative_prompt_limit.dart';
 import 'services/novelai_characters.dart';
 
 /// What the service behind a NovelAI model lets the user tune, when the model
@@ -101,7 +102,7 @@ class ResoldNovelAI {
   /// AniworldAI, the people of the prompt: it reads them from their own field.
   (String, Map<String, Object>) request(ImageGenSettings s, String prompt) {
     final config = s.resoldNovelAI;
-    final negative = negativePrompt(s);
+    final negative = negativeFor(prompt, negativePrompt(s));
     final split = splitNovelAICharacters(
       prompt,
       max: NovelAIConstants.isV5(model) ? 32 : 6,
@@ -169,6 +170,9 @@ bool isDdtEndpoint(String endpoint) => _isHost(endpoint, 'ddtnew.com');
 
 /// AniworldAI (https://novelai.api.aniworldai.org).
 bool isAniworldEndpoint(String endpoint) => _isHost(endpoint, 'aniworldai.org');
+
+/// rout.my entered as an address of one's own, either mirror.
+bool isRoutmyEndpoint(String endpoint) => _isHost(endpoint, 'rout.my');
 
 bool _isHost(String endpoint, String domain) {
   final host = Uri.tryParse(EndpointNormalizer.baseUrl(endpoint))?.host ?? '';

@@ -10,6 +10,7 @@ import '../image_gen_models.dart';
 import '../resold_novelai.dart';
 import 'a1111_image_provider.dart';
 import 'comfyui_image_provider.dart';
+import 'custom_reference_image_provider.dart';
 import 'ddt_novelai_image_provider.dart';
 import 'gemini_image_provider.dart';
 import 'image_aspect_ratio.dart';
@@ -17,6 +18,7 @@ import 'image_prompt_builder.dart';
 import 'image_gen_http.dart';
 import 'image_seed.dart';
 import 'naistera_image_provider.dart';
+import 'negative_prompt_limit.dart';
 import 'novelai_anlas_guard.dart';
 import 'novelai_image_provider.dart';
 import 'openai_image_provider.dart';
@@ -137,9 +139,12 @@ class ImageGenDispatcher {
       case ImageGenApiType.a1111:
         return A1111ImageProvider().generate(
           settings: settings.a1111.copyWith(
-            negativePrompt: resolveEffectiveNegativePrompt(
-              settings.a1111.negativePrompt,
-              settings,
+            negativePrompt: negativeFor(
+              prompt,
+              resolveEffectiveNegativePrompt(
+                settings.a1111.negativePrompt,
+                settings,
+              ),
             ),
           ),
           prompt: prompt,
@@ -167,9 +172,12 @@ class ImageGenDispatcher {
       case ImageGenApiType.comfyui:
         return ComfyUiImageProvider().generate(
           settings: settings.comfyui.copyWith(
-            negativePrompt: resolveEffectiveNegativePrompt(
-              settings.comfyui.negativePrompt,
-              settings,
+            negativePrompt: negativeFor(
+              prompt,
+              resolveEffectiveNegativePrompt(
+                settings.comfyui.negativePrompt,
+                settings,
+              ),
             ),
           ),
           prompt: prompt,
@@ -245,7 +253,7 @@ class ImageGenDispatcher {
       aspectRatio: aspectRatio,
       references: references.isEmpty ? null : references,
       supportsReferences: settings.naisteraSupportsReferences,
-      negativePrompt: naisteraNegativePrompt(settings),
+      negativePrompt: negativeFor(prompt, naisteraNegativePrompt(settings)),
       parameters: isNovelAI
           ? settings.naisteraGenerationRules?.requestFields(
                   steps: config.steps,
@@ -292,7 +300,10 @@ class ImageGenDispatcher {
                 settings.openaiCustomHeight,
               ),
             ),
-        negativePrompt: resold?.negativePrompt(settings) ?? '',
+        negativePrompt: negativeFor(
+          prompt,
+          resold?.negativePrompt(settings) ?? '',
+        ),
         cancelToken: cancelToken,
       );
     }
@@ -314,6 +325,21 @@ class ImageGenDispatcher {
                 ),
             null,
           );
+    if (references.isNotEmpty && providerMaxReferences(settings) > 0) {
+      return CustomReferenceImageProvider().generate(
+        endpoint: endpoint,
+        apiKey: apiKey,
+        model: model,
+        prompt: prompt,
+        size: size,
+        fallbackSize: fallbackSize,
+        quality: settings.openaiQuality,
+        references: references,
+        aspectRatio: instructionAspectRatio,
+        cancelToken: cancelToken,
+      );
+    }
+
     return _withModelFields(
       settings,
       resold,
