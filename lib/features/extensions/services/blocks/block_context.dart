@@ -37,6 +37,10 @@ class BlockContext {
   /// earlier file (issue #839).
   final String previousContent;
 
+  /// The finished result this run replaces. It comes back when the run fails
+  /// or is stopped. Null for a first run and after one that failed.
+  final InfoBlock? previousResult;
+
   const BlockContext({
     required this.charId,
     required this.sessionId,
@@ -55,5 +59,6 @@ class BlockContext {
     this.mainModelContextSnapshot,
     this.group = const [],
     this.previousContent = '',
+    this.previousResult,
   });
 }

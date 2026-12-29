@@ -256,6 +256,50 @@ class _ImageGenTextFieldItemState extends State<ImageGenTextFieldItem> {
   }
 }
 
+/// A negative prompt typed into a provider's own settings. It is written in the
+/// style now; a text saved before that still works, so it stays in sight until
+/// the user clears it.
+class ImageGenOldNegativeItem extends StatefulWidget {
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  const ImageGenOldNegativeItem({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  State<ImageGenOldNegativeItem> createState() =>
+      _ImageGenOldNegativeItemState();
+}
+
+class _ImageGenOldNegativeItemState extends State<ImageGenOldNegativeItem> {
+  // An emptied field stays until the sheet is reopened: it must not vanish
+  // under the cursor while the text is being replaced.
+  late bool _shown = widget.value.trim().isNotEmpty;
+
+  @override
+  void didUpdateWidget(covariant ImageGenOldNegativeItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value.trim().isNotEmpty) _shown = true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_shown) return const SizedBox.shrink();
+    return ImageGenTextFieldItem(
+      label: 'Negative prompt',
+      description: 'imggen_old_negative_desc'.tr(),
+      value: widget.value,
+      hint: 'lowres, bad anatomy',
+      clearable: true,
+      maxLines: 6,
+      onChanged: widget.onChanged,
+    );
+  }
+}
+
 /// The seed of a service that takes one. An emptied field is a random seed.
 Widget imageGenSeedField({
   required int seed,
