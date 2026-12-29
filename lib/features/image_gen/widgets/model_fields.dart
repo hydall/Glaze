@@ -81,14 +81,10 @@ List<Widget> buildNaisteraModelFields(
       ),
     ),
     // Only models whose catalog entry has `negative_prompt: true` take one.
-    // Same row as the NovelAI provider field.
     if (s.naisteraSupportsNegativePrompt)
-      rows.ImageGenTextFieldItem(
-        label: 'Negative prompt',
+      rows.ImageGenOldNegativeItem(
+        key: const ValueKey('old-negative-naistera'),
         value: s.naisteraNegativePrompt,
-        hint: 'lowres, bad anatomy',
-        clearable: true,
-        maxLines: 6,
         onChanged: (v) => onUpdate(s.copyWith(naisteraNegativePrompt: v)),
       ),
     ...buildNaisteraGenerationFields(
