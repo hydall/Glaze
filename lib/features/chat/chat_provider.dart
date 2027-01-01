@@ -536,6 +536,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     String text, {
     String? guidanceText,
     List<String> imageDataUrls = const [],
+    List<MessageFile> files = const [],
   }) {
     if (!ref.mounted ||
         _sendInFlight ||
@@ -557,6 +558,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         text,
         guidanceText: guidanceText,
         imageDataUrls: imageDataUrls,
+        files: files,
         durableAcceptance: durableAcceptance,
       ).catchError((Object error, StackTrace stackTrace) {
         debugPrint('[ChatNotifier] accepted send failed: $error\n$stackTrace');
@@ -572,16 +574,19 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     String text, {
     String? guidanceText,
     List<String> imageDataUrls = const [],
+    List<MessageFile> files = const [],
   }) => _sendMessage(
     text,
     guidanceText: guidanceText,
     imageDataUrls: imageDataUrls,
+    files: files,
   );
 
   Future<void> _sendMessage(
     String text, {
     String? guidanceText,
     List<String> imageDataUrls = const [],
+    List<MessageFile> files = const [],
     Completer<bool>? durableAcceptance,
   }) async {
     // Claimed on the first line, before any wait, so a Stop tapped while the
@@ -594,6 +599,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         text,
         guidanceText: guidanceText,
         imageDataUrls: imageDataUrls,
+        files: files,
         durableAcceptance: durableAcceptance,
       );
     } finally {
@@ -607,6 +613,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     String text, {
     String? guidanceText,
     List<String> imageDataUrls = const [],
+    List<MessageFile> files = const [],
     Completer<bool>? durableAcceptance,
   }) async {
     if (!ref.mounted) {
@@ -661,7 +668,11 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         final hook = await pluginHooks.beforeSend(text, source: 'ui');
         if (!ref.mounted || hook.cancelled) return;
         hookedText = hook.text;
-        if (hookedText.trim().isEmpty && imageDataUrls.isEmpty) return;
+        if (hookedText.trim().isEmpty &&
+            imageDataUrls.isEmpty &&
+            files.isEmpty) {
+          return;
+        }
       }
       if (_isSendStopped(request)) return;
       var outgoingText = hookedText;
@@ -714,6 +725,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         tokens: estimateTokens(outgoingText),
         imagePath: attachments.imagePath,
         extraImagePaths: attachments.extraImagePaths,
+        files: files.take(maxMessageFiles).toList(growable: false),
         personaId: sendingPersona?.id,
         personaName: sendingPersona?.name,
         guidanceText: effectiveGuidance,

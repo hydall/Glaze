@@ -157,3 +157,42 @@ test('a click on any tile hands that tile to the app', async ({ page }) => {
   expect(clicked.method).toBe('onImageClick');
   expect(clicked.src).toContain('data:image/gif;base64,');
 });
+
+test('file cards show name and size as text, with one eye between them and the pictures', async ({ page }) => {
+  await openHarness(page);
+  await page.addStyleTag({ url: '/assets/chat_webview/styles.css' });
+  const built = await page.evaluate(async () => {
+    const { createFileAttachments } = await import(
+      '/assets/chat_webview/renderer/image_embed.js'
+    );
+    const icon = { eye: '<svg></svg>', hidden: '<svg></svg>', doc: '<svg></svg>' };
+    const files = [
+      { name: '<b>notes</b>.txt', size: 2048 },
+      { name: `${'long'.repeat(60)}.md`, size: 10 },
+    ];
+    const body = document.createElement('div');
+    body.style.width = '300px';
+    const alone = createFileAttachments(files, true, icon, true);
+    body.appendChild(alone);
+    document.getElementById('chat-container').replaceChildren(body);
+    return {
+      names: [...alone.querySelectorAll('.msg-file-name')].map((n) => n.textContent),
+      sizes: [...alone.querySelectorAll('.msg-file-size')].map((n) => n.textContent),
+      injected: alone.querySelectorAll('b').length,
+      hidden: alone.classList.contains('image-hidden'),
+      width: alone.getBoundingClientRect().width,
+      toggles: alone.querySelectorAll('.image-ctx-toggle').length,
+      besidePictures: createFileAttachments(files, false, icon, false)
+        .querySelectorAll('.image-ctx-toggle').length,
+      none: createFileAttachments([], false, icon, true),
+    };
+  });
+  expect(built.names[0]).toBe('<b>notes</b>.txt');
+  expect(built.sizes).toEqual(['2 KB', '10 B']);
+  expect(built.injected).toBe(0);
+  expect(built.hidden).toBe(true);
+  expect(built.width).toBeLessThanOrEqual(300);
+  expect(built.toggles).toBe(1);
+  expect(built.besidePictures).toBe(0);
+  expect(built.none).toBeNull();
+});

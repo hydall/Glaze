@@ -2120,10 +2120,11 @@ chat bridge is published and registers a `PluginHookRunner` in
   books in the list that do not already apply.
 - Composer actions appear in the drawer's Actions tab, tools actions in Tools,
   message actions on the last message (`action:composer|tools|message:<id>`).
-- File handlers: with any running, the composer's attach button accepts every
-  file; images still attach, other files are staged in the plugin's
-  `files/tmp` and the first matching handler that does not answer
-  `unsupported_format` turns them into text for the composer.
+- File handlers: a file picked with the composer's attach button that is not an
+  image is staged in the plugin's `files/tmp`, and the first matching handler
+  that does not answer `unsupported_format` turns it into text for the
+  composer. A file no handler reads attaches to the message itself
+  (INV-PS1d).
 - `glaze.plugin.emit(name, detail)` delivers to the plugin's other frames.
 
 **Tavo compatibility** (`compat/tavo/`, `compat/tavo_compat.js`). A Tavo

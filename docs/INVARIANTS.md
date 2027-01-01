@@ -935,6 +935,24 @@ covers the whole set (INV-PS1b), and the WebView renders it as one
 two to four (`renderer/image_embed.js` + the `.count-N` rules in
 `styles.css`). Raising the limit needs a matching grid case in both.
 
+### INV-PS1d: An attached file reaches the model as text
+
+The attach button takes any file (a phone first asks: photos or files). Images
+follow INV-PS1c. Any other file goes to the chat's plugin file handlers first;
+when none reads it, `readAttachedText` takes its text — plain text in any
+extension, or a `.docx` — and it becomes a `MessageFile` in `ChatMessage.files`
+(at most `maxMessageFiles`). Only the name, size and text are stored, so a file
+travels with the chat and needs no path. A file with no readable text (PDF,
+archives, media) or bigger than the model's context is refused with a toast.
+
+`withAttachedFiles` appends each file to the message's prompt content as
+`<attached_file name="…">`, after macro expansion, so macros inside a file stay
+literal and the text counts toward the context budget. `ChatMessage.content`
+never holds it: editing, lorebook scanning and memory see only what was typed.
+`imageHidden` drops files from the request together with the pictures.
+The WebView gets names and sizes only and renders `.msg-file-attachments`, which
+a body re-render and an edit must carry over like `.msg-image-attachment`.
+
 ### INV-PS2: Vector scan runs before keyword scan; keyword deduplicates vector
 
 1. Vector lorebook scan runs async in `PromptPayloadBuilder.buildFromSession()` — results packed into `PromptPayload.vectorEntries`.

@@ -1,4 +1,5 @@
 import '../../models/chat_message.dart';
+import '../attached_files.dart';
 import '../studio_stage_brief.dart';
 import '../../models/agent_operation_record.dart';
 import '../history_assembler.dart';
@@ -125,7 +126,7 @@ class StudioStreamInterceptor {
           .map(
             (message) => PromptMessage(
               role: message.role,
-              content: message.content,
+              content: withAttachedFiles(message.content, message),
               reasoningContent: message.reasoning,
               sourceMessageId: message.id,
               imagePaths: message.imageHidden ? const [] : message.attachments,

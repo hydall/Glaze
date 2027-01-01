@@ -273,7 +273,7 @@ class EditController {
     // Mirrors bridge/edit_controller.js: the attachment block and the bubble
     // meta stay (hidden) so the re-render after the edit carries them over.
     for (const child of [...body.children]) {
-      if (!child.matches('.msg-image-attachment, .bubble-meta')) child.remove();
+      if (!child.matches('.msg-image-attachment, .msg-file-attachments, .bubble-meta')) child.remove();
     }
     const textarea = document.createElement('textarea');
     textarea.className = 'edit-textarea';

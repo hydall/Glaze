@@ -1,6 +1,6 @@
 import { reportCssErrors } from './css_diagnostics.js';
 import { ICON } from './icon_library.js';
-import { createImageAttachments, setImageAttachmentHidden } from './image_embed.js';
+import { createFileAttachments, createImageAttachments, setImageAttachmentHidden } from './image_embed.js';
 import { isolateImgGenPlaceholders } from './imggen_placeholder.js';
 import { retryFailedLocalImages } from './local_image_retry.js';
 import { writeShadowContent } from './markdown.js';
@@ -120,7 +120,7 @@ export class Renderer {
       id, role, text, reasoning,
       isError, isHidden, isLast, isTyping,
       guidanceText, guidanceType,
-      imagePath, imagePaths, imageHidden,
+      imagePath, imagePaths, files, imageHidden,
     } = messageData;
 
     const layout = this._currentLayout();
@@ -220,6 +220,8 @@ if (messageData.isEditing) classes.push('editing');
       imageHidden,
     );
     if (attachments) body.appendChild(attachments);
+    const fileCards = createFileAttachments(files, imageHidden, ICON, !attachments);
+    if (fileCards) body.appendChild(fileCards);
 
     if (layout === 'bubble') {
       body.appendChild(this._createBubbleMeta(messageData));
@@ -513,11 +515,9 @@ if (messageData.isEditing) classes.push('editing');
    * the model" without rebuilding the bubble. */
   updateImageAttachmentHidden(sectionEl, hidden) {
     if (!sectionEl) return;
-    setImageAttachmentHidden(
-      sectionEl.querySelector('.msg-image-attachment'),
-      hidden,
-      ICON,
-    );
+    for (const wrap of sectionEl.querySelectorAll('.msg-image-attachment, .msg-file-attachments')) {
+      setImageAttachmentHidden(wrap, hidden, ICON);
+    }
   }
 
   /* ----- Typing container ----- */
@@ -994,6 +994,7 @@ if (messageData.isEditing) classes.push('editing');
 
     const meta = body.querySelector('.bubble-meta');
     const image = body.querySelector('.msg-image-attachment');
+    const fileCards = body.querySelector('.msg-file-attachments');
     body.innerHTML = '';
 
     if (isTyping && (!text || !text.trim())) {
@@ -1013,6 +1014,7 @@ if (messageData.isEditing) classes.push('editing');
     }
 
     if (image) body.appendChild(image);
+    if (fileCards) body.appendChild(fileCards);
     if (meta) body.appendChild(meta);
 
     /* Reasoning lives inside .msg-content-stack (before .msg-transition-wrapper) */

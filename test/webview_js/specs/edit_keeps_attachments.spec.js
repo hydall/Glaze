@@ -79,3 +79,31 @@ test('attachments are hidden while the textarea is open', async ({ page }) => {
   expect(state.firstIsTextarea).toBe(true);
   expect(state.attachmentDisplay).toBe('none');
 });
+
+test('file cards survive an edit and follow the eye', async ({ page }) => {
+  await page.goto('/assets/chat_webview/index.html');
+  await page.waitForFunction(() => !!window.bridge);
+  await page.evaluate(() => {
+    window.bridge.setMessages(JSON.stringify([{
+      id: 'u1', role: 'user', text: 'read this',
+      timestamp: 1767225600000, isUser: true, isAssistant: false,
+      isSystem: false, isError: false, isHidden: false, isTyping: false,
+      isGenerating: false, isPostGenRunning: false,
+      files: [{ name: 'notes.txt', size: 2048 }], imageHidden: false,
+    }]));
+  });
+  await page.waitForTimeout(400);
+  const cards = page.locator('[data-message-id="u1"] .msg-file-attachments');
+  await expect(cards).toBeVisible();
+
+  await page.evaluate(() => window.bridge.startEdit('u1'));
+  await expect(cards).toBeHidden();
+  await page.evaluate(() => {
+    window.bridge.updateMessage(JSON.stringify({ id: 'u1', text: 'edited', imageHidden: true }));
+    window.bridge.flush();
+    window.bridge.stopEdit('u1');
+  });
+  await expect(cards).toBeVisible();
+  await expect(cards).toHaveClass(/image-hidden/);
+  await expect(cards.locator('.msg-file-name')).toHaveText('notes.txt');
+});

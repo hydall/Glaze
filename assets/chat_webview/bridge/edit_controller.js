@@ -56,7 +56,7 @@ export class EditController {
     // section dataset — clearing them here lost the images until the chat was
     // re-rendered from Flutter.
     for (const child of [...body.children]) {
-      if (!child.matches('.msg-image-attachment, .bubble-meta')) child.remove();
+      if (!child.matches('.msg-image-attachment, .msg-file-attachments, .bubble-meta')) child.remove();
     }
     const textarea = document.createElement('textarea');
     textarea.className = 'edit-textarea';

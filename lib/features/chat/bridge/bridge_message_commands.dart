@@ -333,7 +333,7 @@ class MessageBridgeCommands {
       if (resolved.isEmpty) {
         map.remove('imagePath');
         map.remove('imagePaths');
-        map.remove('imageHidden');
+        if (map['files'] == null) map.remove('imageHidden');
       } else {
         map['imagePaths'] = resolved;
         map['imagePath'] = resolved.first;
@@ -345,7 +345,7 @@ class MessageBridgeCommands {
       final resolved = _host.resolveLocalFileUrl(imagePath);
       if (resolved == null) {
         map.remove('imagePath');
-        map.remove('imageHidden');
+        if (map['files'] == null) map.remove('imageHidden');
       } else {
         map['imagePath'] = resolved;
       }

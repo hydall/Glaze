@@ -37,13 +37,53 @@ export function createImageAttachments(sources, hidden, icon) {
     wrap.appendChild(img);
   }
 
+  appendToggle(wrap, hidden, icon);
+  return wrap;
+}
+
+/* The cards of the files a message carries, under its pictures. The model gets
+ * each file as text; the page only knows the name and the size. The eye covers
+ * the whole message, so it sits here only when there are no pictures to hold
+ * it (`withToggle`). */
+export function createFileAttachments(files, hidden, icon, withToggle) {
+  const list = (Array.isArray(files) ? files : []).filter((f) => f && f.name);
+  if (!list.length) return null;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-file-attachments';
+  for (const file of list) {
+    const card = document.createElement('div');
+    card.className = 'msg-file';
+    card.title = file.name;
+    card.innerHTML = icon.doc;
+    const name = document.createElement('span');
+    name.className = 'msg-file-name';
+    name.textContent = file.name;
+    card.appendChild(name);
+    const size = document.createElement('span');
+    size.className = 'msg-file-size';
+    size.textContent = formatSize(file.size);
+    card.appendChild(size);
+    wrap.appendChild(card);
+  }
+  if (withToggle) appendToggle(wrap, hidden, icon);
+  else wrap.classList.toggle('image-hidden', !!hidden);
+  return wrap;
+}
+
+function formatSize(bytes) {
+  if (!(bytes > 0)) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function appendToggle(wrap, hidden, icon) {
   const toggle = document.createElement('div');
   toggle.className = 'image-ctx-toggle';
   toggle.dataset.action = 'toggle-image-hidden';
   wrap.appendChild(toggle);
-
   applyToggleState(wrap, toggle, hidden, icon);
-  return wrap;
 }
 
 // Re-applies the attachment's visibility state in place — used when Flutter

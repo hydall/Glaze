@@ -2750,8 +2750,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                           .read(chatProvider(widget.charId).notifier)
                           .trySendMessage(text, guidanceText: guidance);
                     },
-                    onSendWithImages:
-                        (text, guidanceText, imageDataUrls) async {
+                    onSendWithAttachments:
+                        (text, guidanceText, imageDataUrls, files) async {
                           if (!await _maybeSeedGameTime()) return false;
                           return ref
                               .read(chatProvider(widget.charId).notifier)
@@ -2759,6 +2759,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
                                 text,
                                 guidanceText: guidanceText,
                                 imageDataUrls: imageDataUrls,
+                                files: files,
                               );
                         },
                     // The send window counts: the button turns into Stop on

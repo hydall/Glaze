@@ -9,6 +9,25 @@ part 'chat_message.g.dart';
 /// `assets/chat_webview/renderer/image_embed.js` and `styles.css`.
 const int maxMessageAttachments = 4;
 
+/// How many files one message may carry, besides its images.
+const int maxMessageFiles = 4;
+
+/// A file attached to a message. Only its text is kept: that is what the model
+/// reads, and what goes with the chat into backups and sync.
+@freezed
+abstract class MessageFile with _$MessageFile {
+  const factory MessageFile({
+    required String name,
+
+    /// Size of the original file in bytes, shown on its card.
+    @Default(0) int size,
+    @Default('') String text,
+  }) = _MessageFile;
+
+  factory MessageFile.fromJson(Map<String, dynamic> json) =>
+      _$MessageFileFromJson(json);
+}
+
 class TriggeredEntry {
   final String id;
   final String name;
@@ -190,11 +209,15 @@ abstract class ChatMessage with _$ChatMessage {
     /// a single-image message.
     @Default([]) List<String> extraImagePaths,
 
+    /// Attached files that are not images, sent to the model as text (see
+    /// `withAttachedFiles`).
+    @Default([]) List<MessageFile> files,
+
     /// Attachment visibility for the LLM. `false` (the default) means the
     /// images travel with the message in the prompt; the eye toggle on the
     /// bubble flips it so they stay visible in the chat but are dropped from
     /// the request (see [HistoryAssembler.assemble]). One flag covers every
-    /// attachment on the message.
+    /// attachment on the message, [files] included.
     @Default(false) bool imageHidden,
     @Default([]) List<String> swipes,
     @Default(0) int swipeId,

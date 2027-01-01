@@ -237,6 +237,10 @@ export const CHROME_CSS = `
 .gc-att img { display: block; border-radius: 12px; }
 .gc-att.gc-single img { max-width: 150px; max-height: 150px; object-fit: contain; }
 .gc-att.gc-multi img { width: 84px; height: 84px; object-fit: cover; }
+.gc-att.gc-file { display: flex; align-items: center; gap: 8px; box-sizing: border-box; max-width: 240px; height: 44px;
+  padding: 0 34px 0 12px; background: var(--gc-fill-surface); color: var(--gc-text); font-size: 13px; }
+.gc-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-att.gc-file .gc-att-x { top: 11px; right: 8px; }
 .gc-att-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%;
   background: rgba(0,0,0,0.6); color: #fff; display: flex; align-items: center; justify-content: center; }
 .gc-pill { pointer-events: auto; --gc-fill: var(--gc-fill-surface); --gc-bw: var(--gc-ui-bw); --gc-bc: var(--gc-ui-bc); }

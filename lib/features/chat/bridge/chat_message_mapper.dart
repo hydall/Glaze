@@ -216,7 +216,12 @@ class ChatMessageMapper {
       // is what the renderer lays out as a grid.
       if (m.hasAttachments) 'imagePath': m.attachments.first,
       if (m.hasAttachments) 'imagePaths': m.attachments,
-      if (m.hasAttachments) 'imageHidden': m.imageHidden,
+      // The page shows a card per file; the text stays here.
+      if (m.files.isNotEmpty)
+        'files': [
+          for (final file in m.files) {'name': file.name, 'size': file.size},
+        ],
+      if (m.hasAttachments || m.files.isNotEmpty) 'imageHidden': m.imageHidden,
       // A user message carries no name of its own: the page follows the
       // active identity (`setIdentity`) for all of them.
       if (!isUser && m.personaName != null) 'personaName': m.personaName,
