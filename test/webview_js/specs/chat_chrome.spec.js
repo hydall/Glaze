@@ -261,5 +261,5 @@ test('a queued file is a named card the composer can drop', async ({ page }) => 
   await page.mouse.click(237, 552);
   await page.waitForTimeout(50);
   const removed = (await intents(page, keyOut)).filter((i) => i.t === 'removeAttachment');
-  expect(removed.map((i) => i.id)).toEqual([7]);
+  expect(removed.map((i) => i.d.id)).toEqual([7]);
 });
