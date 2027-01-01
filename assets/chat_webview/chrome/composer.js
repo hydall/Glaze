@@ -426,11 +426,16 @@ export function createComposer(ctx) {
     const single = list.length === 1;
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
-      const box = h('div', single ? 'gc-att gc-single' : 'gc-att gc-multi', atts);
-      const img = h('img', '', box);
-      S.setAttribute(img, 'src', item.src);
-      S.setAttribute(img, 'alt', '');
-      S.setAttribute(img, 'draggable', 'false');
+      const box = h('div', item.name ? 'gc-att gc-file' : single ? 'gc-att gc-single' : 'gc-att gc-multi', atts);
+      if (item.name) {
+        icon(ICON.description, 20, box);
+        S.setTextContent(h('span', 'gc-file-name', box), item.name);
+      } else {
+        const img = h('img', '', box);
+        S.setAttribute(img, 'src', item.src);
+        S.setAttribute(img, 'alt', '');
+        S.setAttribute(img, 'draggable', 'false');
+      }
       const x = h('button', 'gc-att-x', box);
       icon(ICON.close, 14, x);
       onTap(x, () => ctx.send('removeAttachment', { id: item.id }));

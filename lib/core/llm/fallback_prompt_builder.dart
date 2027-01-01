@@ -1,4 +1,5 @@
 import '../models/chat_message.dart';
+import 'attached_files.dart';
 import 'context_calculator.dart';
 import 'history_assembler.dart';
 import 'macro_engine.dart';
@@ -43,7 +44,7 @@ PromptResult buildFallbackPrompt(PromptPayload payload) {
     history.add(
       PromptMessage(
         role: msg.role,
-        content: macroResult.text,
+        content: withAttachedFiles(macroResult.text, msg),
         reasoningContent: msg.reasoning,
         isHistory: true,
         sourceMessageId: msg.id,

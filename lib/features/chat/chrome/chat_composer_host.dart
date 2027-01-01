@@ -9,7 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
-import '../../../core/models/chat_message.dart' show maxMessageAttachments;
+import '../../../core/llm/tokenizer.dart';
+import '../../../core/models/chat_message.dart'
+    show MessageFile, maxMessageAttachments, maxMessageFiles;
 import '../../../core/platform/clipboard_images.dart';
 import '../../../core/platform/haptics.dart';
 import '../../../core/plugins/plugin_hooks.dart';
@@ -17,8 +19,10 @@ import '../../../core/state/db_provider.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
 import '../../../shared/widgets/fullscreen_editor.dart';
+import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../guides/guide_anchor.dart';
+import '../../settings/api_list_provider.dart';
 import '../../translation/composer_translator.dart';
 import '../../translation/translation_service.dart';
 import '../chat_drawer_controller.dart' show ComposerFocus;
@@ -29,6 +33,7 @@ import '../composer_pins_provider.dart';
 import '../composer_text_bridge.dart';
 import '../hidden_composer_actions_provider.dart';
 import '../quick_replies_provider.dart';
+import '../services/attached_file_reader.dart';
 import '../services/drawer_item_launcher.dart';
 import '../state/chat_drawer_editing_provider.dart';
 import '../widgets/magic_drawer_catalog.dart';
@@ -68,8 +73,9 @@ class ChatComposerHost extends ConsumerStatefulWidget {
     String text,
     String? guidanceText,
     List<String> imageDataUrls,
+    List<MessageFile> files,
   )?
-  onSendWithImages;
+  onSendWithAttachments;
   final void Function(String? guidance)? onImpersonate;
   final bool virtualKeyboardSend;
   final bool enterToSend;
@@ -109,7 +115,7 @@ class ChatComposerHost extends ConsumerStatefulWidget {
     this.isPostGenRunning = false,
     this.onStop,
     this.onMagicDrawer,
-    this.onSendWithImages,
+    this.onSendWithAttachments,
     this.onImpersonate,
     this.virtualKeyboardSend = false,
     this.enterToSend = false,
@@ -138,11 +144,14 @@ class ChatComposerHost extends ConsumerStatefulWidget {
   ConsumerState<ChatComposerHost> createState() => _ChatComposerHostState();
 }
 
-/// An attachment queued for the next message, with an id the page can name.
+/// An attachment queued for the next message — an image or a file — with an id
+/// the page can name.
 class _Attachment {
-  _Attachment(this.id, this.image);
+  _Attachment.image(this.id, ClipboardImage this.image) : file = null;
+  _Attachment.file(this.id, MessageFile this.file) : image = null;
   final int id;
-  final ClipboardImage image;
+  final ClipboardImage? image;
+  final MessageFile? file;
 }
 
 class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
@@ -345,7 +354,7 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
       case ComposerAction.drawer:
         widget.onMagicDrawer?.call();
       case ComposerAction.attach:
-        unawaited(_pickImages());
+        unawaited(_pickAttachments());
       case ComposerAction.fullscreen:
         unawaited(_openFullscreenEditor());
       case ComposerAction.guidance:
@@ -404,7 +413,11 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
   /* ---------- Attachments ---------- */
 
   int get _remainingAttachmentSlots =>
-      maxMessageAttachments - _attachments.length;
+      maxMessageAttachments - _attachments.where((a) => a.image != null).length;
+
+  List<MessageFile> get _attachedFiles => [
+    for (final attachment in _attachments) ?attachment.file,
+  ];
 
   static const _imageExtensions = {
     'png',
@@ -433,19 +446,51 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
     }
   }
 
-  Future<void> _pickImages() async {
-    final plugins = ref.read(pluginHookRegistryProvider).forChat(widget.charId);
-    final acceptsFiles = plugins?.fileExtensions.isNotEmpty ?? false;
-    if (!acceptsFiles && _atAttachmentLimit()) return;
-    final result = await FilePicker.pickFiles(
-      type: acceptsFiles ? FileType.any : FileType.image,
-      allowMultiple: true,
-      withData: true,
+  /// The attach button. A phone keeps its photos apart from its files, so it
+  /// asks which; on desktop one dialog shows both.
+  Future<void> _pickAttachments() async {
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return _pickFrom(FileType.any);
+    }
+    BottomSheetItem item(IconData icon, String label, FileType type) =>
+        BottomSheetItem(
+          icon: icon,
+          label: label,
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            unawaited(_pickFrom(type));
+          },
+        );
+    await GlazeBottomSheet.show<void>(
+      context,
+      title: 'composer_action_attach'.tr(),
+      items: [
+        item(
+          Icons.photo_library_outlined,
+          'chat_attach_photos'.tr(),
+          FileType.image,
+        ),
+        item(
+          Icons.description_outlined,
+          'chat_attach_files'.tr(),
+          FileType.any,
+        ),
+      ],
     );
+  }
+
+  /// Images attach as pictures. Any other file goes to the plugins that
+  /// handle its type first, and attaches as text when none does.
+  Future<void> _pickFrom(FileType type) async {
+    final imagesOnly = type == FileType.image;
+    if (imagesOnly && _atAttachmentLimit()) return;
+    // Read one by one below: a picked video must not be loaded whole just to
+    // be refused.
+    final result = await FilePicker.pickFiles(type: type, allowMultiple: true);
     if (result == null || result.files.isEmpty || !mounted) return;
-    final images = acceptsFiles
-        ? result.files.where((f) => _isImageName(f.name)).toList()
-        : result.files;
+    bool isImage(PlatformFile file) => imagesOnly || _isImageName(file.name);
+    final images = result.files.where(isImage).toList();
     if (images.isNotEmpty) {
       final slots = _remainingAttachmentSlots;
       final picked = <ClipboardImage>[];
@@ -457,17 +502,66 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
       if (!mounted) return;
       _addAttachments(picked, droppedByLimit: images.length > slots);
     }
-    if (plugins == null || !acceptsFiles) return;
     for (final file in result.files) {
-      if (_isImageName(file.name)) continue;
-      final bytes = await _readPicked(file);
+      if (isImage(file)) continue;
+      await _attachFile(file);
       if (!mounted) return;
-      if (bytes == null) continue;
-      await _insertPluginFile(plugins, file.name, bytes);
     }
   }
 
-  Future<void> _insertPluginFile(
+  Future<void> _attachFile(PlatformFile file) async {
+    void refuse(String key, [Map<String, String>? args]) => GlazeToast.show(
+      context,
+      key.tr(namedArgs: args ?? {'name': file.name}),
+      isError: true,
+    );
+
+    if (file.size > maxAttachedFileBytes) {
+      return refuse('chat_file_too_large');
+    }
+    final bytes = await _readPicked(file);
+    if (!mounted) return;
+    if (bytes == null) return refuse('chat_file_unsupported');
+
+    final plugins = ref.read(pluginHookRegistryProvider).forChat(widget.charId);
+    if (plugins != null && plugins.fileExtensions.isNotEmpty) {
+      if (await _insertPluginFile(plugins, file.name, bytes)) return;
+      if (!mounted) return;
+    }
+
+    if (_attachedFiles.length >= maxMessageFiles) {
+      return refuse('chat_file_limit', {'count': '$maxMessageFiles'});
+    }
+    final text = readAttachedText(file.name, bytes);
+    if (text == null) return refuse('chat_file_unsupported');
+    if (text.length > maxAttachedFileChars) {
+      return refuse('chat_file_too_large');
+    }
+    // A message bigger than the context is cut from the request whole, and the
+    // model would answer without it.
+    final api = ref.read(activeApiConfigProvider);
+    if (api != null && api.contextSize > 0) {
+      var tokens = estimateTokens(text, useCache: false);
+      for (final attached in _attachedFiles) {
+        tokens += estimateTokens(attached.text, useCache: false);
+      }
+      if (tokens > api.contextSize - api.maxTokens) {
+        return refuse('chat_file_over_context');
+      }
+    }
+    setState(
+      () => _attachments.add(
+        _Attachment.file(
+          _nextAttachmentId++,
+          MessageFile(name: file.name, size: bytes.length, text: text),
+        ),
+      ),
+    );
+  }
+
+  /// Lets the plugins turn the file into text for the composer. False when none
+  /// of them reads it, so the caller attaches it itself.
+  Future<bool> _insertPluginFile(
     PluginHookRunner plugins,
     String name,
     Uint8List bytes,
@@ -485,21 +579,21 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
           isError: true,
         );
       }
-      return;
+      return true;
     }
-    if (!mounted) return;
+    if (!mounted || !extraction.handled && extraction.content == null) {
+      return false;
+    }
     final content = extraction.content;
     if (content == null) {
       GlazeToast.show(
         context,
-        extraction.handled
-            ? 'plugins_file_failed'.tr(
-                namedArgs: {'name': name, 'error': extraction.error ?? '?'},
-              )
-            : 'plugins_file_unsupported'.tr(namedArgs: {'name': name}),
-        isError: extraction.handled,
+        'plugins_file_failed'.tr(
+          namedArgs: {'name': name, 'error': extraction.error ?? '?'},
+        ),
+        isError: true,
       );
-      return;
+      return true;
     }
     final current = _controller.text;
     final text = current.trim().isEmpty ? content : '$current\n\n$content';
@@ -507,6 +601,7 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
+    return true;
   }
 
   Future<bool> _pasteImagesFromClipboard() async {
@@ -546,7 +641,7 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
     if (accepted.isNotEmpty) {
       setState(() {
         for (final image in accepted) {
-          _attachments.add(_Attachment(_nextAttachmentId++, image));
+          _attachments.add(_Attachment.image(_nextAttachmentId++, image));
         }
       });
     }
@@ -639,9 +734,12 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
     try {
       if (attachments.isNotEmpty) {
         accepted =
-            await widget.onSendWithImages?.call(text, guidance, [
-              for (final attachment in attachments) attachment.image.dataUrl,
-            ]) ??
+            await widget.onSendWithAttachments?.call(
+              text,
+              guidance,
+              [for (final a in attachments) ?a.image?.dataUrl],
+              [for (final a in attachments) ?a.file],
+            ) ??
             false;
       } else if (guidance != null) {
         accepted =
@@ -828,7 +926,7 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
           color: widget.isDrawerOpen ? Colors.amber : null,
         );
       case ComposerAction.attach:
-        return _ResolvedPin(icon: action.icon, onTap: _pickImages);
+        return _ResolvedPin(icon: action.icon, onTap: _pickAttachments);
       case ComposerAction.fullscreen:
         return _ResolvedPin(icon: action.icon, onTap: _openFullscreenEditor);
       case ComposerAction.guidance:
@@ -1076,7 +1174,12 @@ class _ChatComposerHostState extends ConsumerState<ChatComposerHost> {
     if (_attachmentsVersion != _sentAttachmentsVersion) {
       _sentAttachmentsVersion = _attachmentsVersion;
       _channel.set('attachments', [
-        for (final a in _attachments) {'id': a.id, 'src': a.image.dataUrl},
+        for (final a in _attachments)
+          {
+            'id': a.id,
+            'src': ?a.image?.dataUrl,
+            'name': ?a.file?.name,
+          },
       ]);
     }
   }

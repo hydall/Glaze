@@ -97,6 +97,36 @@
 /* Three: one tall tile on the left, two stacked on the right. */
 .msg-image-attachment.count-3 img:first-child { grid-row: span 2; }
 
+/* Attached files: one card each, name and size. */
+.msg-file-attachments {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 8px;
+}
+.msg-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(128, 128, 128, 0.18);
+  font-size: 13px;
+  transition: opacity 0.25s;
+}
+.msg-file svg { width: 20px; height: 20px; flex: none; fill: currentColor; opacity: 0.8; }
+.msg-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-file-size { flex: none; opacity: 0.6; }
+.msg-file-attachments.image-hidden .msg-file { opacity: 0.35; }
+/* Room for the eye beside the cards, which are too low to carry it. */
+.msg-file-attachments:has(> .image-ctx-toggle) { padding-right: 40px; }
+
 .image-ctx-toggle {
   position: absolute;
   top: 6px;
@@ -1335,6 +1365,7 @@
 .message-section.editing .msg-reasoning,
 .message-section.editing .msg-studio-outputs,
 .message-section.editing .msg-image-attachment,
+.message-section.editing .msg-file-attachments,
 .message-section.editing .msg-body > .bubble-meta { display: none !important; }
 
 .edit-buttons {

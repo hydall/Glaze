@@ -20,7 +20,8 @@ Map<String, Object?> messageJson(
   if (m.timestamp != null) 'timestamp': m.timestamp,
   'variantCount': m.swipes.isEmpty ? 1 : m.swipes.length,
   'variant': m.swipeId,
-  if (m.hasAttachments) 'attachmentCount': m.attachments.length,
+  if (m.hasAttachments || m.files.isNotEmpty)
+    'attachmentCount': m.attachments.length + m.files.length,
 };
 
 String characterName(Character c) =>

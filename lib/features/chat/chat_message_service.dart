@@ -391,11 +391,11 @@ class ChatMessageService {
   /// Flips [ChatMessage.imageHidden] for the message at [index]. The bubble
   /// keeps showing the attachment either way — only prompt inclusion changes
   /// (see `HistoryAssembler.assemble`). No-op when the message carries no
-  /// image.
+  /// image and no file.
   ChatSession toggleImageHidden(ChatSession session, int index) {
     if (index < 0 || index >= session.messages.length) return session;
     final msg = session.messages[index];
-    if (!msg.hasAttachments) return session;
+    if (!msg.hasAttachments && msg.files.isEmpty) return session;
     final newMessages = List<ChatMessage>.from(session.messages);
     newMessages[index] = msg.copyWith(imageHidden: !msg.imageHidden);
     return _persist(session, newMessages);

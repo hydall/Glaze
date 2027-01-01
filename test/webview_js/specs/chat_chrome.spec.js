@@ -249,3 +249,17 @@ test('plugin chat panels draw over the chrome', async ({ page }) => {
   expect(await page.evaluate(() =>
     document.elementFromPoint(40, 60) === document.querySelector('iframe[data-glaze-plugin="p"]'))).toBe(true);
 });
+
+test('a queued file is a named card the composer can drop', async ({ page }) => {
+  const { keyIn, keyOut } = await open(page);
+  await page.evaluate((key) => window.__glazeChrome.apply(key, JSON.stringify({
+    attachments: [{ id: 7, name: `${'notes'.repeat(20)}.txt` }],
+  })), keyIn);
+  await page.waitForTimeout(100);
+  // The chrome is in a closed shadow root, so the cross is found by where it
+  // is drawn: at the right end of the card, whose width a long name fills.
+  await page.mouse.click(237, 552);
+  await page.waitForTimeout(50);
+  const removed = (await intents(page, keyOut)).filter((i) => i.t === 'removeAttachment');
+  expect(removed.map((i) => i.d.id)).toEqual([7]);
+});

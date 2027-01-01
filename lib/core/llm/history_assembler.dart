@@ -1,5 +1,6 @@
 import '../../features/image_gen/services/image_tag_markup.dart';
 import '../models/chat_message.dart';
+import 'attached_files.dart';
 import 'converters/no_assistant.dart';
 import 'inline_media.dart';
 import 'macro_engine.dart';
@@ -30,7 +31,7 @@ class HistoryAssembler {
       messages.add(
         PromptMessage(
           role: msg.role,
-          content: normalized,
+          content: withAttachedFiles(normalized, msg),
           reasoningContent: msg.reasoning,
           isHistory: true,
           sourceMessageId: msg.id,
