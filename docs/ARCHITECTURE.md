@@ -1750,7 +1750,7 @@ snapshot.
 - `showExtBlocksPanel(messageId, blocks)` — renders/removes inline block panel
 - `runJsBlock(...)` — runs a user script in the sandboxed iframe
 - `openInteractivePanel / closeInteractivePanel / postToInteractivePanel` — `BlockType.interactive` panel lifecycle
-- Callbacks: `onExtBlocksClick`, `onExtBlockStop`, `onExtBlockRegen`, `onExtBlockRegenImage`, `onExtBlockEdit`, `onExtBlockDelete`, `onPanelResize`, `onPanelEvent`
+- Callbacks: `onExtBlocksClick`, `onExtBlockStop`, `onExtBlockImgStop`, `onExtBlockRegen`, `onExtBlockRegenImage`, `onExtBlockEdit`, `onExtBlockDelete`, `onPanelResize`, `onPanelEvent`
 
 `ChatMessageMapper` adds `blockStatus` (`'running' | 'done' | 'error' | null`) from
 `ChatMessageMapperContext.blockStatusByMessageId`; the WebView renders a `⬡` badge in

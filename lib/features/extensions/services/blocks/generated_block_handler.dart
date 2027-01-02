@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/db/repositories/info_blocks_repository.dart';
@@ -19,6 +20,7 @@ import '../panel_host_service.dart';
 import 'block_context.dart';
 import 'block_prompt_regex.dart';
 import 'block_handler.dart';
+import 'block_image_cancels.dart';
 import 'block_image_renderer.dart';
 
 /// The key the interactive panel of block [blockId] is opened under: one panel
@@ -61,6 +63,20 @@ class GeneratedBlockHandler implements BlockHandler {
 
   @override
   Future<InfoBlock?> handle(BlockContext context) async {
+    final cancels = ref.read(blockImageCancelsProvider);
+    final imageToken = cancels.start(
+      messageId: context.messageId,
+      blockId: context.blockConfig.id,
+      runToken: context.cancelToken,
+    );
+    try {
+      return await _run(context, imageToken);
+    } finally {
+      cancels.finish(imageToken);
+    }
+  }
+
+  Future<InfoBlock?> _run(BlockContext context, CancelToken imageToken) async {
     if (context.cancelToken.isCancelled) return _stopped(context);
 
     final blockConfig = context.blockConfig;
@@ -152,9 +168,10 @@ class GeneratedBlockHandler implements BlockHandler {
       ref: ref,
       repo: repo,
       publishStreamingBlockContent: publishStreamingBlockContent,
-    ).render(context: context, sourceContent: content);
+    ).render(context: context, sourceContent: content, imageToken: imageToken);
 
-    if (context.cancelToken.isCancelled) return _stopped(context);
+    // Stopped while drawing: the text is already written, so it stays.
+    if (context.cancelToken.isCancelled) return _stopped(context, content);
 
     if (blockConfig.render == BlockRender.panel) {
       final opened = await _openPanel(context, content);
@@ -260,11 +277,17 @@ class GeneratedBlockHandler implements BlockHandler {
     );
   }
 
-  Future<InfoBlock> _stopped(BlockContext context) async {
+  Future<InfoBlock> _stopped(BlockContext context, [String? content]) async {
+    if (content != null) {
+      await repo.updateContent(context.placeholderId, content);
+    }
     await repo.updateStatus(context.placeholderId, BlockRunStatus.stopped);
     return _settle(
       context,
-      context.placeholder.copyWith(status: BlockRunStatus.stopped),
+      context.placeholder.copyWith(
+        content: content ?? context.placeholder.content,
+        status: BlockRunStatus.stopped,
+      ),
     );
   }
 

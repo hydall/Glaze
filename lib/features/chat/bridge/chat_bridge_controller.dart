@@ -403,6 +403,7 @@ class ChatBridgeController {
   void Function()? onStop;
   void Function(String messageId)? onExtBlocksRunAll;
   void Function(String blockId, String messageId)? onExtBlockStop;
+  void Function(String blockId, String messageId)? onExtBlockImgStop;
   void Function(String blockId, String messageId)? onExtBlockRegen;
   void Function(String blockId, String messageId)? onExtBlockRegenImage;
   void Function(String blockId, String messageId)? onExtBlockEdit;
@@ -902,6 +903,8 @@ class ChatBridgeController {
         onImgRegen?.call(instr, msgId, blockIndex);
       case 'onExtBlockStop':
         onExtBlockStop?.call(instr, msgId);
+      case 'onExtBlockImgStop':
+        onExtBlockImgStop?.call(instr, msgId);
       case 'onExtBlockRegen':
         onExtBlockRegen?.call(instr, msgId);
       case 'onExtBlockRegenImage':

@@ -1571,7 +1571,11 @@ The regen path additionally requires a non-error regenerated message.
 `ExtensionPostGenService` owns the plural `_blocksCancelTokens` set because
 after-user, after-assistant, manual, and periodic runs may overlap.
 `cancelBlocks()` cancels every token in that set; it does not touch the chat
-generation or image-generation tokens. Conversely, aborting chat generation
+generation or image-generation tokens. A block's pictures have a token of their
+own (`BlockImageCancels`) that follows the run's: `cancelBlockImages()` cancels
+only the drawing, and the block finishes with its text. Every cancelled drawing
+must publish a terminal status to `infoBlocksProvider`, not just the DB, or the
+card keeps running. Conversely, aborting chat generation
 does not cancel already-started ExtBlocks. Stopped persisted blocks are marked
 `BlockRunStatus.stopped` in the DB.
 

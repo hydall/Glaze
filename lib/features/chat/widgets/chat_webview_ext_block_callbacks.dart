@@ -13,7 +13,7 @@ import '../chat_provider.dart';
 import 'ext_block_dialogs.dart';
 
 /// Wire-up for the chat WebView's ext-block bridge callbacks
-/// (`onExtBlocksRunAll`, `onExtBlockStop`, `onExtBlockRegen`,
+/// (`onExtBlocksRunAll`, `onExtBlockStop`, `onExtBlockImgStop`, `onExtBlockRegen`,
 /// `onExtBlockRegenImage`, `onExtBlockEdit`, `onExtBlockDelete`,
 /// `onExtBlockImgVariant`).
 ///
@@ -75,6 +75,17 @@ class ChatWebViewExtBlockCallbacks {
     return (_, _) {
       if (!isMounted()) return;
       ref.read(extensionPostGenServiceProvider).cancelBlocks();
+    };
+  }
+
+  /// Build the `onExtBlockImgStop` callback: cancel the pictures of one
+  /// block and nothing else of its run.
+  void Function(String blockId, String messageId) onImgStop() {
+    return (blockId, messageId) {
+      if (!isMounted()) return;
+      ref
+          .read(extensionPostGenServiceProvider)
+          .cancelBlockImages(messageId: messageId, blockId: blockId);
     };
   }
 

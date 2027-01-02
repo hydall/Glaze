@@ -25,6 +25,7 @@ import 'blocks/block_processor.dart';
 import 'blocks/block_context.dart';
 import 'blocks/block_grouping.dart';
 import 'blocks/block_handler.dart';
+import 'blocks/block_image_cancels.dart';
 import 'blocks/block_image_renderer.dart';
 import 'blocks/block_image_rerun_queue.dart';
 import 'blocks/block_panel_updater.dart';
@@ -550,6 +551,15 @@ class ExtensionPostGenService {
     }
   }
 
+  /// Cancels only the pictures of [blockId] under [messageId]. The block keeps
+  /// its text and the rest of its chain goes on.
+  void cancelBlockImages({
+    required String messageId,
+    required String blockId,
+  }) => _ref
+      .read(blockImageCancelsProvider)
+      .cancel(messageId: messageId, blockId: blockId);
+
   /// Runs [body] as a block run of its own, so Stop reaches it.
   Future<T> withBlockRun<T>(Future<T> Function(CancelToken token) body) async {
     final token = _startBlockRun();
@@ -650,27 +660,43 @@ class ExtensionPostGenService {
     final row = await readRow();
     if (row == null || row.content.isEmpty) return;
 
-    await _imageReruns.run(row.id, imageIndex, () async {
-      // Read again: a redraw queued behind another one must start from what
-      // that one wrote, not from the text it saw when it was tapped.
-      final existing = await readRow();
-      if (existing == null || existing.content.isEmpty) return;
-      // A whole-block run owns the row until it finishes.
-      if (existing.status == BlockRunStatus.running) return;
-      await _rerunImageNow(
-        existing: existing,
-        blockConfig: blockConfig,
-        preset: preset,
-        messageId: messageId,
-        swipeId: swipeId,
-        agentSwipeId: agentSwipeId,
-        sessionId: sessionId,
-        charId: charId,
-        character: character,
-        persona: persona,
-        imageIndex: imageIndex,
-      );
-    });
+    // Registered before the wait, so Stop reaches a redraw still in the queue.
+    final cancelToken = _startBlockRun();
+    final images = _ref.read(blockImageCancelsProvider);
+    final imageToken = images.start(
+      messageId: messageId,
+      blockId: blockId,
+      runToken: cancelToken,
+    );
+    try {
+      await _imageReruns.run(row.id, imageIndex, () async {
+        if (imageToken.isCancelled) return;
+        // Read again: a redraw queued behind another one must start from what
+        // that one wrote, not from the text it saw when it was tapped.
+        final existing = await readRow();
+        if (existing == null || existing.content.isEmpty) return;
+        // A whole-block run owns the row until it finishes.
+        if (existing.status == BlockRunStatus.running) return;
+        await _rerunImageNow(
+          existing: existing,
+          blockConfig: blockConfig,
+          preset: preset,
+          messageId: messageId,
+          swipeId: swipeId,
+          agentSwipeId: agentSwipeId,
+          sessionId: sessionId,
+          charId: charId,
+          character: character,
+          persona: persona,
+          imageIndex: imageIndex,
+          cancelToken: cancelToken,
+          imageToken: imageToken,
+        );
+      });
+    } finally {
+      images.finish(imageToken);
+      _finishBlockRun(cancelToken);
+    }
   }
 
   Future<void> _rerunImageNow({
@@ -685,8 +711,9 @@ class ExtensionPostGenService {
     required Character character,
     required Persona? persona,
     required int? imageIndex,
+    required CancelToken cancelToken,
+    required CancelToken imageToken,
   }) async {
-    final cancelToken = _startBlockRun();
     try {
       await BlockImageRenderer(
         ref: _ref,
@@ -709,10 +736,10 @@ class ExtensionPostGenService {
           placeholderId: existing.id,
           placeholder: existing,
         ),
+        imageToken: imageToken,
         blockIndex: imageIndex,
       );
     } finally {
-      _finishBlockRun(cancelToken);
       _refreshPanelForMessage(
         charId,
         sessionId,

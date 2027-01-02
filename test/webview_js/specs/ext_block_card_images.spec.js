@@ -99,6 +99,20 @@ test('a running block shows Stop alone, so Delete never slides under the finger'
   expect(actions).toEqual(['ext-block-stop']);
 });
 
+test('a picture being drawn has a button that cancels it alone', async ({ page }) => {
+  const content = '<p>scene</p>[IMG:GEN:{"prompt":"a cat"}]';
+  await showPanel(page, [{ id: 'row1', blockId: 'comic', blockName: 'Comic', status: 'running', content }]);
+  const stop = page.locator('.ext-block-imagegen [data-action="ext-block-img-stop"]');
+  await stop.click();
+  await expect(stop).toBeDisabled();
+  expect(await sent(page)).toEqual([{ name: 'onExtBlockImgStop', args: ['comic', 'm1'] }]);
+
+  // Nothing draws once the block is not running.
+  await showPanel(page, [{ id: 'row1', blockId: 'comic', blockName: 'Comic', status: 'stopped', content }]);
+  await expect(page.locator('.ext-block-imagegen')).toHaveCount(1);
+  await expect(stop).toHaveCount(0);
+});
+
 test('a keyed panel replaces the panel an earlier run left', async ({ page }) => {
   await page.goto(URL);
   const result = await page.evaluate(async () => {

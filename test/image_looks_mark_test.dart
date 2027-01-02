@@ -247,4 +247,4 @@ Future<void> _redraw(
         ),
       ),
     )
-    .rerun(context: context, blockIndex: 0);
+    .rerun(context: context, imageToken: context.cancelToken, blockIndex: 0);

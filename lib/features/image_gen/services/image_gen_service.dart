@@ -206,6 +206,8 @@ class ImageGenService {
       return _ImageOutcome.failure(_formatError(e));
     } catch (e) {
       _recordOutcome(captureContext, started, error: e);
+      // A provider that polls for its picture reports the cancel its own way.
+      if (cancelToken?.isCancelled == true) return _ImageOutcome.cancelled();
       return _ImageOutcome.failure(_formatErrorString(e.toString()));
     }
   }

@@ -684,6 +684,32 @@
   overflow: hidden;
   word-break: break-word;
 }
+.ext-block-imagegen-stop {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ext-block-imagegen-stop:active { background: rgba(0, 0, 0, 0.8); }
+.ext-block-imagegen-stop:disabled { opacity: 0.5; cursor: default; }
+.ext-block-imagegen-stop svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+  pointer-events: none;
+}
 @keyframes ext-block-imagegen-shimmer {
   0% { background-position: 100% 0; }
   100% { background-position: -100% 0; }

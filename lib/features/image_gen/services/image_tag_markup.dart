@@ -697,6 +697,28 @@ class ImageTagMarkup {
     return result;
   }
 
+  /// Resolves every pending image tag after the reader cancelled the drawing.
+  ///
+  /// A block that already had pictures shows them again; one that had none
+  /// becomes a retryable card, like a cancelled picture of a message.
+  static String cancelPendingTags(String text) {
+    final blocks = scanImageBlocks(text);
+    var result = text;
+    // Right to left: rewriting one block must not move the spans of the rest.
+    for (final block in blocks.reversed) {
+      if (block.kind != ImageBlockKind.pending) continue;
+      final tag = text.substring(block.start, block.end);
+      result = result.replaceRange(
+        block.start,
+        block.end,
+        block.paths.isEmpty
+            ? replaceTagWithError(tag, 0, 'Cancelled by user')
+            : encodeResultElement(block.payload),
+      );
+    }
+    return result;
+  }
+
   static String resetErrorTags(String text) =>
       resetResultTags(resetImageErrorTags(text));
 

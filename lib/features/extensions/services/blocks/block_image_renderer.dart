@@ -48,10 +48,27 @@ class BlockImageRenderer {
   ///
   /// Never throws: a provider failure comes back as an error card inside the
   /// text, so the block itself still finishes and the reader can retry the one
-  /// picture that failed.
+  /// picture that failed. Once [imageToken] is cancelled, what was not drawn
+  /// is settled by [ImageTagMarkup.cancelPendingTags].
   Future<String> render({
     required BlockContext context,
     required String sourceContent,
+    required CancelToken imageToken,
+  }) async {
+    final drawn = await _draw(
+      context: context,
+      sourceContent: sourceContent,
+      imageToken: imageToken,
+    );
+    return imageToken.isCancelled
+        ? ImageTagMarkup.cancelPendingTags(drawn)
+        : drawn;
+  }
+
+  Future<String> _draw({
+    required BlockContext context,
+    required String sourceContent,
+    required CancelToken imageToken,
   }) async {
     if (!hasWork(sourceContent)) return sourceContent;
 
@@ -63,7 +80,11 @@ class BlockImageRenderer {
         .getServiceAsync();
     final apiConfig = await _apiConfigFor(context);
 
+    // What is drawn so far: a cancel keeps the pictures that already arrived.
+    var latest = sourceContent;
     try {
+      final recentImageContexts = await _recentImageContexts(context);
+      if (imageToken.isCancelled) return sourceContent;
       return await service.processMessageImages(
         text: sourceContent,
         settings: settings,
@@ -75,25 +96,28 @@ class BlockImageRenderer {
         llmModel: apiConfig?.model ?? '',
         character: context.character,
         persona: context.persona,
-        recentImageContexts: await _recentImageContexts(context),
+        recentImageContexts: recentImageContexts,
         fromBlock: true,
-        cancelToken: context.cancelToken,
+        cancelToken: imageToken,
         captureContext: LlmCaptureContext(
           stage: 'image.generate',
           sessionId: context.sessionId,
           messageId: context.messageId,
         ),
-        onUpdate: (updated) => publishStreamingBlockContent(
-          charId: context.charId,
-          sessionId: context.sessionId,
-          messageId: context.messageId,
-          placeholder: context.placeholder,
-          content: updated,
-          force: true,
-        ),
+        onUpdate: (updated) {
+          latest = updated;
+          publishStreamingBlockContent(
+            charId: context.charId,
+            sessionId: context.sessionId,
+            messageId: context.messageId,
+            placeholder: context.placeholder,
+            content: updated,
+            force: true,
+          );
+        },
       );
     } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) return sourceContent;
+      if (CancelToken.isCancel(e)) return latest;
       return ImageTagMarkup.replaceTagWithError(
         sourceContent,
         0,
@@ -115,6 +139,7 @@ class BlockImageRenderer {
   /// one picture the reader tapped.
   Future<InfoBlock?> rerun({
     required BlockContext context,
+    required CancelToken imageToken,
     int? blockIndex,
   }) async {
     final existing = context.placeholder.content;
@@ -135,21 +160,25 @@ class BlockImageRenderer {
         .read(infoBlocksProvider(context.sessionId).notifier)
         .addOrReplace(running);
 
-    final drawn = await render(context: context, sourceContent: pending);
-
-    if (context.cancelToken.isCancelled) {
-      await repo.updateStatus(context.placeholderId, BlockRunStatus.stopped);
-      return running.copyWith(status: BlockRunStatus.stopped);
-    }
+    final drawn = await _draw(
+      context: context,
+      sourceContent: pending,
+      imageToken: imageToken,
+    );
 
     // A picture that was already there stays when its redraw fails (issue
     // #825). Every failed picture goes to a toast: one that was an error card
     // before comes back as an identical card, and without the toast the tap
     // looks like it did nothing.
-    final (text: rendered, errors: _) = ImageTagMarkup.restoreFailedRedraws(
+    final (text: restored, errors: _) = ImageTagMarkup.restoreFailedRedraws(
       existing,
       drawn,
     );
+    // There is nothing else to this run, so a cancelled one is done as well:
+    // the block goes back to what it showed before the tap.
+    final rendered = imageToken.isCancelled
+        ? ImageTagMarkup.cancelPendingTags(restored)
+        : restored;
     for (final error in ImageTagMarkup.failedDrawErrors(pending, drawn)) {
       GlazeToast.showWithoutContext(
         error.isEmpty ? 'Image gen failed' : 'Image gen: $error',

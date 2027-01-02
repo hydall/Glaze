@@ -313,6 +313,14 @@ export class InteractionDispatch {
       'macro-limit-click': (e, el) => bridge._sendToFlutter('onMacroLimitClick', [el.dataset.messageId]),
       'ext-blocks-run-all': (e, el) => bridge._sendToFlutter('onExtBlocksRunAll', [el.dataset.messageId]),
       'ext-block-stop': (e, el) => bridge._sendToFlutter('onExtBlockStop', [el.dataset.blockId, el.dataset.messageId]),
+      // Cancels the block's pictures only; its text and its chain go on.
+      'ext-block-img-stop': (e, el) => {
+        if (el.disabled) return;
+        el.disabled = true;
+        const blockId = el.closest('.ext-block-item')?.dataset.blockId || '';
+        const messageId = el.closest('[data-message-id]')?.dataset.messageId || '';
+        bridge._sendToFlutter('onExtBlockImgStop', [blockId, messageId]);
+      },
       // Both run controls go dead on the first tap: a run takes a while to
       // show up in the card, and a second tap would start a second paid
       // request on the same block (issue #839). The next render of the panel

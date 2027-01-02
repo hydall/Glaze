@@ -102,6 +102,7 @@ const Map<String, HandlerSpec> bridgeHandlers = {
   // Ext blocks
   'onExtBlocksRunAll': HandlerSpec(HandlerKind.stringArg),
   'onExtBlockStop': HandlerSpec(HandlerKind.imageAction),
+  'onExtBlockImgStop': HandlerSpec(HandlerKind.imageAction),
   'onExtBlockRegen': HandlerSpec(HandlerKind.imageAction),
   'onExtBlockRegenImage': HandlerSpec(HandlerKind.imageAction),
   'onExtBlockEdit': HandlerSpec(HandlerKind.imageAction),

@@ -287,6 +287,7 @@ class _ChatWebViewSurfaceState extends ConsumerState<ChatWebViewSurface> {
     );
     bridge.onExtBlocksRunAll = extBlocks.onRunAll();
     bridge.onExtBlockStop = extBlocks.onStop();
+    bridge.onExtBlockImgStop = extBlocks.onImgStop();
     bridge.onExtBlockRegen = extBlocks.onRegen();
     bridge.onExtBlockRegenImage = extBlocks.onRegenImage();
     bridge.onExtBlockEdit = extBlocks.onEdit();

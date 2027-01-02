@@ -2439,13 +2439,17 @@ export class Bridge {
   }
 
   /* The shimmer placeholder a pending `[IMG:GEN:…]` block renders as — the
-   * same visual language as a message's inline image placeholder. */
-  _extBlockImageGenMarkup(instruction) {
+   * same visual language as a message's inline image placeholder. While the
+   * block runs it carries a button that cancels the picture alone. */
+  _extBlockImageGenMarkup(instruction, running = false) {
     const prompt = this._extBlockImageGenPrompt(instruction);
     const promptEl = prompt
       ? `<div class="ext-block-imagegen-prompt">${this._escapeHtml(prompt)}</div>`
       : '';
-    return `<div class="ext-block-imagegen"><div class="ext-block-imagegen-surface"></div><div class="ext-block-imagegen-head">${this._escapeHtml(this._extBlockImageGenLabel)}</div>${promptEl}</div>`;
+    const stopEl = running
+      ? `<button class="ext-block-imagegen-stop" type="button" data-action="ext-block-img-stop" title="Отменить картинку" aria-label="Отменить картинку">${ICON.stop}</button>`
+      : '';
+    return `<div class="ext-block-imagegen"><div class="ext-block-imagegen-surface"></div><div class="ext-block-imagegen-head">${this._escapeHtml(this._extBlockImageGenLabel)}</div>${promptEl}${stopEl}</div>`;
   }
 
   /* The human-readable prompt out of a `[IMG:GEN:…]` instruction payload
@@ -2529,7 +2533,7 @@ export class Bridge {
           const at = imageAt++;
           if (error !== undefined) return this._extBlockImageErrorMarkup(error);
           if (result !== undefined) return this._renderExtBlockImageHtml(result, at);
-          return this._extBlockImageGenMarkup(instruction || '');
+          return this._extBlockImageGenMarkup(instruction || '', block.status === 'running');
         },
       );
 
