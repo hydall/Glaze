@@ -2513,6 +2513,7 @@
   "extblocks_rewrite_failed": "Rewriting failed",
   "extblocks_rewrite_block_failed": "Rewrite block “{}” failed: {}",
   "extblocks_rewrite_no_target": "The message to rewrite was not found",
+  "extblocks_edit_action": "Edit block “{name}”",
   "extblocks_rewrite_action": "Rewrite…",
   "extblocks_rewrite_title": "Rewrite with a block",
   "extblocks_rewrite_fragment": "Fragment to rewrite",

@@ -10,10 +10,13 @@ import '../../../core/state/character_provider.dart';
 import '../../../core/state/persona_resolution.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
+import '../../extensions/providers/info_blocks_provider.dart';
+import '../../extensions/services/ext_blocks_inline_display.dart';
 import '../../extensions/services/extension_post_gen_service.dart';
 import '../../settings/api_list_provider.dart';
 import '../chat_provider.dart';
 import '../editing_message_provider.dart';
+import 'chat_webview_inline_ext_blocks.dart';
 import 'ext_block_dialogs.dart';
 import 'message_delete_confirmation.dart';
 
@@ -58,6 +61,18 @@ void showMessageContextMenu({
       session != null &&
       session.historyAnchorPinned &&
       session.historyAnchorId == messageId;
+
+  // A block shown inside the message has no panel row, so its edit control
+  // is here. The message editor holds only the message's own text.
+  final messages = session?.id == sessionId ? session?.messages : null;
+  final message = messages?.where((m) => m.id == messageId).firstOrNull;
+  final inlineBlocks = sessionId == null || message == null
+      ? const <InlineExtBlock>[]
+      : inlineExtBlocks(
+          preset: activeExtBlocksPreset(ref, charId),
+          rows: ref.read(infoBlocksProvider(sessionId)),
+          message: message,
+        );
 
   final items = <BottomSheetItem>[
     if (isTypingTarget)
@@ -117,6 +132,26 @@ void showMessageContextMenu({
             editing.state = messageId;
           },
         ),
+      if (!isGenerating && sessionId != null)
+        for (final block in inlineBlocks)
+          BottomSheetItem(
+            icon: Icons.edit_note,
+            label: 'extblocks_edit_action'.tr(
+              namedArgs: {'name': block.row.blockName},
+            ),
+            onTap: () async {
+              Navigator.of(context, rootNavigator: true).pop();
+              final content = await ExtBlockDialogs.promptEdit(
+                context: context,
+                blockName: block.row.blockName,
+                initialContent: block.row.content,
+              );
+              if (content == null || !context.mounted) return;
+              await ref
+                  .read(infoBlocksProvider(sessionId).notifier)
+                  .updateContent(block.row.id, content);
+            },
+          ),
       if (!isError &&
           !isGenerating &&
           sessionId != null &&
