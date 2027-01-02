@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/services/background_work/background_task.dart';
+import '../../../core/services/background_work/background_work.dart';
 import '../../../core/services/character_import_persistence_coordinator.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../core/state/db_provider.dart';
@@ -176,7 +178,11 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
     // We decide by what the URL actually returns, not by its path shape, so
     // extensionless download endpoints (e.g. `…/download/png/69682`) work too.
     // Anything else falls through to DataCat below.
-    if (await _tryImportDirectFile(url)) return;
+    final imported = await BackgroundWork.instance.run(
+      BackgroundTask.characterImport,
+      () => _tryImportDirectFile(url),
+    );
+    if (imported) return;
 
     setState(() {
       _loading = true;
@@ -423,7 +429,7 @@ class _ImportUrlDialogState extends ConsumerState<ImportUrlDialog> {
       _phase = 'catalog_extracting_locally'.tr();
     });
     try {
-      await body();
+      await BackgroundWork.instance.run(BackgroundTask.characterImport, body);
     } catch (e) {
       if (mounted) {
         setState(() {

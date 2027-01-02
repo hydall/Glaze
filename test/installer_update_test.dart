@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/services/background_work/background_task.dart';
+import 'package:glaze_flutter/core/services/background_work/background_work.dart';
 import 'package:glaze_flutter/core/services/installer_update/installer_asset.dart';
 import 'package:glaze_flutter/core/services/installer_update/installer_updater.dart';
 import 'package:glaze_flutter/core/services/update_check_service.dart';
@@ -249,6 +251,21 @@ void main() {
       }).download(asset());
       expect(await file.readAsBytes(), _payload);
       expect(file.path, endsWith('v0.9.1-windows-setup.exe'));
+    });
+
+    test('is background work until it is over, however it ends', () async {
+      final running = <BackgroundTask>[];
+      final download = updater({
+        '/hydall/Glaze/releases/download/v0.9.1/v0.9.1-windows-setup.exe':
+            _payload,
+      }).download(
+        asset(sha: '0' * 64),
+        onProgress: (_, _) => running.addAll(BackgroundWork.instance.running),
+      );
+      expect(BackgroundWork.instance.running, [BackgroundTask.appUpdate]);
+      await expectLater(download, throwsA(isA<InstallerUpdateException>()));
+      expect(running, contains(BackgroundTask.appUpdate));
+      expect(BackgroundWork.instance.running, isEmpty);
     });
 
     test('verifies against the sidecar when there is no digest', () async {

@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'background_work/background_task.dart';
+import 'background_work/background_work.dart';
 import 'character_import_persistence_coordinator.dart';
 import 'character_import_write_buffer.dart';
 import 'character_importer.dart';
@@ -107,13 +109,33 @@ class CharacterBulkImportService {
     void Function(CharacterBulkImportProgress progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
+    final work = BackgroundWork.instance.begin(BackgroundTask.characterImport);
+    try {
+      return await _run(
+        sources,
+        onProgress: (progress) {
+          work.detail = '${progress.completed} / ${progress.total}';
+          onProgress?.call(progress);
+        },
+        isCancelled: isCancelled,
+      );
+    } finally {
+      work.end();
+    }
+  }
+
+  Future<CharacterBulkImportReport> _run(
+    List<CharacterImportSource> sources, {
+    required void Function(CharacterBulkImportProgress progress) onProgress,
+    bool Function()? isCancelled,
+  }) async {
     var imported = 0;
     var failed = 0;
     var cancelled = false;
     String? lastError;
 
     void emit(int completed, String currentName) {
-      onProgress?.call(
+      onProgress(
         CharacterBulkImportProgress(
           completed: completed,
           total: sources.length,

@@ -11,6 +11,8 @@ import '../../../core/llm/transport/llm_call_event.dart';
 import '../../../core/llm/transport/llm_capture_context.dart';
 import '../../../core/models/character.dart';
 import '../../../core/models/persona.dart';
+import '../../../core/services/background_work/background_task.dart';
+import '../../../core/services/background_work/background_work.dart';
 import '../../../core/services/image_storage_service.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../core/utils/id_generator.dart';
@@ -289,6 +291,44 @@ class ImageGenService {
     String? instructionImageSize,
     // Ids of the people whose saved appearance the prompt was written with.
     Set<String> describedPeople = const {},
+    CancelToken? cancelToken,
+    LlmCaptureContext? captureContext,
+  }) => BackgroundWork.instance.run(
+    BackgroundTask.image,
+    () => _generateImage(
+      settings: settings,
+      prompt: prompt,
+      llmEndpoint: llmEndpoint,
+      llmApiKey: llmApiKey,
+      llmModel: llmModel,
+      tagStyle: tagStyle,
+      character: character,
+      persona: persona,
+      recentImageContexts: recentImageContexts,
+      pluginReferences: pluginReferences,
+      instructionAspectRatio: instructionAspectRatio,
+      instructionImageSize: instructionImageSize,
+      describedPeople: describedPeople,
+      cancelToken: cancelToken,
+      captureContext: captureContext,
+    ),
+  );
+
+  Future<Uint8List> _generateImage({
+    required ImageGenSettings settings,
+    required String prompt,
+    required String llmEndpoint,
+    required String llmApiKey,
+    required String llmModel,
+    String? tagStyle,
+    Character? character,
+    Persona? persona,
+    List<String>? recentImageContexts,
+    required List<Map<String, String>> pluginReferences,
+    String? instructionAspectRatio,
+    String? instructionImageSize,
+    // Ids of the people whose saved appearance the prompt was written with.
+    required Set<String> describedPeople,
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {

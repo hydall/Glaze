@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/app_db.dart';
 import '../diagnostics/app_log.dart';
+import 'background_work/background_task.dart';
+import 'background_work/background_work.dart';
 import 'backup/backup_cancel.dart';
 import 'backup/backup_exporter.dart';
 import 'backup/backup_storage.dart';
@@ -44,8 +46,14 @@ class BackupService {
       : _imageStorage = _imageStorage;
 
   Future<String> exportBackup({bool includeApiKeys = true}) =>
-      BackupExporter(_db, _imageStorage, includeApiKeys: includeApiKeys)
-          .export();
+      BackgroundWork.instance.run(
+        BackgroundTask.backupExport,
+        () => BackupExporter(
+          _db,
+          _imageStorage,
+          includeApiKeys: includeApiKeys,
+        ).export(),
+      );
 
   /// Cancels an in-flight import. The importer checks the flag at every
   /// major stage (before each table wipe and between batches).
@@ -70,6 +78,7 @@ class BackupService {
     void Function(BackupFormat format)? onDetected,
   }) async {
     _cancelFlag.reset();
+    final work = BackgroundWork.instance.begin(BackgroundTask.backupImport);
     // Flushed line by line: when the system kills the app halfway, the last
     // line of the log has to say which stage it was in.
     void log(String message) {
@@ -87,9 +96,14 @@ class BackupService {
         filePath,
         onProgress: (stage) {
           log(stage);
+          // The count belongs to the stage that just ended.
+          work.detail = null;
           onProgress?.call(stage);
         },
-        onCount: onCount,
+        onCount: (done, total) {
+          work.detail = '$done / $total';
+          onCount?.call(done, total);
+        },
       );
       await _db.purgeRetiredAgenticMicroMemory();
       log('finished');
@@ -99,6 +113,8 @@ class BackupService {
     } catch (e, st) {
       AppLog.error(describeBackupError(e), st, context: 'Backup import failed');
       rethrow;
+    } finally {
+      work.end();
     }
   }
 

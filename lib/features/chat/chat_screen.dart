@@ -14,6 +14,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/debug/perf_debug.dart';
 import '../../core/llm/game_time.dart';
 import '../../core/models/character.dart';
+import '../../core/services/background_work/background_task.dart';
+import '../../core/services/background_work/background_work.dart';
 import '../../core/services/file_export_service.dart';
 import '../../core/utils/image_src.dart';
 import '../../core/utils/error_format.dart';
@@ -1354,9 +1356,12 @@ class _ChatBodyState extends ConsumerState<_ChatBody>
         if (header.contains('jpeg') || header.contains('jpg')) ext = 'jpg';
       } else if (loopbackPath == null &&
           (src.startsWith('http://') || src.startsWith('https://'))) {
-        final resp = await Dio().get<List<int>>(
-          src,
-          options: Options(responseType: ResponseType.bytes),
+        final resp = await BackgroundWork.instance.run(
+          BackgroundTask.download,
+          () => Dio().get<List<int>>(
+            src,
+            options: Options(responseType: ResponseType.bytes),
+          ),
         );
         bytes = Uint8List.fromList(resp.data ?? const []);
         if (src.toLowerCase().contains('.jpg') ||

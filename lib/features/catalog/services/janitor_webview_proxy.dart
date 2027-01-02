@@ -3,12 +3,12 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../../core/debug/perf_debug.dart';
-import '../../../core/services/generation_notification_service.dart';
+import '../../../core/services/background_work/background_task.dart';
+import '../../../core/services/background_work/background_work.dart';
 import '../../chat/bridge/chat_webview_environment.dart';
 import 'cf_challenge_service.dart';
 import 'janitor_lore_budget.dart';
@@ -2110,29 +2110,15 @@ class JanitorWebViewProxy {
 
     // Android may freeze a backgrounded process, which would stop the offscreen
     // WebView's own refresh timer and with it the queue. The foreground service
-    // keeps the process alive; it is acquired only once the queue is actually
+    // keeps the process alive; it is asked for only once the queue is actually
     // seen, so a plain admission probe costs nothing.
-    ForegroundWorkHold? notificationHold;
-    var notificationHoldUnavailable = false;
-
-    Future<void> ensureNotificationHold() async {
-      if (notificationHold != null || notificationHoldUnavailable) return;
-      try {
-        notificationHold = await GenerationNotificationService.instance
-            .acquireWorkHold(
-              title: 'Glaze',
-              text: 'notification_queue'.tr(),
-            );
-      } catch (e) {
-        // A notification the OS refuses must not cost the queue wait itself.
-        notificationHoldUnavailable = true;
-        _log('queue work hold failed: $e');
-      }
-    }
+    BackgroundWorkHandle? work;
 
     void announce(JanitorWaitingRoom room) {
       if (room == lastRoom) return;
       lastRoom = room;
+      work ??= BackgroundWork.instance.begin(BackgroundTask.janitorQueue);
+      work!.detail = room.estimatedWait;
       _log('waiting room — ${room.estimatedWait ?? 'estimate unknown'}');
       onPhase?.call(
         'waiting in queue'
@@ -2165,7 +2151,6 @@ class JanitorWebViewProxy {
         }
         _setWaitingRoom(room);
         announce(room);
-        await ensureNotificationHold();
 
         // Give the page its own refresh interval to advance the queue, polling
         // so admission is noticed as soon as the app document lands.
@@ -2199,7 +2184,7 @@ class JanitorWebViewProxy {
       _setWaitingRoom(null);
       throw JanitorQueueException(lastRoom);
     } finally {
-      await notificationHold?.release();
+      work?.end();
     }
   }
 

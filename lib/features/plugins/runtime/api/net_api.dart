@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import '../../../../core/services/background_work/background_task.dart';
+import '../../../../core/services/background_work/background_work.dart';
 import '../../models/plugin_manifest.dart';
 import '../../../../core/utils/id_generator.dart';
 import '../plugin_api.dart';
@@ -74,7 +76,13 @@ Future<Object?> _abort(PluginCall c) async {
   return null;
 }
 
-Future<Object?> _fetch(PluginCall c) async {
+Future<Object?> _fetch(PluginCall c) => BackgroundWork.instance.run(
+  BackgroundTask.plugin,
+  () => _request(c),
+  detail: c.pluginName,
+);
+
+Future<Object?> _request(PluginCall c) async {
   var uri = Uri.tryParse(c.requireString(0, 'url'));
   final options = c.mapArg(1);
   var method = (options['method'] as String? ?? 'GET').toUpperCase();

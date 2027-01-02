@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/services/background_work/background_task.dart';
+import '../../../core/services/background_work/background_work.dart';
 import '../catalog_models.dart';
 
 /// Native (on-device) Saucepan (saucepan.ai) companion extraction — a Dart port
@@ -199,7 +201,13 @@ class SaucepanExtractor {
 
   /// Fetches a Saucepan companion by URL and builds a [DownloadedCharacter].
   /// Requires a stored token (definition + scenarios are auth-gated).
-  Future<SaucepanExtraction> extractCompanion(String url) async {
+  Future<SaucepanExtraction> extractCompanion(String url) =>
+      BackgroundWork.instance.run(
+        BackgroundTask.characterExtraction,
+        () => _extractCompanion(url),
+      );
+
+  Future<SaucepanExtraction> _extractCompanion(String url) async {
     // The extractor may be used before its async token-load finished (fresh app
     // start); pull the persisted token in before deciding we're logged out.
     if (_token.isEmpty) await loadToken();

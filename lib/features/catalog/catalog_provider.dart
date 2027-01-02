@@ -12,6 +12,8 @@ import '../../../core/state/db_provider.dart';
 import '../../../core/state/lorebook_provider.dart';
 import '../../../core/state/shared_prefs_provider.dart';
 import '../../../core/utils/error_format.dart';
+import '../../core/services/background_work/background_task.dart';
+import '../../core/services/background_work/background_work.dart';
 import 'catalog_models.dart';
 import 'chub_account_provider.dart';
 import 'services/datacat/datacat_discovery.dart';
@@ -491,6 +493,22 @@ class CatalogNotifier extends StateNotifier<CatalogState> {
     String? sourceUrl,
     bool attachLorebooks = false,
     Map<String, dynamic>? janitorMeta,
+  }) => BackgroundWork.instance.run(
+    BackgroundTask.characterImport,
+    () => _importCharacter(
+      downloaded,
+      sourceUrl: sourceUrl,
+      attachLorebooks: attachLorebooks,
+      janitorMeta: janitorMeta,
+    ),
+    detail: downloaded.charData.name,
+  );
+
+  Future<String> _importCharacter(
+    DownloadedCharacter downloaded, {
+    required String? sourceUrl,
+    required bool attachLorebooks,
+    required Map<String, dynamic>? janitorMeta,
   }) async {
     final charRepo = _ref.read(characterRepoProvider);
     final imageStorage = await _ref.read(imageStorageProvider.future);

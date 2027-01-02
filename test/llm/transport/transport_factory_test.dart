@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/core/llm/transport/anthropic_chat_transport.dart';
+import 'package:glaze_flutter/core/llm/transport/background_work_chat_transport.dart';
 import 'package:glaze_flutter/core/llm/transport/gemini_chat_transport.dart';
 import 'package:glaze_flutter/core/llm/transport/llm_protocol.dart';
 import 'package:glaze_flutter/core/llm/transport/llm_request_dump.dart';
@@ -9,13 +10,14 @@ import 'package:glaze_flutter/core/llm/transport/openrouter_chat_transport.dart'
 import 'package:glaze_flutter/core/llm/transport/post_processing_chat_transport.dart';
 import 'package:glaze_flutter/core/llm/transport/transport_factory.dart';
 
-/// The factory wraps every transport twice — prompt post-processing on the
-/// outside, request dumping under it — so assertions unwrap both layers to
-/// reach the protocol implementation.
+/// The factory wraps every transport three times — prompt post-processing on
+/// the outside, keeping the app alive under it, request dumping innermost — so
+/// assertions unwrap the layers to reach the protocol implementation.
 Object _inner(String protocol) {
   final postProcessing =
       pickChatTransport(protocol) as PostProcessingChatTransport;
-  return (postProcessing.inner as LoggingChatTransport).inner;
+  final backgroundWork = postProcessing.inner as BackgroundWorkChatTransport;
+  return (backgroundWork.inner as LoggingChatTransport).inner;
 }
 
 void main() {

@@ -5,6 +5,8 @@ import 'dart:isolate';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../services/background_work/background_task.dart';
+import '../../services/background_work/background_work.dart';
 import '../tokenizer.dart';
 import 'tokenizer_codec.dart';
 
@@ -64,6 +66,13 @@ class TokenizerStore {
 
   Future<void> _download(TokenizerKind kind) async {
     if (await isCached(kind)) return;
+    await BackgroundWork.instance.run(
+      BackgroundTask.download,
+      () => _fetchAndConvert(kind),
+    );
+  }
+
+  Future<void> _fetchAndConvert(TokenizerKind kind) async {
     final dir = Directory('$dataDir/tokenizers');
     await dir.create(recursive: true);
     final source = '${dir.path}/${kind.id}.json.part';

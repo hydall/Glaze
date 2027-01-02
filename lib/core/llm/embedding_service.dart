@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:easy_localization/easy_localization.dart';
 
+import '../services/background_work/background_task.dart';
+import '../services/background_work/background_work.dart';
 import '../utils/error_format.dart';
 import 'transport/llm_capture_context.dart';
 import 'transport/llm_request_capture.dart';
@@ -272,6 +274,23 @@ class EmbeddingService {
   }
 
   Future<List<List<double>>> _batchEmbed(
+    List<String> chunks,
+    EmbeddingConfig config, {
+    CancelToken? cancelToken,
+    LlmCaptureContext? captureContext,
+    bool foreground = false,
+  }) => BackgroundWork.instance.run(
+    BackgroundTask.embedding,
+    () => _embedInBatches(
+      chunks,
+      config,
+      cancelToken: cancelToken,
+      captureContext: captureContext,
+      foreground: foreground,
+    ),
+  );
+
+  Future<List<List<double>>> _embedInBatches(
     List<String> chunks,
     EmbeddingConfig config, {
     CancelToken? cancelToken,

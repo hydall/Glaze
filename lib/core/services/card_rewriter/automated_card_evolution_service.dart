@@ -7,6 +7,8 @@ import '../../db/repositories/card_evolution_repo.dart';
 import '../../db/repositories/card_evolution_writer_call_repo.dart';
 import '../../db/repositories/llm_request_capture_repo.dart';
 import '../../db/app_db.dart';
+import '../background_work/background_task.dart';
+import '../background_work/background_work.dart';
 import 'card_evolution_collector_coordinator.dart';
 import 'card_evolution_writer_coordinator.dart';
 import 'card_evolution_diagnostics.dart';
@@ -115,6 +117,12 @@ class AutomatedCardEvolutionService {
   final int Function()? observationExpiryRuns;
   final Map<String, Future<CardEvolutionFinalizeOutcome>> _inFlight = {};
 
+  /// A run is several model calls with database work between them, so it is
+  /// held as a whole rather than request by request.
+  static Future<CardEvolutionFinalizeOutcome> _keptAlive(
+    Future<CardEvolutionFinalizeOutcome> Function() run,
+  ) => BackgroundWork.instance.run(BackgroundTask.cardRewrite, run);
+
   Future<CardEvolutionFinalizeOutcome> runOneBatch(
     String sessionId, {
     void Function(AutomatedCardEvolutionStage stage)? onStage,
@@ -124,7 +132,7 @@ class AutomatedCardEvolutionService {
     }
     final active = _inFlight[sessionId];
     if (active != null) return active;
-    final future = _runManual(sessionId, onStage: onStage);
+    final future = _keptAlive(() => _runManual(sessionId, onStage: onStage));
     _inFlight[sessionId] = future;
     return future.whenComplete(() => _inFlight.remove(sessionId));
   }
@@ -180,7 +188,9 @@ class AutomatedCardEvolutionService {
         return runAfterReconciliation(reconciliationRun, onStage: onStage);
       }();
     }
-    final future = _runAutomatic(reconciliationRun, onStage: onStage);
+    final future = _keptAlive(
+      () => _runAutomatic(reconciliationRun, onStage: onStage),
+    );
     _inFlight[sessionId] = future;
     return future.whenComplete(() => _inFlight.remove(sessionId));
   }
@@ -194,7 +204,7 @@ class AutomatedCardEvolutionService {
     }
     final active = _inFlight[sessionId];
     if (active != null) return active;
-    final future = _runPendingCollectors(sessionId);
+    final future = _keptAlive(() => _runPendingCollectors(sessionId));
     _inFlight[sessionId] = future;
     return future.whenComplete(() => _inFlight.remove(sessionId));
   }
@@ -262,10 +272,12 @@ class AutomatedCardEvolutionService {
     }
     final active = _inFlight[initial.sessionId];
     if (active != null) return active;
-    final future = _recoverWriterUnshared(
-      initial,
-      requestedCallId: requestedCallId,
-      manualResponse: manualResponse,
+    final future = _keptAlive(
+      () => _recoverWriterUnshared(
+        initial,
+        requestedCallId: requestedCallId,
+        manualResponse: manualResponse,
+      ),
     );
     _inFlight[initial.sessionId] = future;
     return future.whenComplete(() => _inFlight.remove(initial.sessionId));
@@ -299,9 +311,11 @@ class AutomatedCardEvolutionService {
     }
     final active = _inFlight[initial.sessionId];
     if (active != null) return active;
-    final future = _recoverFailedCollectorUnshared(
-      initial,
-      manualResponse: manualResponse,
+    final future = _keptAlive(
+      () => _recoverFailedCollectorUnshared(
+        initial,
+        manualResponse: manualResponse,
+      ),
     );
     _inFlight[initial.sessionId] = future;
     return future.whenComplete(() => _inFlight.remove(initial.sessionId));
