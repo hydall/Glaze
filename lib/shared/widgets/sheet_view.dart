@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -170,6 +172,10 @@ class _SheetViewState extends ConsumerState<SheetView>
   /// fullscreen page: no drag handle, no resize, no drag-down dismiss.
   bool _inModalSheet = true;
 
+  /// Whether the modal route was opened with `useSafeArea`, which already keeps
+  /// the sheet below the status bar. The sheet must not pad for it again.
+  bool _routeClearsStatusBar = false;
+
   /// Branch whose persistent shell header this sheet is currently suppressing
   /// (only when presented as a fullscreen route, not a modal bottom sheet).
   int? _suppressedBranch;
@@ -266,12 +272,19 @@ class _SheetViewState extends ConsumerState<SheetView>
   double _collapsed(BuildContext ctx) {
     final h = MediaQuery.of(ctx).size.height;
     if (!_inModalSheet) return h;
-    final f = widget.collapsedFraction;
-    if (f != null) return h * f.clamp(0.0, 1.0);
-    return h * 0.85;
+    final f = widget.collapsedFraction?.clamp(0.0, 1.0) ?? 0.85;
+    return math.min(h * f, _full(ctx));
   }
 
-  double _full(BuildContext ctx) => MediaQuery.of(ctx).size.height;
+  double _full(BuildContext ctx) {
+    final h = MediaQuery.of(ctx).size.height;
+    return _routeClearsStatusBar ? h - _statusBarHeight : h;
+  }
+
+  /// Raw status-bar height. Read from the view because a modal route strips it
+  /// from the [MediaQuery] it hands its sheet.
+  double get _statusBarHeight =>
+      MediaQueryData.fromView(View.of(context)).padding.top;
 
   @override
   void initState() {
@@ -293,9 +306,10 @@ class _SheetViewState extends ConsumerState<SheetView>
   }
 
   /// Animated status-bar padding above the header (grows as the sheet
-  /// approaches fullscreen).
+  /// approaches fullscreen). Zero when the route already keeps the sheet below
+  /// the status bar.
   double _topPad(double height) =>
-      MediaQueryData.fromView(View.of(context)).padding.top * _t(height);
+      _routeClearsStatusBar ? 0 : _statusBarHeight * _t(height);
 
   /// Lets the route below stop painting while this sheet covers the screen.
   ///
@@ -438,6 +452,7 @@ class _SheetViewState extends ConsumerState<SheetView>
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
     _inModalSheet = route is ModalBottomSheetRoute;
+    _routeClearsStatusBar = route is ModalBottomSheetRoute && route.useSafeArea;
     // [TransitionRoute] rewrites the barrier entry's opacity on every status
     // change, so the occlusion below has to be re-applied after it settles.
     final routeAnimation = route?.animation;
