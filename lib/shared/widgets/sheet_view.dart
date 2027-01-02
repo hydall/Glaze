@@ -247,10 +247,6 @@ class _SheetViewState extends ConsumerState<SheetView>
   /// inset — and rebuild every body that reads it — on every frame of a resize.
   static const double _kHeaderBaseEpsilon = 0.01;
 
-  /// Length of the scrim's fade at the header's lower edge: the 8 px it reaches
-  /// past the header plus the 12 px gap under the title row.
-  static const double _kHeaderFadeExtent = 20;
-
   /// Top padding the header was last built with, so [_measureHeader] can
   /// subtract exactly what that frame added instead of re-deriving it from a
   /// height that may already have ticked on — which made the padding-free base
@@ -1267,33 +1263,14 @@ class _SheetViewState extends ConsumerState<SheetView>
     // `_headerH` is still the estimate made before the host was known, which
     // painted a stale tint band across the top of the window. No pinned header,
     // no tint.
-    //
-    // The strip follows the height notifier like the header does: a snap to
-    // fullscreen rebuilds nothing, so a strip sized from the last measured
-    // header would stay short by the status-bar pad.
-    return ValueListenableBuilder<double>(
-      valueListenable: _heightN,
+    return TopEdgeBlur(
+      enabled: widget.enableHeaderBlur && _hasHeader && !batterySaver,
+      height: _hasHeader ? _headerH + 8 : 0,
+      sigma: 24,
+      tintColor: _hasHeader
+          ? _headerScrimColor(context).withValues(alpha: 0.88)
+          : null,
       child: _buildScrollConfig(context, bottomInset, isKeyboardOpen),
-      builder: (context, height, child) {
-        final strip = _hasHeader
-            ? _headerBaseH + _topPad(_lifted(height)) + 8
-            : 0.0;
-        return TopEdgeBlur(
-          enabled: widget.enableHeaderBlur && _hasHeader && !batterySaver,
-          height: strip,
-          sigma: 24,
-          // Solid behind the whole title row, fading only below it. A fade
-          // proportional to the strip reached up behind the title, and
-          // scrolled content showed through the text.
-          fadeStart: strip > 0
-              ? math.max(0.5, 1 - _kHeaderFadeExtent / strip)
-              : 0.5,
-          tintColor: _hasHeader
-              ? _headerScrimColor(context).withValues(alpha: 0.88)
-              : null,
-          child: child!,
-        );
-      },
     );
   }
 

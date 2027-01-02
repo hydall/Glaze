@@ -4,10 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:glaze_flutter/shared/widgets/sheet_view.dart';
-import 'package:glaze_flutter/shared/widgets/top_edge_blur.dart';
 
 /// The header of an expanded sheet clears the status bar exactly once, whoever
-/// does it, and the scrim under it stays solid behind the title.
+/// does it: the route or the sheet.
 void main() {
   const screen = 1000.0;
   const statusBar = 60.0;
@@ -54,13 +53,6 @@ void main() {
   double titleTop(WidgetTester tester) =>
       tester.getTopLeft(find.text('Title')).dy;
 
-  /// Screen position down to which the scrim is at full strength.
-  double solidUntil(WidgetTester tester) {
-    final finder = find.byType(TopEdgeBlur);
-    final strip = tester.widget<TopEdgeBlur>(finder);
-    return tester.getTopLeft(finder).dy + strip.height * strip.fadeStart;
-  }
-
   testWidgets('a safe-area route does not pad the status bar twice', (
     tester,
   ) async {
@@ -87,30 +79,4 @@ void main() {
       moreOrLessEquals(offset, epsilon: 0.01),
     );
   });
-
-  for (final useSafeArea in [false, true]) {
-    testWidgets('the scrim is solid behind the title '
-        '(useSafeArea: $useSafeArea)', (tester) async {
-      await pumpSheet(tester, useSafeArea: useSafeArea, startExpanded: false);
-      expect(
-        solidUntil(tester),
-        greaterThanOrEqualTo(tester.getBottomLeft(find.text('Title')).dy),
-      );
-
-      // Snapping open runs on height ticks alone, without rebuilding the
-      // sheet: the strip has to follow the status-bar pad by itself.
-      await tester.tapAt(
-        tester.getTopLeft(find.byType(SheetView)) + const Offset(300, 12),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        tester.getTopLeft(find.byType(SheetView)).dy,
-        useSafeArea ? statusBar : 0,
-      );
-      expect(
-        solidUntil(tester),
-        greaterThanOrEqualTo(tester.getBottomLeft(find.text('Title')).dy),
-      );
-    });
-  }
 }
