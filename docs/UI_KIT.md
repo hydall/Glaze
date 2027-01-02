@@ -115,6 +115,10 @@ reads it, once per frame of a resize — for a big eagerly-built form that is a
 whole widget tree per frame. Keep it that way: nothing that animates belongs in
 the inset the body reads.
 
+The status bar is cleared once. A route opened with `useSafeArea: true` already
+keeps the sheet below it, so there the sheet adds no pad of its own; without the
+flag the sheet grows under the status bar and pads its header instead.
+
 ### The keyboard
 
 A `SheetView` answers the on-screen keyboard by **tracking the inset**: it grows

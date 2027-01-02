@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -170,6 +172,10 @@ class _SheetViewState extends ConsumerState<SheetView>
   /// fullscreen page: no drag handle, no resize, no drag-down dismiss.
   bool _inModalSheet = true;
 
+  /// Whether the modal route was opened with `useSafeArea`, which already keeps
+  /// the sheet below the status bar. The sheet must not pad for it again.
+  bool _routeClearsStatusBar = false;
+
   /// Branch whose persistent shell header this sheet is currently suppressing
   /// (only when presented as a fullscreen route, not a modal bottom sheet).
   int? _suppressedBranch;
@@ -241,6 +247,10 @@ class _SheetViewState extends ConsumerState<SheetView>
   /// inset — and rebuild every body that reads it — on every frame of a resize.
   static const double _kHeaderBaseEpsilon = 0.01;
 
+  /// Length of the scrim's fade at the header's lower edge: the 8 px it reaches
+  /// past the header plus the 12 px gap under the title row.
+  static const double _kHeaderFadeExtent = 20;
+
   /// Top padding the header was last built with, so [_measureHeader] can
   /// subtract exactly what that frame added instead of re-deriving it from a
   /// height that may already have ticked on — which made the padding-free base
@@ -266,12 +276,19 @@ class _SheetViewState extends ConsumerState<SheetView>
   double _collapsed(BuildContext ctx) {
     final h = MediaQuery.of(ctx).size.height;
     if (!_inModalSheet) return h;
-    final f = widget.collapsedFraction;
-    if (f != null) return h * f.clamp(0.0, 1.0);
-    return h * 0.85;
+    final f = widget.collapsedFraction?.clamp(0.0, 1.0) ?? 0.85;
+    return math.min(h * f, _full(ctx));
   }
 
-  double _full(BuildContext ctx) => MediaQuery.of(ctx).size.height;
+  double _full(BuildContext ctx) {
+    final h = MediaQuery.of(ctx).size.height;
+    return _routeClearsStatusBar ? h - _statusBarHeight : h;
+  }
+
+  /// Raw status-bar height. Read from the view because a modal route strips it
+  /// from the [MediaQuery] it hands its sheet.
+  double get _statusBarHeight =>
+      MediaQueryData.fromView(View.of(context)).padding.top;
 
   @override
   void initState() {
@@ -293,9 +310,10 @@ class _SheetViewState extends ConsumerState<SheetView>
   }
 
   /// Animated status-bar padding above the header (grows as the sheet
-  /// approaches fullscreen).
+  /// approaches fullscreen). Zero when the route already keeps the sheet below
+  /// the status bar.
   double _topPad(double height) =>
-      MediaQueryData.fromView(View.of(context)).padding.top * _t(height);
+      _routeClearsStatusBar ? 0 : _statusBarHeight * _t(height);
 
   /// Lets the route below stop painting while this sheet covers the screen.
   ///
@@ -438,6 +456,7 @@ class _SheetViewState extends ConsumerState<SheetView>
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
     _inModalSheet = route is ModalBottomSheetRoute;
+    _routeClearsStatusBar = route is ModalBottomSheetRoute && route.useSafeArea;
     // [TransitionRoute] rewrites the barrier entry's opacity on every status
     // change, so the occlusion below has to be re-applied after it settles.
     final routeAnimation = route?.animation;
@@ -1248,14 +1267,33 @@ class _SheetViewState extends ConsumerState<SheetView>
     // `_headerH` is still the estimate made before the host was known, which
     // painted a stale tint band across the top of the window. No pinned header,
     // no tint.
-    return TopEdgeBlur(
-      enabled: widget.enableHeaderBlur && _hasHeader && !batterySaver,
-      height: _hasHeader ? _headerH + 8 : 0,
-      sigma: 24,
-      tintColor: _hasHeader
-          ? _headerScrimColor(context).withValues(alpha: 0.88)
-          : null,
+    //
+    // The strip follows the height notifier like the header does: a snap to
+    // fullscreen rebuilds nothing, so a strip sized from the last measured
+    // header would stay short by the status-bar pad.
+    return ValueListenableBuilder<double>(
+      valueListenable: _heightN,
       child: _buildScrollConfig(context, bottomInset, isKeyboardOpen),
+      builder: (context, height, child) {
+        final strip = _hasHeader
+            ? _headerBaseH + _topPad(_lifted(height)) + 8
+            : 0.0;
+        return TopEdgeBlur(
+          enabled: widget.enableHeaderBlur && _hasHeader && !batterySaver,
+          height: strip,
+          sigma: 24,
+          // Solid behind the whole title row, fading only below it. A fade
+          // proportional to the strip reached up behind the title, and
+          // scrolled content showed through the text.
+          fadeStart: strip > 0
+              ? math.max(0.5, 1 - _kHeaderFadeExtent / strip)
+              : 0.5,
+          tintColor: _hasHeader
+              ? _headerScrimColor(context).withValues(alpha: 0.88)
+              : null,
+          child: child!,
+        );
+      },
     );
   }
 
