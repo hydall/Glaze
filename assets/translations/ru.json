@@ -2506,6 +2506,7 @@
   "extblocks_rewrite_failed": "Не удалось переписать",
   "extblocks_rewrite_block_failed": "Блок переписывания «{}» не сработал: {}",
   "extblocks_rewrite_no_target": "Сообщение для переписывания не найдено",
+  "extblocks_edit_action": "Редактировать блок «{name}»",
   "extblocks_rewrite_action": "Переписать…",
   "extblocks_rewrite_title": "Переписать блоком",
   "extblocks_rewrite_fragment": "Фрагмент для переписывания",
