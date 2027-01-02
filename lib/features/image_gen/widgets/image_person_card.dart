@@ -373,6 +373,7 @@ class _TextFieldState extends State<_TextField> {
       children: [
         GlazeTextField(
           controller: _controller,
+          expandTitle: 'action_edit'.tr(),
           focusNode: _focus,
           minLines: 2,
           maxLines: 8,

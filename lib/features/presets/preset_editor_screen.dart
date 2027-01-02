@@ -1070,6 +1070,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
             Expanded(
               child: GlazeTextField(
                 controller: _reasoningStartCtrl,
+                expandTitle: '<think>',
                 hint: '<think>',
               ),
             ),
@@ -1077,6 +1078,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
             Expanded(
               child: GlazeTextField(
                 controller: _reasoningEndCtrl,
+                expandTitle: '</think>',
                 hint: '</think>',
               ),
             ),
@@ -1097,6 +1099,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
       const SizedBox(height: 8),
       GlazeTextField(
         controller: _impersonationPromptCtrl,
+        expandTitle: 'section_impersonation'.tr(),
         hint: '[Write {{user}}\'s next message.]',
         minLines: 2,
         maxLines: 5,
@@ -1230,7 +1233,11 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
           helpTerm: helpTerm,
         ),
         const SizedBox(height: 8),
-        GlazeTextField(controller: controller, hint: hint),
+        GlazeTextField(
+          controller: controller,
+          expandTitle: label,
+          hint: hint,
+        ),
       ],
     );
   }
@@ -1948,7 +1955,6 @@ class _BlockEditorInline extends StatelessWidget {
             label: 'section_content'.tr(),
             type: 'textarea',
             rows: 5,
-            expandable: true,
           ),
         ],
       ),
@@ -2206,14 +2212,12 @@ class _GuidedGenerationBlockEditor extends StatelessWidget {
             label: 'label_guided_generation_prompt'.tr(),
             type: 'textarea',
             rows: 2,
-            expandable: true,
           ),
           GenericEditorField(
             key: _impersonationKey,
             label: 'label_guided_impersonation_prompt'.tr(),
             type: 'textarea',
             rows: 2,
-            expandable: true,
           ),
           GenericEditorField(
             key: 'role',

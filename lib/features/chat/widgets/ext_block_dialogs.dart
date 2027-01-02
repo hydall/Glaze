@@ -131,6 +131,7 @@ class _ExtBlockEditSheetState extends State<_ExtBlockEditSheet> {
           const SizedBox(height: 8),
           GlazeTextField(
             controller: _controller,
+            expandTitle: widget.blockName,
             autofocus: true,
             maxLines: 16,
             hint: 'placeholder_empty'.tr(),
@@ -208,6 +209,7 @@ class _ExtBlockRewriteSheetState extends State<_ExtBlockRewriteSheet> {
           const SizedBox(height: 16),
           GlazeTextField(
             controller: _fragment,
+            expandTitle: 'extblocks_rewrite_fragment'.tr(),
             label: 'extblocks_rewrite_fragment'.tr(),
             hint: 'extblocks_rewrite_fragment_hint'.tr(),
             minLines: 2,
@@ -216,6 +218,7 @@ class _ExtBlockRewriteSheetState extends State<_ExtBlockRewriteSheet> {
           const SizedBox(height: 12),
           GlazeTextField(
             controller: _additionalPrompt,
+            expandTitle: 'extblocks_rewrite_additional_prompt'.tr(),
             label: 'extblocks_rewrite_additional_prompt'.tr(),
             hint: 'extblocks_rewrite_additional_prompt_hint'.tr(),
             minLines: 2,

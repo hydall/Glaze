@@ -938,6 +938,7 @@ class ThemeColorPickerSheetState extends ConsumerState<ThemeColorPickerSheet> {
                         MenuFieldItem(
                           label: 'theme_hex_color'.tr(),
                           controller: _hexCtrl,
+                          expandable: false,
                           placeholder: '#C42A4A',
                           helper: _error,
                           helperIsError: true,

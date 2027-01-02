@@ -98,7 +98,6 @@ class StudioBlockEditorInline extends StatelessWidget {
         label: 'section_content'.tr(),
         type: 'textarea',
         rows: 8,
-        expandable: true,
         showIf: (item) =>
             item['mode'] != 'pregenBrief' && item['mode'] != 'agentResponse',
       ),
@@ -148,7 +147,6 @@ class StudioBlockEditorInline extends StatelessWidget {
             label: 'studio_group_header_prompt'.tr(),
             type: 'textarea',
             rows: 12,
-            expandable: true,
           ),
         );
     }

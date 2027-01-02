@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/utils/text_insert.dart';
 import '../shell/desktop/desktop_layout_provider.dart';
@@ -20,6 +21,13 @@ class FullscreenEditorScreen extends StatefulWidget {
   /// markdown shortcut is noise.
   final bool showFormatBar;
 
+  /// Limits applied to the field being expanded, so the editor cannot put in
+  /// what the field itself refuses.
+  final List<TextInputFormatter>? inputFormatters;
+
+  /// The text is one line: long values wrap, but line breaks are dropped.
+  final bool singleLine;
+
   const FullscreenEditorScreen({
     super.key,
     required this.title,
@@ -28,6 +36,8 @@ class FullscreenEditorScreen extends StatefulWidget {
     this.autofocus = true,
     this.onChanged,
     this.showFormatBar = false,
+    this.inputFormatters,
+    this.singleLine = false,
   });
 
   static Future<void> show(
@@ -38,6 +48,8 @@ class FullscreenEditorScreen extends StatefulWidget {
     bool autofocus = true,
     ValueChanged<String>? onChanged,
     bool showFormatBar = false,
+    List<TextInputFormatter>? inputFormatters,
+    bool singleLine = false,
   }) {
     Widget editor(BuildContext _) => FullscreenEditorScreen(
       title: title,
@@ -46,6 +58,8 @@ class FullscreenEditorScreen extends StatefulWidget {
       autofocus: autofocus,
       onChanged: onChanged,
       showFormatBar: showFormatBar,
+      inputFormatters: inputFormatters,
+      singleLine: singleLine,
     );
     // On desktop a window over the field it expands, which can still be
     // maximized; a page would cover the whole app.
@@ -114,6 +128,8 @@ class _FullscreenEditorScreenState extends State<FullscreenEditorScreen> {
                         autofocus: widget.autofocus,
                         height: constraints.maxHeight - 30,
                         onChanged: widget.onChanged,
+                        inputFormatters: widget.inputFormatters,
+                        singleLine: widget.singleLine,
                       ),
                     ],
                   );
@@ -192,6 +208,8 @@ class _FullscreenEditorField extends StatelessWidget {
   final bool autofocus;
   final double height;
   final ValueChanged<String>? onChanged;
+  final List<TextInputFormatter>? inputFormatters;
+  final bool singleLine;
 
   const _FullscreenEditorField({
     required this.controller,
@@ -200,6 +218,8 @@ class _FullscreenEditorField extends StatelessWidget {
     required this.autofocus,
     required this.height,
     this.onChanged,
+    this.inputFormatters,
+    this.singleLine = false,
   });
 
   @override
@@ -215,8 +235,16 @@ class _FullscreenEditorField extends StatelessWidget {
           autofocus: autofocus,
           maxLines: null,
           expands: true,
-          keyboardType: TextInputType.multiline,
-          textInputAction: TextInputAction.newline,
+          inputFormatters: [
+            ...?inputFormatters,
+            if (singleLine) FilteringTextInputFormatter.singleLineFormatter,
+          ],
+          keyboardType: singleLine
+              ? TextInputType.text
+              : TextInputType.multiline,
+          textInputAction: singleLine
+              ? TextInputAction.done
+              : TextInputAction.newline,
           style: TextStyle(
             color: context.cs.onSurface,
             fontSize: 16,

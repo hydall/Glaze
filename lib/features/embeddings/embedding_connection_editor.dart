@@ -259,6 +259,7 @@ class _EmbeddingConnectionEditorState
             MenuFieldItem(
               label: 'settings_config_name'.tr(),
               controller: _nameCtrl,
+              expandable: false,
               placeholder: 'My embeddings',
             ),
             MenuSwitchItem(
@@ -377,6 +378,7 @@ class _EmbeddingConnectionEditorState
             return MenuFieldItem(
               label: 'settings_embedding_endpoint'.tr(),
               controller: _endpointCtrl,
+              expandable: false,
               placeholder: 'http://127.0.0.1:11434/v1',
               helper: _endpointHelper(preview),
               helperIsError: preview.isInvalid,
@@ -387,6 +389,7 @@ class _EmbeddingConnectionEditorState
           label: 'onboarding_label_key'.tr(),
           helpTerm: 'apikey',
           controller: _apiKeyCtrl,
+          expandable: false,
           placeholder: 'sk-...',
           obscure: !_showApiKey,
           suffix: IconButton(
@@ -411,6 +414,7 @@ class _EmbeddingConnectionEditorState
     return MenuFieldItem(
       label: 'settings_embedding_model'.tr(),
       controller: _modelCtrl,
+      expandable: false,
       placeholder: 'text-embedding-3-small',
       suffix: _isLoadingModels
           ? const Padding(

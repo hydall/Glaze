@@ -528,6 +528,7 @@ class _QuickReplyEditFormState extends State<_QuickReplyEditForm> {
         children: [
           GlazeTextField(
             controller: _labelCtrl,
+            expandTitle: 'label_block_name'.tr(),
             autofocus: widget.isNew,
             textInputAction: TextInputAction.next,
             label: 'label_block_name'.tr(),
@@ -547,6 +548,7 @@ class _QuickReplyEditFormState extends State<_QuickReplyEditForm> {
           else
             GlazeTextField(
               controller: _textCtrl,
+              expandTitle: 'label_content'.tr(),
               maxLines: 4,
               label: 'label_content'.tr(),
               hint: 'placeholder_prompt_text'.tr(),

@@ -204,7 +204,11 @@ class _CardRewriterStudioSheetState
                 ),
               ),
               const SizedBox(height: 12),
-              GlazeTextField(controller: controller, maxLines: 14),
+              GlazeTextField(
+                controller: controller,
+                expandTitle: 'action_edit'.tr(),
+                maxLines: 14,
+              ),
               const SizedBox(height: 12),
               GlazeActionButton(
                 icon: Icons.check_rounded,

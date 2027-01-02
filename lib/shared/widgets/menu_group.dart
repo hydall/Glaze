@@ -6,6 +6,7 @@ import '../../core/platform/haptics.dart';
 import '../theme/app_colors.dart';
 import '../shell/desktop/sidebar_sheet_provider.dart';
 import '../shell/shell_header_provider.dart';
+import 'field_expand_button.dart';
 import 'glass_surface.dart';
 import 'glow_ripple.dart';
 import 'help_tip.dart';
@@ -681,6 +682,13 @@ class MenuFieldItem extends StatelessWidget {
   /// Lines the field keeps even when empty; with a larger [maxLines] the
   /// field grows with its text up to that many lines before it scrolls.
   final int? minLines;
+
+  /// Draws the button that opens the text in the full-screen editor. Null
+  /// means every field holding text: numbers and obscured values go without.
+  /// Turn it off for keys, addresses and identifiers.
+  final bool? expandable;
+
+  /// Replaces the full-screen editor the expand button opens by default.
   final VoidCallback? onExpand;
 
   /// Muted hint under the label — for legends that would otherwise be crammed
@@ -722,6 +730,7 @@ class MenuFieldItem extends StatelessWidget {
     this.onChanged,
     this.maxLines = 1,
     this.minLines,
+    this.expandable,
     this.onExpand,
     this.description,
     this.helper,
@@ -730,6 +739,11 @@ class MenuFieldItem extends StatelessWidget {
     this.expands = false,
     this.fieldKey,
   });
+
+  /// [TextInputType.index] is shared by the plain, signed and decimal variants.
+  bool get _expandable =>
+      expandable ??
+      (!obscure && keyboardType?.index != TextInputType.number.index);
 
   @override
   Widget build(BuildContext context) {
@@ -815,17 +829,16 @@ class MenuFieldItem extends StatelessWidget {
                   ],
                 ),
               ),
-              if (onExpand != null)
-                MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    onTap: onExpand,
-                    child: Icon(
-                      Icons.open_in_full,
-                      size: 16,
-                      color: context.cs.primary,
-                    ),
-                  ),
+              if (_expandable)
+                FieldExpandButton(
+                  title: label,
+                  controller: controller,
+                  hintText: placeholder,
+                  onChanged: onChanged,
+                  inputFormatters: inputFormatters,
+                  singleLine: !expands && maxLines == 1,
+                  onExpand: onExpand,
+                  padding: const EdgeInsets.only(left: 16),
                 ),
             ],
           ),

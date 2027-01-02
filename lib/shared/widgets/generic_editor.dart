@@ -25,7 +25,6 @@ class GenericEditorField {
   final String label;
   final String
   type; // 'text', 'number', 'tags', 'textarea', 'greeting_list', 'select', 'switch', 'info'
-  final bool expandable;
   final String? helpTerm;
   final String? placeholder;
   final int? rows;
@@ -38,7 +37,6 @@ class GenericEditorField {
     required this.key,
     required this.label,
     this.type = 'text',
-    this.expandable = false,
     this.helpTerm,
     this.placeholder,
     this.rows,
@@ -380,32 +378,6 @@ class _GenericEditorState extends State<GenericEditor> {
     return (opt?['label'] as String?) ?? val?.toString() ?? '';
   }
 
-  Future<void> _openFieldEditor(GenericEditorField field) async {
-    if (widget.onOpenFsEditor != null) {
-      widget.onOpenFsEditor!(field.key, -1);
-      return;
-    }
-
-    final ctrl = _controllers[field.key];
-    if (ctrl == null) return;
-
-    await FullscreenEditorScreen.show(
-      context,
-      title: field.label,
-      initialValue: ctrl.text,
-      hintText: field.placeholder,
-      onChanged: (value) {
-        if (!mounted) return;
-        // No setState: the field below the overlay is driven by this
-        // controller and repaints from it on its own. The rebuild this used to
-        // force ran the whole form again on every character typed in the
-        // expanded editor, on top of the parent rebuild the change already
-        // causes.
-        ctrl.text = value;
-      },
-    );
-  }
-
   Future<void> _openGreetingEditor(int index) async {
     if (widget.onOpenFsEditor != null) {
       widget.onOpenFsEditor!('first_mes', index);
@@ -654,7 +626,9 @@ class _GenericEditorState extends State<GenericEditor> {
           maxLines: isArea ? (_desktop ? rows * 4 : rows) : 1,
           minLines: isArea && _desktop ? rows : null,
           expands: isArea && _filling && field.key == widget.fillField,
-          onExpand: field.expandable ? () => _openFieldEditor(field) : null,
+          onExpand: widget.onOpenFsEditor == null
+              ? null
+              : () => widget.onOpenFsEditor!(field.key, -1),
         );
       case 'select':
         return Builder(
