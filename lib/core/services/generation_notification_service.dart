@@ -1,15 +1,13 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui';
 
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     show NotificationResponse;
 
 import '../platform/haptics.dart';
+import 'background_work/background_task.dart';
+import 'background_work/background_work.dart';
 import 'notifications/message_notification_presenter.dart';
 
 class NotificationNavigationData {
@@ -38,69 +36,44 @@ class ActiveChatContext {
   final int revision;
 }
 
+/// Held by the pipeline for as long as one reply is being made.
 class GenerationForegroundLease {
-  GenerationForegroundLease._(this._service, this._foregroundAcquired);
+  GenerationForegroundLease._(this._service, this._work);
 
   final GenerationNotificationService _service;
-  final bool _foregroundAcquired;
+  final BackgroundWorkHandle _work;
   bool _released = false;
+
+  /// Names who is writing, once the character is loaded.
+  void describe(String? charName) => _work.detail = charName;
 
   Future<void> release() async {
     if (_released) return;
     _released = true;
-    await _service._releaseGenerationLease(_foregroundAcquired);
+    _service._generationLeaseCount--;
+    _work.end();
   }
 }
 
+/// Held by detached work that follows a reply.
 class PostGenerationForegroundLease {
-  PostGenerationForegroundLease._(this._service, this._foregroundAcquired);
+  PostGenerationForegroundLease._(this._work);
 
-  final GenerationNotificationService _service;
-  final bool _foregroundAcquired;
-  bool _released = false;
+  final BackgroundWorkHandle _work;
 
-  Future<void> release() async {
-    if (_released) return;
-    _released = true;
-    if (_foregroundAcquired) await _service._releaseForeground();
-  }
+  Future<void> release() async => _work.end();
 }
 
-/// Decides when the user should be told a reply landed, and keeps the Android
-/// foreground service alive while one is being generated.
+/// Decides when the user should be told a reply landed.
 ///
-/// Presentation lives in [MessageNotificationPresenter]; this class owns the
-/// policy around it — app lifecycle, which chat is on screen, and the
-/// foreground/wake-lock leases the generation pipeline takes out.
-/// A foreground hold for long work that is not a chat reply.
-///
-/// Deliberately does not count towards [GenerationNotificationService
-/// .isGenerating]: the process must stay alive, but nothing else should start
-/// treating the app as mid-generation.
-class ForegroundWorkHold {
-  ForegroundWorkHold._(this._service, this._acquired);
-
-  final GenerationNotificationService _service;
-  final bool _acquired;
-  bool _released = false;
-
-  Future<void> release() async {
-    if (_released) return;
-    _released = true;
-    if (_acquired) await _service._releaseForeground();
-  }
-}
-
+/// Presentation lives in [MessageNotificationPresenter], and keeping the app
+/// alive while something is generated in [BackgroundWork]; this class owns the
+/// policy around messages — app lifecycle and which chat is on screen — and
+/// hands the generation pipeline its leases.
 class GenerationNotificationService {
   GenerationNotificationService._();
   static final GenerationNotificationService instance =
       GenerationNotificationService._();
-
-  static const _generationChannelId = 'glaze_generation';
-  static const _generationChannelName = 'Generation';
-  static const _iosAudioChannel = MethodChannel(
-    'com.hydall.glaze/background_audio',
-  );
 
   MessageNotificationPresenter _presenter = MessageNotificationPresenter();
   final StreamController<NotificationNavigationData> _navigationController =
@@ -108,9 +81,7 @@ class GenerationNotificationService {
   final StreamController<void> _activeContextChanges =
       StreamController<void>.broadcast();
 
-  int _foregroundHoldCount = 0;
   int _generationLeaseCount = 0;
-  Future<void> _foregroundTransition = Future<void>.value();
   AppLifecycleState _lifecycleState = AppLifecycleState.resumed;
   NotificationNavigationData? _pendingNotificationData;
   String? _activeCharId;
@@ -122,8 +93,6 @@ class GenerationNotificationService {
 
   /// Emits whenever an active-chat authority snapshot becomes stale.
   Stream<void> get activeChatContextChanges => _activeContextChanges.stream;
-
-  bool get _isMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   /// Why the last message notification failed to reach the OS, if it did.
   String? get lastNotificationError => _presenter.lastError;
@@ -153,49 +122,20 @@ class GenerationNotificationService {
   }
 
   Future<void> init() async {
-    // Message notifications run everywhere Glaze ships, desktop included; the
-    // foreground service below is Android/iOS only.
-    if (_presenter.isSupported) {
-      await _presenter.ensureInitialized(onTap: _onNotificationTapped);
+    if (!_presenter.isSupported) return;
+    await _presenter.ensureInitialized(onTap: _onNotificationTapped);
 
-      // Restore pending data when app is cold-launched from a notification tap.
-      final payload = await _presenter.consumeLaunchPayload();
-      if (payload != null) _pendingNotificationData = _parsePayload(payload);
-    }
-
-    if (!_isMobile) return;
-
-    try {
-      FlutterForegroundTask.init(
-        androidNotificationOptions: AndroidNotificationOptions(
-          channelId: _generationChannelId,
-          channelName: _generationChannelName,
-          channelDescription: 'Shows when the app is generating text',
-          // Mirror Vue: Importance.Min + silent so the ongoing generation
-          // notice never makes a sound or heads-up popup.
-          channelImportance: NotificationChannelImportance.MIN,
-          priority: NotificationPriority.MIN,
-          onlyAlertOnce: true,
-        ),
-        iosNotificationOptions: const IOSNotificationOptions(
-          showNotification: false,
-          playSound: false,
-        ),
-        foregroundTaskOptions: ForegroundTaskOptions(
-          eventAction: ForegroundTaskEventAction.nothing(),
-          allowWakeLock: true,
-          allowWifiLock: true,
-        ),
-      );
-
-    } catch (e, st) {
-      debugPrint('NOTIF: foreground task init failed: $e\n$st');
-    }
+    // Restore pending data when app is cold-launched from a notification tap.
+    final payload = await _presenter.consumeLaunchPayload();
+    if (payload != null) _pendingNotificationData = _parsePayload(payload);
   }
 
   void updateLifecycleState(AppLifecycleState state) {
     if (_lifecycleState == state) return;
     _lifecycleState = state;
+    BackgroundWork.instance.setAppInForeground(
+      state == AppLifecycleState.resumed,
+    );
     _activeContextRevision++;
     _activeContextChanges.add(null);
   }
@@ -253,20 +193,12 @@ class GenerationNotificationService {
     }
   }
 
-  Future<GenerationForegroundLease> acquireGenerationLease(
-    String charName,
-  ) async {
+  Future<GenerationForegroundLease> acquireGenerationLease() async {
     _generationLeaseCount++;
-    final acquired = await _acquireForeground(
-      notificationTitle: charName,
-      notificationText: 'notification_generating'.tr(),
+    return GenerationForegroundLease._(
+      this,
+      BackgroundWork.instance.begin(BackgroundTask.reply),
     );
-    return GenerationForegroundLease._(this, acquired);
-  }
-
-  Future<void> _releaseGenerationLease(bool foregroundAcquired) async {
-    if (_generationLeaseCount > 0) _generationLeaseCount--;
-    if (foregroundAcquired) await _releaseForeground();
   }
 
   Future<void> onGenerationCompleted(
@@ -301,38 +233,10 @@ class GenerationNotificationService {
 
   /// Acquire an additional foreground hold for detached post-generation work.
   /// The main pipeline keeps its original hold through awaited post-gen phases.
-  Future<PostGenerationForegroundLease> acquirePostGenerationLease() async {
-    final acquired = await _acquireForeground(
-      notificationTitle: 'Glaze',
-      notificationText: 'Processing response...',
-    );
-    return PostGenerationForegroundLease._(this, acquired);
-  }
-
-  /// Holds the foreground for [title]/[text] until the returned hold is
-  /// released. On desktop this is a no-op that still hands back a hold, so
-  /// callers need no platform branch.
-  Future<ForegroundWorkHold> acquireWorkHold({
-    required String title,
-    required String text,
-  }) async {
-    final acquired = await _acquireForeground(
-      notificationTitle: title,
-      notificationText: text,
-    );
-    return ForegroundWorkHold._(this, acquired);
-  }
-
-  Future<void> onSyncStarted() async {
-    await _acquireForeground(
-      notificationTitle: 'Glaze',
-      notificationText: 'Syncing with cloud...',
-    );
-  }
-
-  Future<void> onSyncFinished() async {
-    await _releaseForeground();
-  }
+  Future<PostGenerationForegroundLease> acquirePostGenerationLease() async =>
+      PostGenerationForegroundLease._(
+        BackgroundWork.instance.begin(BackgroundTask.replyProcessing),
+      );
 
   bool get isGenerating => _generationLeaseCount > 0;
 
@@ -437,93 +341,6 @@ class GenerationNotificationService {
     return data;
   }
 
-  Future<bool> _acquireForeground({
-    required String notificationTitle,
-    required String notificationText,
-  }) async {
-    return _serializeForegroundTransition(() async {
-      if (!_isMobile) return true;
-      _foregroundHoldCount++;
-      if (_foregroundHoldCount > 1) return true;
-      try {
-        if (!await FlutterForegroundTask.isRunningService) {
-          await FlutterForegroundTask.startService(
-            // Must match android:foregroundServiceType="dataSync" in the manifest
-            // (mirrors Vue's dataSync foreground service for background generation).
-            serviceTypes: const [ForegroundServiceTypes.dataSync],
-            notificationTitle: notificationTitle,
-            notificationText: notificationText,
-            notificationIcon: const NotificationIcon(
-              metaDataName: 'com.hydall.glaze.ic_generation',
-            ),
-            callback: _foregroundTaskCallback,
-          );
-        }
-      } catch (e) {
-        _foregroundHoldCount--;
-        debugPrint('NOTIF: foreground task start failed: $e');
-        return false;
-      }
-      await _startSilentAudio();
-      return true;
-    });
-  }
-
-  Future<void> _releaseForeground() async {
-    await _serializeForegroundTransition(() async {
-      if (!_isMobile) return;
-      if (_foregroundHoldCount <= 0) return;
-      _foregroundHoldCount--;
-      if (_foregroundHoldCount > 0) return;
-      await _stopForegroundTask();
-    });
-  }
-
-  Future<T> _serializeForegroundTransition<T>(
-    Future<T> Function() action,
-  ) async {
-    final previous = _foregroundTransition;
-    final completer = Completer<void>();
-    _foregroundTransition = completer.future;
-    await previous;
-    try {
-      return await action();
-    } finally {
-      completer.complete();
-    }
-  }
-
-  Future<void> _stopForegroundTask() async {
-    if (_isMobile) {
-      try {
-        if (await FlutterForegroundTask.isRunningService) {
-          await FlutterForegroundTask.stopService();
-        }
-      } catch (e) {
-        debugPrint('NOTIF: foreground task stop failed: $e');
-      }
-      await _stopSilentAudio();
-    }
-  }
-
-  Future<void> _startSilentAudio() async {
-    if (kIsWeb || !Platform.isIOS) return;
-    try {
-      await _iosAudioChannel.invokeMethod<void>('start');
-    } catch (e) {
-      debugPrint('NOTIF: silent audio start failed: $e');
-    }
-  }
-
-  Future<void> _stopSilentAudio() async {
-    if (kIsWeb || !Platform.isIOS) return;
-    try {
-      await _iosAudioChannel.invokeMethod<void>('stop');
-    } catch (e) {
-      debugPrint('NOTIF: silent audio stop failed: $e');
-    }
-  }
-
   void _onNotificationTapped(NotificationResponse response) {
     final payload = response.payload;
     if (payload == null) return;
@@ -553,6 +370,3 @@ class GenerationNotificationService {
     _activeContextChanges.close();
   }
 }
-
-@pragma('vm:entry-point')
-void _foregroundTaskCallback() {}

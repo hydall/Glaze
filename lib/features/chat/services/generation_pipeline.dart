@@ -117,7 +117,7 @@ class GenerationPipeline {
     GenerationForegroundLease? notificationLease;
 
     try {
-      notificationLease = await notifService.acquireGenerationLease('Glaze');
+      notificationLease = await notifService.acquireGenerationLease();
       if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) {
         return null;
       }
@@ -132,6 +132,7 @@ class GenerationPipeline {
       if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) {
         return null;
       }
+      notificationLease.describe(character?.name);
       await _runGenerationStartScripts(session);
       if (!ctx.ref.mounted || !ctx.abortHandler.isCurrentGen(genId)) {
         return null;

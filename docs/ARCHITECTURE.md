@@ -248,7 +248,12 @@ lib/
 │   │   ├── chat_import_export.dart   # Import/export individual chat sessions as JSONL
 │   │   ├── file_export_service.dart  # Platform-aware file export (file_selector / share)
 │   │   ├── deep_link_service.dart    # Listens for OAuth deep-link URIs
-│   │   ├── generation_notification_service.dart # When to notify: lifecycle, active chat, foreground leases
+│   │   ├── background_work/
+│   │   │   ├── background_work.dart          # Registry of running work; when the ongoing notification shows
+│   │   │   ├── background_task.dart          # The kinds of work and their labels
+│   │   │   ├── background_work_notice.dart   # Text of the one notification for everything running
+│   │   │   └── background_work_surface.dart  # Android foreground service / iOS silent audio
+│   │   ├── generation_notification_service.dart # When to notify: lifecycle, active chat, reply leases
 │   │   ├── notifications/
 │   │   │   └── message_notification_presenter.dart # How to notify: plugin init + one notification, per platform
 │   │   ├── memory_prompt_presets.dart           # Built-in memory prompt templates
@@ -506,6 +511,36 @@ toast. See `docs/INVARIANTS.md` INV-CM1–INV-CM6.
 
 **Talkativeness:** `sendMessage()` may skip generation when
 `character.extensions['talkativeness']` rolls above the configured threshold.
+
+### Staying alive in the background
+
+A phone freezes or kills an app the user has left, and the request it was
+waiting on is lost. `BackgroundWork` (`lib/core/services/background_work/`) is
+the one registry of everything that must outlive that: while at least one piece
+of work is registered, Android runs a `dataSync` foreground service with an
+ongoing notification naming the work, and iOS plays silent audio (it has no
+ongoing notification). On desktop the registry only keeps its list.
+
+Two kinds of places register:
+
+- **Chokepoints**, so a new feature is covered without asking:
+  `pickChatTransport` (every model request, named by the `stage` of its capture
+  context), `EmbeddingService`, `ImageGenService.generateImage`,
+  `MachineTranslationClient`, and the plugins' network calls.
+- **Workflows and transfers** that pause between requests, or never pass a
+  chokepoint: the reply itself, post-generation work, ExtBlocks chains, Card
+  Rewriter, vector rebuild, character extraction and import, cloud sync,
+  backups, app updates and file downloads. These use
+  `BackgroundWork.instance.run(...)`, or `begin(...)` with `end()` in a
+  `finally`, and may set `detail` for progress.
+
+Catalog browsing, previews, model lists and update checks do not register: they
+are of no use once the user has left.
+
+The notification appears after 600 ms of work, or at once when the user leaves
+the app. In the background it outlives the last piece of work by 10 seconds,
+because Android 12+ refuses to start the service again from there, and a gap
+between two requests would otherwise end the protection.
 
 ### Prompt composition boundary
 

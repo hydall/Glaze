@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
+import '../../../../core/services/background_work/background_task.dart';
+import '../../../../core/services/background_work/background_work.dart';
 import '../../services/plugin_package_reader.dart';
 
 /// Plugin pages of Tavo's public plugin hub: reading what a link points at,
@@ -183,7 +185,14 @@ class TavoHubClient {
 
   /// Downloads the published package of [plugin] and checks it against the
   /// checksum the hub gives for it.
-  Future<Uint8List> download(TavoHubPlugin plugin) async {
+  Future<Uint8List> download(TavoHubPlugin plugin) => BackgroundWork.instance
+      .run(
+        BackgroundTask.download,
+        () => _download(plugin),
+        detail: plugin.name,
+      );
+
+  Future<Uint8List> _download(TavoHubPlugin plugin) async {
     final info = await _json(
       'plugins/${Uri.encodeComponent(plugin.slug)}/download-url',
     );

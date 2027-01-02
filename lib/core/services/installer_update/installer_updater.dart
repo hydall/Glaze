@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
+import '../background_work/background_task.dart';
+import '../background_work/background_work.dart';
 import 'installer_asset.dart';
 
 /// Why an update could not be installed. Each has its own message in the UI.
@@ -84,6 +86,26 @@ class InstallerUpdater {
     void Function(int received, int total)? onProgress,
     CancelToken? cancelToken,
   }) async {
+    final work = BackgroundWork.instance.begin(BackgroundTask.appUpdate);
+    try {
+      return await _download(
+        asset,
+        onProgress: (received, total) {
+          if (total > 0) work.detail = '${received * 100 ~/ total}%';
+          onProgress?.call(received, total);
+        },
+        cancelToken: cancelToken,
+      );
+    } finally {
+      work.end();
+    }
+  }
+
+  Future<File> _download(
+    InstallerAsset asset, {
+    required void Function(int received, int total) onProgress,
+    CancelToken? cancelToken,
+  }) async {
     if (!InstallerAsset.isTrustedDownloadUrl(asset.url, owner, repo)) {
       throw const InstallerUpdateException(
         InstallerUpdateError.verification,
@@ -107,7 +129,7 @@ class InstallerUpdater {
         partial.path,
         cancelToken: cancelToken,
         onReceiveProgress: (received, total) =>
-            onProgress?.call(received, asset.size),
+            onProgress(received, asset.size),
         options: Options(followRedirects: true, maxRedirects: 5),
       );
       if (res.statusCode != 200) {

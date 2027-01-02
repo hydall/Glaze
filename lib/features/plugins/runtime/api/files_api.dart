@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import '../../../../core/services/background_work/background_task.dart';
+import '../../../../core/services/background_work/background_work.dart';
 import '../../../../core/utils/id_generator.dart';
 import '../../models/plugin_manifest.dart';
 import '../plugin_api.dart';
@@ -209,7 +211,11 @@ Future<Uint8List> fetchForPlugin(PluginCall c, String url) async {
   );
   recordPluginRequest(capture, method: 'GET', url: url, via: 'download');
   try {
-    final (:bytes, :status, :type) = await _download(c, url);
+    final (:bytes, :status, :type) = await BackgroundWork.instance.run(
+      BackgroundTask.plugin,
+      () => _download(c, url),
+      detail: c.pluginName,
+    );
     recordPluginResponse(
       capture,
       status: status,

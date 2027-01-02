@@ -9,6 +9,8 @@ import '../../../core/llm/aux_llm_client.dart';
 import '../../../core/llm/tokenizer.dart';
 import '../../../core/models/api_config.dart';
 import '../../../core/models/lorebook.dart';
+import '../../../core/services/background_work/background_task.dart';
+import '../../../core/services/background_work/background_work.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../../core/utils/time_helpers.dart';
@@ -471,6 +473,46 @@ Future<Lorebook> rebuildLorebookWithActiveLlm(
   void Function(int done, int total)? onProgress,
   Map<String, List<LorebookEntry>>? partCache,
 }) async {
+  final work = BackgroundWork.instance.begin(BackgroundTask.lorebookBuild);
+  try {
+    return await _rebuildLorebook(
+      ref,
+      lorebookText: lorebookText,
+      name: name,
+      card: card,
+      catalog: catalog,
+      scenario: scenario,
+      greetings: greetings,
+      lorebookDescs: lorebookDescs,
+      extra: extra,
+      fromJs: fromJs,
+      characterId: characterId,
+      onProgress: (done, total) {
+        if (total > 1) work.detail = '$done / $total';
+        onProgress?.call(done, total);
+      },
+      partCache: partCache,
+    );
+  } finally {
+    work.end();
+  }
+}
+
+Future<Lorebook> _rebuildLorebook(
+  Ref ref, {
+  required String lorebookText,
+  required String name,
+  required String card,
+  required String catalog,
+  required String scenario,
+  required String greetings,
+  required String lorebookDescs,
+  required String extra,
+  required bool fromJs,
+  required String? characterId,
+  required void Function(int done, int total) onProgress,
+  required Map<String, List<LorebookEntry>>? partCache,
+}) async {
   final configs = await ref.read(apiListProvider.future);
   final settings = await ref.read(appSettingsProvider.future);
   final config = resolveLorebookBuildConfig(
@@ -501,7 +543,7 @@ Future<Lorebook> rebuildLorebookWithActiveLlm(
 
   final entries = <LorebookEntry>[];
   for (var i = 0; i < requests.length; i++) {
-    onProgress?.call(i, requests.length);
+    onProgress(i, requests.length);
     final messages = requests[i];
     // The model is part of the key: a part a different model built is not
     // what a retry on this one would return.
@@ -522,7 +564,7 @@ Future<Lorebook> rebuildLorebookWithActiveLlm(
     }
     entries.addAll(part);
   }
-  onProgress?.call(requests.length, requests.length);
+  onProgress(requests.length, requests.length);
   partCache?.clear();
 
   debugPrint('[janitor-extractor] rebuilt ${entries.length} lorebook entries');

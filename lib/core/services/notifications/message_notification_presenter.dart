@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../../constants/build_channel.dart';
 import '../../utils/platform_paths.dart';
+import '../background_work/background_work_surface.dart';
 
 /// The image a message notification should carry for a stored avatar path, or
 /// null when there is nothing on disk to show.
@@ -279,6 +280,9 @@ class MessageNotificationPresenter {
             importance: Importance.high,
             enableVibration: true,
           ),
+        );
+        await android.deleteNotificationChannel(
+          channelId: ForegroundServiceSurface.retiredChannelId,
         );
         _platformConfigured = true;
       } else if (!kIsWeb && (Platform.isIOS || Platform.isMacOS)) {

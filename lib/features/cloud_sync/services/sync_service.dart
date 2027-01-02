@@ -4,10 +4,11 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../core/services/generation_notification_service.dart';
 import '../../../core/models/lorebook.dart';
 import '../../../core/application/session_deletion_store.dart';
 import '../../../core/application/character_deletion_store.dart';
+import '../../../core/services/background_work/background_task.dart';
+import '../../../core/services/background_work/background_work.dart';
 import '../sync_repo_interfaces.dart';
 import 'dropbox/dropbox_adapter.dart';
 import 'dropbox/dropbox_auth.dart';
@@ -237,14 +238,14 @@ class SyncService {
     }
     _operationInProgress = true;
     try {
-      await _withSyncForeground(() async {
+      await _withSyncForeground(onProgress, (report) async {
         _status = SyncStatus.syncing;
         _lastError = null;
 
         try {
           final engine = _engine;
           await engine.pushEntities(
-            onProgress: onProgress ?? (_) {},
+            onProgress: report,
             includeApiKeys: includeApiKeys,
           );
           _lastSyncTime = DateTime.now().millisecondsSinceEpoch;
@@ -268,7 +269,7 @@ class SyncService {
     }
     _operationInProgress = true;
     try {
-      await _withSyncForeground(() async {
+      await _withSyncForeground(onProgress, (report) async {
         _status = SyncStatus.syncing;
         _lastError = null;
         _conflicts.clear();
@@ -278,7 +279,7 @@ class SyncService {
         try {
           final engine = _engine;
           await engine.pullEntities(
-            onProgress: onProgress ?? (_) {},
+            onProgress: report,
             onConflict: (c) {
               if (_conflicts.every((existing) => existing.key != c.key)) {
                 _conflicts.add(c);
@@ -316,13 +317,13 @@ class SyncService {
 
   Future<void> wipeCloudData({void Function(SyncProgress)? onProgress}) async {
     if (_status == SyncStatus.syncing) return;
-    await _withSyncForeground(() async {
+    await _withSyncForeground(onProgress, (report) async {
       _status = SyncStatus.syncing;
       _lastError = null;
 
       try {
         final engine = _engine;
-        await engine.wipeCloudData(onProgress: onProgress ?? (_) {});
+        await engine.wipeCloudData(onProgress: report);
         await _manifestBuilder.clearLocalManifest();
         _conflicts.clear();
         _resolvedAsCloud.clear();
@@ -365,7 +366,7 @@ class SyncService {
     }
     _operationInProgress = true;
     try {
-      await _withSyncForeground(() async {
+      await _withSyncForeground(onProgress, (report) async {
         _status = SyncStatus.syncing;
         _lastError = null;
         final conflicts = List<SyncConflict>.from(_conflicts);
@@ -382,7 +383,7 @@ class SyncService {
 
         try {
           await _engine.applyPendingPull(
-            onProgress: onProgress,
+            onProgress: report,
             resolvedAsCloud: _resolvedAsCloud.isNotEmpty
                 ? List.from(_resolvedAsCloud)
                 : null,
@@ -440,11 +441,11 @@ class SyncService {
     }
     _operationInProgress = true;
     try {
-      await _withSyncForeground(() async {
+      await _withSyncForeground(onProgress, (report) async {
         try {
           _status = SyncStatus.syncing;
           await _engine.applyPendingPull(
-            onProgress: onProgress,
+            onProgress: report,
             resolvedAsCloud: _resolvedAsCloud.isNotEmpty
                 ? List.from(_resolvedAsCloud)
                 : null,
@@ -467,12 +468,22 @@ class SyncService {
     }
   }
 
-  Future<void> _withSyncForeground(Future<void> Function() action) async {
-    await GenerationNotificationService.instance.onSyncStarted();
+  /// Runs [action] as background work, showing its counts in the notification
+  /// on their way to [onProgress].
+  Future<void> _withSyncForeground(
+    void Function(SyncProgress)? onProgress,
+    Future<void> Function(void Function(SyncProgress) report) action,
+  ) async {
+    final work = BackgroundWork.instance.begin(BackgroundTask.cloudSync);
     try {
-      await action();
+      await action((progress) {
+        work.detail = progress.total > 0
+            ? '${progress.current} / ${progress.total}'
+            : null;
+        onProgress?.call(progress);
+      });
     } finally {
-      await GenerationNotificationService.instance.onSyncFinished();
+      work.end();
     }
   }
 

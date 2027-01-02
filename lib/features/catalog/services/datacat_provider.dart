@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/services/background_work/background_task.dart';
+import '../../../core/services/background_work/background_work.dart';
 import 'greeting_normalizer.dart';
 import 'catalog_http.dart';
 import '../catalog_models.dart';
@@ -350,7 +352,17 @@ class ExtractionResult {
   ExtractionResult({this.charData, this.avatarUrl, this.characterId, this.error, this.phase});
 }
 
+/// Runs a remote extraction to its end: up to three minutes of polling, kept
+/// alive as one piece of work because most of it is the pauses between polls.
 Future<ExtractionResult> datacatExtractAndPoll(
+  String url, {
+  void Function(String phase)? onPhaseChange,
+}) => BackgroundWork.instance.run(
+  BackgroundTask.characterExtraction,
+  () => _extractAndPoll(url, onPhaseChange: onPhaseChange),
+);
+
+Future<ExtractionResult> _extractAndPoll(
   String url, {
   void Function(String phase)? onPhaseChange,
 }) async {

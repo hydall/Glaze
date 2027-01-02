@@ -7,6 +7,8 @@ import '../../features/settings/api_list_provider.dart';
 import '../llm/embedding_service.dart';
 import '../llm/memory_injection_service.dart';
 import '../llm/vector_rebuild_service.dart';
+import '../services/background_work/background_task.dart';
+import '../services/background_work/background_work.dart';
 import 'db_provider.dart';
 import 'lorebook_embedding_provider.dart';
 
@@ -90,6 +92,10 @@ class VectorRebuildController extends Notifier<VectorRebuildState> {
   bool _cancelRequested = false;
   Completer<void>? _pauseCompleter;
 
+  /// Held while the rebuild is moving and let go while it is paused: it waits
+  /// out the rate limit between requests, longer than a phone would.
+  BackgroundWorkHandle? _work;
+
   @override
   VectorRebuildState build() => const VectorRebuildState();
 
@@ -98,6 +104,7 @@ class VectorRebuildController extends Notifier<VectorRebuildState> {
 
     _cancelRequested = false;
     _pauseCompleter = null;
+    _work = BackgroundWork.instance.begin(BackgroundTask.embedding);
     state = const VectorRebuildState(
       status: VectorRebuildStatus.running,
       message: 'Preparing vector rebuild...',
@@ -136,6 +143,7 @@ class VectorRebuildController extends Notifier<VectorRebuildState> {
               );
             },
             onTaskCompleted: (current, result) {
+              _work?.detail = '$current / ${result.total}';
               state = state.copyWith(
                 current: current,
                 indexed: result.indexed,
@@ -169,6 +177,9 @@ class VectorRebuildController extends Notifier<VectorRebuildState> {
         status: VectorRebuildStatus.error,
         message: 'vector_error_rebuild_failed'.tr(namedArgs: {'error': '$e'}),
       );
+    } finally {
+      _work?.end();
+      _work = null;
     }
   }
 
@@ -200,6 +211,13 @@ class VectorRebuildController extends Notifier<VectorRebuildState> {
 
   Future<void> _waitIfPaused() async {
     final completer = _pauseCompleter;
-    if (completer != null) await completer.future;
+    if (completer == null) return;
+    final detail = _work?.detail;
+    _work?.end();
+    await completer.future;
+    _work = BackgroundWork.instance.begin(
+      BackgroundTask.embedding,
+      detail: detail,
+    );
   }
 }

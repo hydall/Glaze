@@ -9,6 +9,8 @@ import '../../../core/models/chat_message.dart';
 import '../../../core/models/character.dart';
 import '../../../core/models/persona.dart';
 import '../../../core/llm/prompt/main_model_context_snapshot.dart';
+import '../../../core/services/background_work/background_task.dart';
+import '../../../core/services/background_work/background_work.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/persona_resolution.dart';
@@ -59,6 +61,11 @@ class ExtensionPostGenService {
   /// so a single mutable token would orphan older runs; and a background block
   /// outlives its chain, so it holds the token until it is done.
   final Map<CancelToken, int> _blocksCancelTokens = <CancelToken, int>{};
+
+  /// What keeps the phone awake for each run in [_blocksCancelTokens]: a chain
+  /// saves and runs scripts between its requests.
+  final Map<CancelToken, BackgroundWorkHandle> _blocksWork =
+      <CancelToken, BackgroundWorkHandle>{};
 
   /// Image redraws, one at a time per block row (issue #839).
   final BlockImageRerunQueue _imageReruns = BlockImageRerunQueue();
@@ -563,6 +570,9 @@ class ExtensionPostGenService {
   CancelToken _startBlockRun() {
     final token = CancelToken();
     _blocksCancelTokens[token] = 1;
+    _blocksWork[token] = BackgroundWork.instance.begin(
+      BackgroundTask.extBlocks,
+    );
     return token;
   }
 
@@ -574,6 +584,7 @@ class ExtensionPostGenService {
     final holders = (_blocksCancelTokens[token] ?? 1) - 1;
     if (holders <= 0) {
       _blocksCancelTokens.remove(token);
+      _blocksWork.remove(token)?.end();
     } else {
       _blocksCancelTokens[token] = holders;
     }

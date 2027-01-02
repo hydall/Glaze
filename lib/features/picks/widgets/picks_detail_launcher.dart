@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/character.dart';
+import '../../../core/services/background_work/background_task.dart';
+import '../../../core/services/background_work/background_work.dart';
 import '../../../core/services/character_book_converter.dart';
 import '../../../core/state/character_provider.dart';
 import '../../../core/state/db_provider.dart';
@@ -68,14 +70,18 @@ class _PicksDetailLauncherState extends ConsumerState<PicksDetailLauncher> {
         ),
       );
 
-      final res = await dio.get<List<int>>(
-        '$kPicksBaseUrl/${widget.relativePath}',
-        options: Options(responseType: ResponseType.bytes),
-        onReceiveProgress: (received, total) {
-          if (total > 0 && mounted) {
-            setState(() => _downloadProgress = received / total);
-          }
-        },
+      final res = await BackgroundWork.instance.run(
+        BackgroundTask.download,
+        () => dio.get<List<int>>(
+          '$kPicksBaseUrl/${widget.relativePath}',
+          options: Options(responseType: ResponseType.bytes),
+          onReceiveProgress: (received, total) {
+            if (total > 0 && mounted) {
+              setState(() => _downloadProgress = received / total);
+            }
+          },
+        ),
+        detail: char.name,
       );
 
       final bytes = Uint8List.fromList(res.data ?? []);

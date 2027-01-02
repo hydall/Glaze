@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart' show CancelToken;
@@ -160,12 +161,32 @@ class _UpdateSheetBodyState extends State<_UpdateSheetBody> {
       cancelToken: cancel,
       onProgress: _onProgress(),
     );
+    await _untilOnScreen(cancel);
     if (!mounted) return;
     setState(() => _installStatus = 'update_starting_installer'.tr());
     await installer.install(file);
     // The system installer is now on top. Should the reader back out of it,
     // the sheet is usable again rather than stuck on "Starting…".
     if (mounted) setState(() => _installStatus = null);
+  }
+
+  /// The download goes on while the user is elsewhere, but Android silently
+  /// drops a screen opened from the background: the installer waits for them
+  /// to come back, or for [cancel].
+  Future<void> _untilOnScreen(CancelToken cancel) async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) return;
+    final back = Completer<void>();
+    final listener = AppLifecycleListener(
+      onResume: () {
+        if (!back.isCompleted) back.complete();
+      },
+    );
+    try {
+      await Future.any([back.future, cancel.whenCancel]);
+    } finally {
+      listener.dispose();
+    }
   }
 
   /// Progress callback that relabels the button once per percent.

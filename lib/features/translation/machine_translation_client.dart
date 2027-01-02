@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import '../../core/services/background_work/background_task.dart';
+import '../../core/services/background_work/background_work.dart';
 import 'translation_languages.dart';
 import 'translation_providers.dart';
 
@@ -59,6 +61,7 @@ class MachineTranslationClient {
     }
 
     final Response<dynamic> response;
+    final work = BackgroundWork.instance.begin(BackgroundTask.translation);
     try {
       response = switch (provider) {
         TranslationProvider.deepl => await _deepL(
@@ -95,6 +98,8 @@ class MachineTranslationClient {
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) rethrow;
       throw MachineTranslationException(_describe(e));
+    } finally {
+      work.end();
     }
 
     final translated = _extract(provider, response.data).trim();

@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:glaze_flutter/core/services/generation_notification_service.dart';
 
 /// The brace group in [source] starting at or after [from].
 ({String text, int end}) _braceGroup(String source, int from) {
@@ -38,22 +37,20 @@ void main() {
     'lib/features/catalog/services/janitor_extractor.dart',
   ).readAsStringSync();
 
-  // Generation survives being backgrounded because it holds a dataSync
-  // foreground service for its duration. A JAR extraction is minutes of
-  // network round trips plus an LLM call and held nothing, so Android was free
-  // to freeze or kill the process and the work was simply lost.
-  group('both extraction phases hold the foreground', () {
-    test('the capture phase acquires and always releases', () {
+  // A JAR extraction is minutes of network round trips plus an LLM call. It
+  // once held nothing, so Android was free to freeze or kill the process and
+  // the work was simply lost.
+  group('both extraction phases are background work', () {
+    test('the capture phase registers and always ends', () {
       final body = _bodyOf(extractor, 'Future<ExtractionResult> extract(');
 
-      expect(body, contains('acquireWorkHold('));
-      expect(body, contains("'notification_extracting'.tr()"));
+      expect(body, contains('BackgroundTask.characterExtraction'));
       // In the `finally` beside `setActive(false)`, so an extraction that
       // throws does not leave a foreground service running for the rest of
       // the session.
       expect(
         body,
-        contains(RegExp(r'finally \{[^}]*hold\.release\(\)', dotAll: true)),
+        contains(RegExp(r'finally \{[^}]*work\.end\(\)', dotAll: true)),
       );
     });
 
@@ -62,64 +59,18 @@ void main() {
       // be killed.
       final body = _bodyOf(extractor, 'Future<CommitResult> commit(');
 
-      expect(body, contains('acquireWorkHold('));
-      expect(body, contains("'notification_importing'.tr()"));
-      expect(
-        body,
-        contains(RegExp(r'finally \{[^}]*hold\.release\(\)', dotAll: true)),
-      );
+      expect(body, contains('BackgroundWork.instance.run('));
+      expect(body, contains('BackgroundTask.characterImport'));
     });
 
     test('the inner commit is the one with the four return paths', () {
-      // The hold is a thin wrapper rather than a try/finally around a body
-      // that returns from four places; this is what keeps them separate.
+      // The registration is a thin wrapper rather than a try/finally around a
+      // body that returns from four places; this is what keeps them separate.
       expect(extractor, contains('Future<CommitResult> _commit('));
-      expect(_bodyOf(extractor, 'Future<CommitResult> _commit('),
-          isNot(contains('acquireWorkHold(')));
-    });
-  });
-
-  group('the hold itself', () {
-    test('is handed out on every platform, so callers need no branch', () async {
-      final hold = await GenerationNotificationService.instance.acquireWorkHold(
-        title: 'Glaze',
-        text: 'test',
+      expect(
+        _bodyOf(extractor, 'Future<CommitResult> _commit('),
+        isNot(contains('BackgroundWork')),
       );
-      expect(hold, isA<ForegroundWorkHold>());
-      await hold.release();
     });
-
-    test('releasing twice is safe', () async {
-      // Both phases release from a `finally`, and a caller that also releases
-      // early must not drive the service's hold count negative.
-      final hold = await GenerationNotificationService.instance.acquireWorkHold(
-        title: 'Glaze',
-        text: 'test',
-      );
-      await hold.release();
-      await hold.release();
-    });
-
-    test('does not claim the app is generating', () {
-      // `isGenerating` gates other behaviour; an extraction needs the process
-      // kept alive, not to be mistaken for a chat reply in flight.
-      final service = File(
-        'lib/core/services/generation_notification_service.dart',
-      ).readAsStringSync();
-      final body = _bodyOf(service, 'Future<ForegroundWorkHold> acquireWorkHold(');
-
-      expect(body, isNot(contains('_generationLeaseCount')));
-    });
-  });
-
-  test('the notification text exists in both languages', () {
-    for (final path in [
-      'assets/translations/en.json',
-      'assets/translations/ru.json',
-    ]) {
-      final json = File(path).readAsStringSync();
-      expect(json, contains('"notification_extracting"'), reason: path);
-      expect(json, contains('"notification_importing"'), reason: path);
-    }
   });
 }

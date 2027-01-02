@@ -1,5 +1,6 @@
 import '../../models/api_config.dart';
 import 'anthropic_chat_transport.dart';
+import 'background_work_chat_transport.dart';
 import 'chat_transport.dart';
 import 'gemini_chat_transport.dart';
 import 'llm_protocol.dart';
@@ -39,7 +40,7 @@ ChatTransport pickChatTransport(String protocol) {
   // Post-processing wraps the dump rather than the other way round, so what
   // gets logged is the conversation that actually leaves the device.
   return PostProcessingChatTransport(
-    LoggingChatTransport(inner, label: protocol),
+    BackgroundWorkChatTransport(LoggingChatTransport(inner, label: protocol)),
   );
 }
 

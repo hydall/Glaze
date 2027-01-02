@@ -542,6 +542,10 @@ token — aborting the chat does NOT cancel in-flight JS generate calls.
 4. Clear `isGenerating*` on every exit path.
 5. Decide whether post-SSE steps (image tags, extensions) must run — use
    `GenerationPipeline` or document an explicit exception like continue.
+6. Model requests, embeddings and images keep the app alive by themselves. A
+   path that pauses between requests, calls another service, or transfers files
+   registers in `BackgroundWork` (`docs/ARCHITECTURE.md` § Staying alive in the
+   background). A new `stage` needs a line in `BackgroundTask.forLlmStage`.
 
 ---
 

@@ -9,6 +9,8 @@ import '../../../core/llm/history_assembler.dart';
 import '../../../core/llm/idle_timeout_guard.dart';
 import '../../../core/llm/macro_engine.dart';
 import '../../../core/llm/prompt_isolate.dart';
+import '../../../core/services/background_work/background_task.dart';
+import '../../../core/services/background_work/background_work.dart';
 import '../providers/prompt_build_providers.dart';
 import '../../../core/llm/stream_accumulator.dart';
 import '../../../core/llm/tokenizer.dart';
@@ -61,6 +63,23 @@ class ImpersonationService {
     required ChatSession session,
     required String impersonationPrompt,
     String? guidanceText,
+    required void Function(CancelToken) setCancelToken,
+    required void Function(String text) onDelta,
+  }) => BackgroundWork.instance.run(
+    BackgroundTask.impersonation,
+    () => _run(
+      session: session,
+      impersonationPrompt: impersonationPrompt,
+      guidanceText: guidanceText,
+      setCancelToken: setCancelToken,
+      onDelta: onDelta,
+    ),
+  );
+
+  Future<ImpersonationOutcome> _run({
+    required ChatSession session,
+    required String impersonationPrompt,
+    required String? guidanceText,
     required void Function(CancelToken) setCancelToken,
     required void Function(String text) onDelta,
   }) async {

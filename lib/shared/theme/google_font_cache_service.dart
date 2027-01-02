@@ -6,6 +6,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/services/background_work/background_task.dart';
+import '../../core/services/background_work/background_work.dart';
 import '../../core/utils/platform_paths.dart';
 
 /// A single font face (weight + style) downloaded from Google Fonts.
@@ -149,7 +151,14 @@ class GoogleFontCacheService {
       _memoryCache[family] = fromDisk;
       return fromDisk;
     }
+    return BackgroundWork.instance.run(
+      BackgroundTask.download,
+      () => _downloadFamily(family),
+      detail: family,
+    );
+  }
 
+  Future<CachedGoogleFont?> _downloadFamily(String family) async {
     final specs = await _fetchFaceSpecs(family);
     if (specs.isEmpty) return null;
 
