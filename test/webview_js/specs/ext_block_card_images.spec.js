@@ -99,6 +99,19 @@ test('a running block shows Stop alone, so Delete never slides under the finger'
   expect(actions).toEqual(['ext-block-stop']);
 });
 
+test('a picture still being drawn replaces its whole element', async ({ page }) => {
+  await showPanel(page, [{
+    id: 'row1', blockId: 'comic', blockName: 'Comic', status: 'running',
+    content: `<img data-iig-instruction='{"prompt":"a [[cat]]"}' src="[IMG:GEN]" /> `
+      + `<img src="[IMG:GEN:a dog]" /> [IMG:GEN:a bird]`,
+  }]);
+  await expect(page.locator('.ext-block-imagegen-prompt')).toHaveText(
+    ['a [[cat]]', 'a dog', 'a bird']);
+  // No broken-image icon and no tail of the element around the placeholders.
+  await expect(page.locator('.ext-block-content img')).toHaveCount(0);
+  await expect(page.locator('.ext-block-content')).not.toContainText('/>');
+});
+
 test('a keyed panel replaces the panel an earlier run left', async ({ page }) => {
   await page.goto(URL);
   const result = await page.evaluate(async () => {

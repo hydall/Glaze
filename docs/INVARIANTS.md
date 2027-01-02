@@ -150,6 +150,13 @@ on screen, and restamps `data-start` with them: the clock was stamped when the
 block was *rendered*, so without that a block that waited out a long reply
 would jump straight to "48.2s" the moment it went live.
 
+A queued block in an idle chat is *stalled*: nothing is going to draw it. Once
+every generation flag has been down for `STALL_GRACE_MS`,
+`refreshImgGenStalledState()` swaps the label for "Image not generated" and
+shows a Generate button. It goes through `onImgRetry`, and
+`retryImageGenerationForMessage` draws a tapped block that is already pending
+as it stands.
+
 ### INV-IG2: Image generation has independent abort infrastructure
 
 Uses `_imgGenCancelToken` (separate from the text `_cancelToken`) and `isGeneratingImage`
@@ -173,6 +180,11 @@ Every rewrite goes through `ImageTagMarkup.scanPendingTags()` and touches the
 span of a single tag. An image that fails, is cancelled, or is refused becomes
 `[IMG:ERROR:...]` carrying its original instruction — a block is never dropped
 from the message, so the UI can always offer a regenerate action for it.
+
+A run that cannot start is an outcome too. `ImageGenProcessor` and
+`BlockImageRenderer` await the image settings (never `.value`, which is null
+until their first load finishes) and turn a setup failure into an error card on
+every pending tag.
 
 ### INV-IG6: Image actions address one block, by document position
 

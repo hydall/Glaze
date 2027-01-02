@@ -71,7 +71,8 @@ const PLACEHOLDER_CSS = `
     padding: 12px 44px 0 12px;
   }
   .imggen-loading-hint,
-  .imggen-queued-hint {
+  .imggen-queued-hint,
+  .imggen-stalled-hint {
     font-size: 14px;
     font-weight: 600;
     opacity: 0.9;
@@ -92,6 +93,31 @@ const PLACEHOLDER_CSS = `
   :host(.imggen-queued) .imggen-loading-timer,
   :host(.imggen-queued) .imggen-stop-btn { display: none; }
   :host(.imggen-queued) .imggen-queued-hint { display: inline; }
+  /* Stalled: queued, but the chat is idle, so nothing will ever draw it. */
+  .imggen-stalled-hint, .imggen-generate-btn { display: none; }
+  :host(.imggen-stalled) .imggen-queued-hint { display: none; }
+  :host(.imggen-stalled) .imggen-stalled-hint { display: inline; }
+  :host(.imggen-stalled) .imggen-surface { animation: none; }
+  :host(.imggen-stalled) .imggen-head { padding-right: 116px; }
+  :host(.imggen-stalled) .imggen-generate-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
+    display: block;
+    height: 28px;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+    border-radius: 14px;
+    background: rgba(128, 128, 128, 0.2);
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .imggen-generate-btn:active { background: rgba(128, 128, 128, 0.4); }
   .imggen-stop-btn {
     position: absolute;
     top: 8px;
@@ -188,11 +214,20 @@ const PINNED_FOREGROUND = '--imggen-fg';
 const HEAD_CLASSES = [
   'imggen-loading-hint',
   'imggen-queued-hint',
+  'imggen-stalled-hint',
   'imggen-loading-timer',
 ];
 
 /** Marks a block that is waiting its turn rather than generating. */
 const QUEUED_CLASS = 'imggen-queued';
+
+/** Marks a queued block that nothing is going to draw. */
+const STALLED_CLASS = 'imggen-stalled';
+
+/* How long the chat has to stay idle before a queued block counts as stalled.
+ * Between the end of a reply and the start of the image stage every flag is
+ * down for a moment, and a working block must not flash a retry button there. */
+const STALL_GRACE_MS = 3000;
 
 /* Elapsed-clock starts, keyed `<messageId>#<imgIndex>`.
  *
@@ -277,6 +312,47 @@ export function refreshImgGenPlaceholderState() {
   }
 }
 
+/** Whether the chat is doing nothing that could still draw a pending block. */
+function isChatIdle() {
+  const bridge = window.bridge;
+  return !!bridge && !bridge.isGenerating && !bridge.isPostGenRunning &&
+    !bridge.isSendPending && !bridge.isGeneratingImage;
+}
+
+let stallTimer = null;
+
+/**
+ * Re-evaluates which queued blocks are stalled. Called when a generation flag
+ * changes and when a placeholder is rendered. Work starting takes the mark off
+ * at once; an idle chat puts it on only after STALL_GRACE_MS.
+ */
+export function refreshImgGenStalledState() {
+  if (stallTimer !== null) {
+    clearTimeout(stallTimer);
+    stallTimer = null;
+  }
+  const idle = isChatIdle();
+  let unmarked = false;
+  forEachPlaceholder((block) => {
+    if (!idle) block.classList.remove(STALLED_CLASS);
+    else if (!block.classList.contains(STALLED_CLASS)) unmarked = true;
+  });
+  if (!unmarked) return;
+  stallTimer = setTimeout(() => {
+    stallTimer = null;
+    if (!isChatIdle()) return;
+    forEachPlaceholder((block) => block.classList.add(STALLED_CLASS));
+  }, STALL_GRACE_MS);
+}
+
+function forEachPlaceholder(visit) {
+  for (const host of document.querySelectorAll('.message-content')) {
+    const root = host.shadowRoot;
+    if (!root) continue;
+    root.querySelectorAll('.imggen-loading').forEach(visit);
+  }
+}
+
 /** Starts the elapsed clock from now, so it measures the generation itself. */
 function restartTimer(block) {
   stampTimer(block, recordClockStart(clockKey(block), Date.now()));
@@ -340,8 +416,10 @@ function pruneClocks() {
  */
 export function isolateImgGenPlaceholders(root, messageId) {
   if (!root || !root.querySelectorAll) return;
+  let added = false;
   for (const host of root.querySelectorAll('.imggen-loading')) {
     if (host.shadowRoot) continue;
+    added = true;
     try {
       isolateOne(host, messageId);
     } catch (_) {
@@ -350,6 +428,9 @@ export function isolateImgGenPlaceholders(root, messageId) {
       // fallback rules — plainer, but never missing.
     }
   }
+  // The section is not attached yet, so the check has to wait for the frame it
+  // appears in.
+  if (added) setTimeout(refreshImgGenStalledState, 0);
   // Next frame, not now: this runs while the section being rendered is still
   // detached, so the document still shows the message as it was a moment ago.
   // A block that just finished is live in that tree and dead in the new one.

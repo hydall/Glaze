@@ -683,14 +683,15 @@ class ImageTagMarkup {
   /// Resolves every pending image tag to a retryable disabled-state error.
   /// Keeping the original instruction lets the UI enable image generation and
   /// immediately retry the same message without asking the model again.
-  static String replaceAllImageGenTagsWithDisabled(String text) {
+  static String replaceAllImageGenTagsWithDisabled(String text) =>
+      replaceAllTagsWithError(text, 'Image generation disabled');
+
+  /// Resolves every pending image tag to a retryable card showing [error].
+  /// Blocks that already have an outcome are left alone.
+  static String replaceAllTagsWithError(String text, String error) {
     var result = text;
     while (hasImageGenTags(result)) {
-      final replaced = replaceTagWithError(
-        result,
-        0,
-        'Image generation disabled',
-      );
+      final replaced = replaceTagWithError(result, 0, error);
       if (replaced == result) break;
       result = replaced;
     }

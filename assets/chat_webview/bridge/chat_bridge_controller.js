@@ -2,7 +2,7 @@
 
 import { GenTimer } from './gen_timer.js';
 import { ImgGenTimer } from './imggen_timer.js';
-import { refreshImgGenPlaceholderState } from '../renderer/imggen_placeholder.js';
+import { refreshImgGenPlaceholderState, refreshImgGenStalledState } from '../renderer/imggen_placeholder.js';
 import { MessageUpdateBatcher } from './message_update_batcher.js';
 import { SelectionManager } from './selection_manager.js';
 import { EditController } from './edit_controller.js';
@@ -16,6 +16,7 @@ import { sanitizeExtBlockHtml } from './html_sanitizer.js';
 import { stripExternalMedia } from './external_media.js';
 import { dropExternalHoists } from '../renderer/message_document.js';
 import { parseImageResultElement, parseImagePendingPayload, parseImageResultPayload } from '../formatter/formatter.js';
+import { IIG_ELEMENT_REGEX, IMG_SRC_GEN_ELEMENT_REGEX, parseImagePendingElement } from '../formatter/image_blocks.js';
 
 /* Breathing room the caret keeps from the chrome it is being revealed past.
  * Landing the caret exactly on the input bar's edge reads as though it is
@@ -254,6 +255,7 @@ export class Bridge {
     // shrink right here — possibly below the scroll range a hidden header
     // needs to be scrolled back into view. See _ensureHeaderReachable().
     if (wasGenerating && !this.isGenerating) this._ensureHeaderReachable();
+    refreshImgGenStalledState();
   }
 
   /* The send window that precedes a generation: the user's message is painted
@@ -263,10 +265,12 @@ export class Bridge {
   setSendPending(value) {
     this.isSendPending = !!value;
     this._syncGenerationTimer();
+    refreshImgGenStalledState();
   }
 
   setPostGenRunning(value) {
     this.isPostGenRunning = !!value;
+    refreshImgGenStalledState();
   }
 
   // The image stage is the only thing that generates from an `[IMG:GEN…]` tag,
@@ -277,6 +281,7 @@ export class Bridge {
   setImageGenerating(value) {
     this.isGeneratingImage = !!value;
     refreshImgGenPlaceholderState();
+    refreshImgGenStalledState();
     this._imgGenTimer.ensureRunning();
   }
 
@@ -2520,13 +2525,27 @@ export class Bridge {
     //
     // One pass over all three kinds, in document order, so each picture knows
     // its position among the block's images — the index its switcher reports.
+    //
+    // A pending `<img>` element is matched whole and before the bare tags:
+    // swapping only the `[IMG:GEN]` in its `src` left a broken-image icon and
+    // the element's tail around the placeholder. Finished elements are
+    // `[IMG:RESULT:…]` tokens by now.
     let imageAt = 0;
+    const imageBlockRegex = new RegExp(
+      `(${IIG_ELEMENT_REGEX.source}|${IMG_SRC_GEN_ELEMENT_REGEX.source})|` +
+        /\[IMG:ERROR:([\s\S]*?)\]|\[IMG:GEN(?::([\s\S]*?))?\]|\[IMG:RESULT:([^\]]+)\]/.source,
+      'gi',
+    );
     const html = content
       .replace(/<p class="ext-block-image-pending">[\s\S]*?<\/p>/g, '')
       .replace(
-        /\[IMG:ERROR:([\s\S]*?)\]|\[IMG:GEN(?::([\s\S]*?))?\]|\[IMG:RESULT:([^\]]+)\]/g,
-        (match, error, instruction, result) => {
+        imageBlockRegex,
+        (match, element, error, instruction, result) => {
           const at = imageAt++;
+          if (element !== undefined) {
+            const pending = parseImagePendingElement(element);
+            return pending ? this._extBlockImageGenMarkup(pending.instruction) : element;
+          }
           if (error !== undefined) return this._extBlockImageErrorMarkup(error);
           if (result !== undefined) return this._renderExtBlockImageHtml(result, at);
           return this._extBlockImageGenMarkup(instruction || '');

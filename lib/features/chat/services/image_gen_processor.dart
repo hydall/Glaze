@@ -4,16 +4,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/llm/transport/llm_capture_context.dart';
 import '../../../core/models/api_config.dart';
+import '../../../core/models/character.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/persona.dart';
 import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/db_provider.dart';
+import '../../../core/utils/error_format.dart';
 import '../../../core/utils/time_helpers.dart';
 import '../../../shared/widgets/glaze_toast.dart';
+import '../../image_gen/image_gen_models.dart';
 import '../../image_gen/image_gen_provider.dart';
 import '../../settings/api_list_provider.dart';
+import '../../image_gen/services/image_gen_service.dart';
 import '../../image_gen/services/image_tag_markup.dart';
 import '../chat_session_service.dart';
 import '../chat_state.dart';
+
+/// What one image run draws with; the service is absent when image generation
+/// is switched off.
+typedef _ImageRunSetup = ({
+  ImageGenSettings settings,
+  ImageGenService? service,
+  ApiConfig? apiConfig,
+  Character? character,
+  Persona? persona,
+});
 
 class ImageGenProcessor {
   final Ref _ref;
@@ -37,8 +52,6 @@ class ImageGenProcessor {
     final session = currentState.session;
     if (session == null) return;
 
-    final imgGenSettings = await _ref.read(imageGenSettingsProvider.future);
-
     final targetIdx = targetMessageId == null
         ? session.messages.length - 1
         : session.messages.indexWhere(
@@ -54,18 +67,16 @@ class ImageGenProcessor {
     if (!ImageTagMarkup.hasImageGenTags(targetMsg.content)) return;
 
     var latestSession = session;
-    if (!imgGenSettings.enabled) {
-      final disabledContent = ImageTagMarkup.replaceAllImageGenTagsWithDisabled(
-        targetMsg.content,
-      );
-      if (disabledContent == targetMsg.content || !_ownsOperation) return;
 
+    // Writes [content] as the outcome of a run that draws nothing.
+    Future<void> settle(String content) async {
+      if (content == targetMsg.content || !_ownsOperation) return;
       latestSession = _replaceMessage(
         latestSession,
         stableTargetMessageId,
         targetSwipeId,
         targetAgentSwipeId,
-        disabledContent,
+        content,
       );
       _onStateUpdate(currentState.copyWith(session: latestSession));
       final durable = await _persistMessageContent(
@@ -73,50 +84,37 @@ class ImageGenProcessor {
         stableTargetMessageId,
         targetSwipeId,
         targetAgentSwipeId,
-        disabledContent,
+        content,
       );
-      if (durable != null) {
-        ChatSessionService.updateCache(durable);
-        if (_ownsOperation) {
-          _onStateUpdate(currentState.copyWith(session: durable));
-        }
+      if (durable == null) return;
+      ChatSessionService.updateCache(durable);
+      if (_ownsOperation) {
+        _onStateUpdate(currentState.copyWith(session: durable));
       }
+    }
+
+    final _ImageRunSetup setup;
+    try {
+      setup = await _prepare(session);
+    } catch (e) {
+      // Without a card the blocks would stay pending with nothing running and
+      // no way to ask for them again (INV-IG5).
+      debugPrint('[IMGGEN] setup failed: $e');
+      await settle(
+        ImageTagMarkup.replaceAllTagsWithError(
+          targetMsg.content,
+          formatError(e),
+        ),
+      );
       return;
     }
-
-    final notifier = _ref.read(imageGenSettingsProvider.notifier);
-    final service = await notifier.getServiceAsync();
-
-    final apiConfigSync = _ref.read(activeApiConfigProvider);
-    final ApiConfig apiConfig;
-    if (apiConfigSync != null) {
-      apiConfig = apiConfigSync;
-    } else {
-      final apiList = await _ref.read(apiListProvider.future);
-      if (apiList.isEmpty) return;
-      final activeId = _ref.read(activeApiPresetIdProvider);
-      apiConfig = activeId != null
-          ? apiList.firstWhere(
-              (c) => c.id == activeId,
-              orElse: () => apiList.first,
-            )
-          : apiList.first;
+    final imgGenSettings = setup.settings;
+    if (!imgGenSettings.enabled) {
+      await settle(
+        ImageTagMarkup.replaceAllImageGenTagsWithDisabled(targetMsg.content),
+      );
+      return;
     }
-
-    final charRepo = _ref.read(characterRepoProvider);
-    final character = await charRepo.getById(_charId);
-
-    final personaRepo = _ref.read(personaRepoProvider);
-    final personas = await personaRepo.getAll();
-    final connections = _ref.read(personaConnectionsProvider);
-    final activePersonaId = _ref.read(activePersonaIdProvider);
-    final persona = getEffectivePersona(
-      personas,
-      _charId,
-      session.id,
-      activePersonaId,
-      connections,
-    );
 
     final recentContexts = _collectRecentImageContexts(session.messages);
     if (!_ownsOperation) return;
@@ -127,14 +125,15 @@ class ImageGenProcessor {
     );
 
     try {
-      final updatedContent = await service.processMessageImages(
+      final updatedContent = await setup.service!.processMessageImages(
         text: targetMsg.content,
         settings: imgGenSettings,
-        llmEndpoint: apiConfig.endpoint,
-        llmApiKey: apiConfig.apiKey,
-        llmModel: apiConfig.model,
-        character: character,
-        persona: persona,
+        // No chat connection is fine: most image services have their own.
+        llmEndpoint: setup.apiConfig?.endpoint ?? '',
+        llmApiKey: setup.apiConfig?.apiKey ?? '',
+        llmModel: setup.apiConfig?.model ?? '',
+        character: setup.character,
+        persona: setup.persona,
         recentImageContexts: recentContexts,
         cancelToken: _cancelToken,
         captureContext: LlmCaptureContext(
@@ -174,16 +173,10 @@ class ImageGenProcessor {
       if (!_ownsOperation) return;
 
       if (_cancelToken?.isCancelled == true) {
-        var cancelContent = updatedContent;
-        while (ImageTagMarkup.hasImageGenTags(cancelContent)) {
-          final replaced = ImageTagMarkup.replaceTagWithError(
-            cancelContent,
-            0,
-            'Cancelled by user',
-          );
-          if (replaced == cancelContent) break;
-          cancelContent = replaced;
-        }
+        final cancelContent = ImageTagMarkup.replaceAllTagsWithError(
+          updatedContent,
+          'Cancelled by user',
+        );
         latestSession = _replaceMessage(
           latestSession,
           stableTargetMessageId,
@@ -238,6 +231,49 @@ class ImageGenProcessor {
         );
       }
     }
+  }
+
+  /// Everything a run needs besides the message itself.
+  Future<_ImageRunSetup> _prepare(ChatSession session) async {
+    final settings = await _ref.read(imageGenSettingsProvider.future);
+    if (!settings.enabled) {
+      return (
+        settings: settings,
+        service: null,
+        apiConfig: null,
+        character: null,
+        persona: null,
+      );
+    }
+    final service = await _ref
+        .read(imageGenSettingsProvider.notifier)
+        .getServiceAsync();
+
+    var apiConfig = _ref.read(activeApiConfigProvider);
+    if (apiConfig == null) {
+      final apiList = await _ref.read(apiListProvider.future);
+      final activeId = _ref.read(activeApiPresetIdProvider);
+      apiConfig =
+          apiList.where((c) => c.id == activeId).firstOrNull ??
+          apiList.firstOrNull;
+    }
+
+    final character = await _ref.read(characterRepoProvider).getById(_charId);
+    final personas = await _ref.read(personaRepoProvider).getAll();
+    final persona = getEffectivePersona(
+      personas,
+      _charId,
+      session.id,
+      _ref.read(activePersonaIdProvider),
+      _ref.read(personaConnectionsProvider),
+    );
+    return (
+      settings: settings,
+      service: service,
+      apiConfig: apiConfig,
+      character: character,
+      persona: persona,
+    );
   }
 
   static ChatState? mergeOwnedStateUpdate({
