@@ -2,7 +2,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/shell/desktop/desktop_layout_provider.dart';
-import '../../../shared/widgets/fullscreen_editor.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
@@ -86,16 +85,6 @@ class _SummaryBlockEditorSheetState extends State<SummaryBlockEditorSheet> {
     return ((window - _chrome) / _lineHeight).floor().clamp(_rows, 32);
   }
 
-  Future<void> _expand() => FullscreenEditorScreen.show(
-    context,
-    title: 'label_content'.tr(),
-    initialValue: _controller.text,
-    hintText: widget.placeholder,
-    onChanged: (value) {
-      if (mounted) _controller.text = value;
-    },
-  );
-
   void _save() {
     final content = _controller.text.trim();
     if (content.isEmpty) {
@@ -122,7 +111,6 @@ class _SummaryBlockEditorSheetState extends State<SummaryBlockEditorSheet> {
               keyboardType: TextInputType.multiline,
               maxLines: _maxLines(context),
               minLines: desktop ? _rows : null,
-              onExpand: _expand,
             ),
           ],
         ),

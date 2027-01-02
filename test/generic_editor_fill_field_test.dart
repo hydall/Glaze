@@ -29,7 +29,6 @@ const _config = [
         label: 'Content',
         type: 'textarea',
         rows: 5,
-        expandable: true,
       ),
     ],
   ),

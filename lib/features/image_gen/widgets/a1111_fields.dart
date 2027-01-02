@@ -122,6 +122,7 @@ List<Widget> buildA1111ModelFields(
     ),
     rows.ImageGenTextFieldItem(
       label: 'Prompt prefix',
+      expandable: true,
       value: config.promptPrefix,
       hint: 'masterpiece, best quality',
       onChanged: (v) => update(config.copyWith(promptPrefix: v)),

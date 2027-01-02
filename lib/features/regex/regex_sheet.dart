@@ -2106,6 +2106,7 @@ class _RegexEditViewState extends State<_RegexEditView> {
             MenuFieldItem(
               label: 'regex_find'.tr(),
               controller: _regexCtrl,
+              expandable: true,
               onChanged: (v) => _update(s.copyWith(regex: v)),
             ),
             MenuFieldItem(

@@ -102,7 +102,6 @@ class _MemoryEntryEditorSheetState extends State<MemoryEntryEditorSheet> {
                   key: 'content',
                   type: 'textarea',
                   rows: 8,
-                  expandable: true,
                   label: 'label_content'.tr(),
                   placeholder: 'placeholder_lore_content'.tr(),
                 ),

@@ -4,7 +4,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../shared/widgets/fullscreen_editor.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../settings/app_settings_provider.dart';
@@ -182,23 +181,6 @@ class _LorebookBuildPromptsGroupState
     );
   }
 
-  Future<void> _expand({
-    required TextEditingController controller,
-    required String title,
-  }) async {
-    await FullscreenEditorScreen.show(
-      context,
-      title: title,
-      initialValue: controller.text,
-      onChanged: (value) {
-        if (!mounted) return;
-        controller.text = value;
-        setState(() {});
-        _savePrompts();
-      },
-    );
-  }
-
   void _resetPrompts() {
     _promptController.text = kLorebookSystemPrompt;
     _promptJsController.text = kLorebookSystemPromptJs;
@@ -225,10 +207,6 @@ class _LorebookBuildPromptsGroupState
           controller: _promptController,
           maxLines: 8,
           onChanged: (_) => _savePrompts(),
-          onExpand: () => _expand(
-            controller: _promptController,
-            title: 'catalog_extraction_prompt_main'.tr(),
-          ),
         ),
         MenuFieldItem(
           label: 'catalog_extraction_prompt_js'.tr(),
@@ -236,10 +214,6 @@ class _LorebookBuildPromptsGroupState
           controller: _promptJsController,
           maxLines: 8,
           onChanged: (_) => _savePrompts(),
-          onExpand: () => _expand(
-            controller: _promptJsController,
-            title: 'catalog_extraction_prompt_js'.tr(),
-          ),
         ),
         MenuItem(
           icon: Icons.restart_alt_rounded,

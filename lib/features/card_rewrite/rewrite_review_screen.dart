@@ -793,7 +793,11 @@ class _EditSheetState extends State<_EditSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GlazeTextField(controller: controller, maxLines: 12),
+          GlazeTextField(
+            controller: controller,
+            expandTitle: 'action_edit'.tr(),
+            maxLines: 12,
+          ),
           const SizedBox(height: 12),
           Row(
             children: [

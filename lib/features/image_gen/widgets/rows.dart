@@ -127,6 +127,9 @@ class ImageGenTextFieldItem extends StatefulWidget {
   /// this many before it scrolls.
   final int maxLines;
 
+  /// Draws the full-screen editor button; see [MenuFieldItem.expandable].
+  final bool? expandable;
+
   /// Muted hint under the label.
   final String? description;
 
@@ -141,6 +144,7 @@ class ImageGenTextFieldItem extends StatefulWidget {
     this.suffix,
     this.clearable = false,
     this.maxLines = 1,
+    this.expandable,
   });
 
   @override
@@ -194,6 +198,7 @@ class _ImageGenTextFieldItemState extends State<ImageGenTextFieldItem> {
         obscure: widget.obscure && _obscured,
         maxLines: widget.maxLines,
         minLines: widget.maxLines > 1 ? 3 : null,
+        expandable: widget.expandable,
         onChanged: widget.onChanged,
         suffix: _suffix(context),
       ),

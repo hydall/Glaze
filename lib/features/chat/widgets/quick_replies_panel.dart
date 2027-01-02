@@ -547,6 +547,7 @@ class _QuickReplyEditFormState extends State<_QuickReplyEditForm> {
           else
             GlazeTextField(
               controller: _textCtrl,
+              expandTitle: 'label_content'.tr(),
               maxLines: 4,
               label: 'label_content'.tr(),
               hint: 'placeholder_prompt_text'.tr(),

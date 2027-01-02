@@ -14,7 +14,6 @@ import '../../../core/services/summary_prompt_presets.dart';
 import '../../../core/state/preset_resolution.dart';
 import '../../../core/state/summary_providers.dart';
 import '../../../shared/theme/app_colors.dart';
-import '../../../shared/widgets/fullscreen_editor.dart';
 import '../../../shared/widgets/glaze_action_button.dart';
 import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_spinner.dart';
@@ -701,7 +700,6 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
                                   () => _preambleText.text =
                                       SummaryPreamble.defaultText,
                                 ),
-                          onExpand: _expandPreamble,
                         ),
                       MenuItem(
                         key: const Key('summary_view_current_prompts'),
@@ -777,16 +775,6 @@ class _SummarySettingsSheetState extends ConsumerState<SummarySettingsSheet> {
     text: _preambleText.text.trim().isEmpty
         ? SummaryPreamble.defaultText
         : _preambleText.text,
-  );
-
-  Future<void> _expandPreamble() => FullscreenEditorScreen.show(
-    context,
-    title: 'summary_preamble_label'.tr(),
-    initialValue: _preambleText.text,
-    hintText: SummaryPreamble.defaultText,
-    onChanged: (value) {
-      if (mounted) setState(() => _preambleText.text = value);
-    },
   );
 
   MemoryPromptPreset _retellPreset() =>

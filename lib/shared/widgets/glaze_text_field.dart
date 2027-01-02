@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'field_expand_button.dart';
+
 class GlazeTextField extends StatelessWidget {
   final String? label;
   final String? hint;
@@ -38,6 +40,11 @@ class GlazeTextField extends StatelessWidget {
   /// height of the control it replaces rather than at form height.
   final bool isDense;
 
+  /// Adds the button that opens the text in the full-screen editor, under this
+  /// title. Set it on every multi-line field of an editor; leave it null for
+  /// short values such as names, tags and search queries.
+  final String? expandTitle;
+
   const GlazeTextField({
     super.key,
     this.label,
@@ -58,11 +65,27 @@ class GlazeTextField extends StatelessWidget {
     this.enableSuggestions = true,
     this.onSubmitted,
     this.isDense = false,
+    this.expandTitle,
   });
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    final title = expandTitle;
+    final text = controller;
+    final expand = title == null || text == null || readOnly || !enabled
+        ? null
+        : FieldExpandButton(
+            title: title,
+            controller: text,
+            hintText: hint,
+            onChanged: onChanged,
+            singleLine: maxLines == 1,
+            padding: const EdgeInsets.all(12),
+          );
+    // A suffix icon is centred on the field's height; on a tall field the
+    // button belongs in the corner, so the suffix only keeps its room there.
+    final corner = expand != null && maxLines > 1;
+    final field = TextField(
       controller: controller,
       focusNode: focusNode,
       autofocus: autofocus,
@@ -82,7 +105,16 @@ class GlazeTextField extends StatelessWidget {
         labelText: label,
         hintText: hint,
         isDense: isDense,
+        suffixIcon: corner ? const SizedBox(width: 40) : expand,
+        suffixIconConstraints: expand == null ? null : const BoxConstraints(),
       ),
+    );
+    if (!corner) return field;
+    return Stack(
+      children: [
+        field,
+        Positioned(top: 0, right: 0, child: expand),
+      ],
     );
   }
 }

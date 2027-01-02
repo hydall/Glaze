@@ -188,6 +188,7 @@ List<Widget> buildComfyUiModelFields(
     ),
     rows.ImageGenTextFieldItem(
       label: 'Prompt prefix',
+      expandable: true,
       value: config.promptPrefix,
       hint: 'masterpiece, best quality',
       onChanged: (v) => update(config.copyWith(promptPrefix: v)),
