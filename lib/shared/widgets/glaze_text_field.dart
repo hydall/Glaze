@@ -41,8 +41,8 @@ class GlazeTextField extends StatelessWidget {
   final bool isDense;
 
   /// Adds the button that opens the text in the full-screen editor, under this
-  /// title. Set it on every text field of an editor; leave it null for search
-  /// bars, credentials and numbers.
+  /// title. Set it on every multi-line field of an editor; leave it null for
+  /// short values such as names, tags and search queries.
   final String? expandTitle;
 
   const GlazeTextField({

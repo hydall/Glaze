@@ -541,7 +541,6 @@ class StudioPresetEditorBodyState
                 Expanded(
                   child: GlazeTextField(
                     controller: _reasoningStartCtrl,
-                    expandTitle: '<think>',
                     hint: 'start tag',
                     onChanged: (v) => _updateReasoningTags(start: v),
                   ),
@@ -550,7 +549,6 @@ class StudioPresetEditorBodyState
                 Expanded(
                   child: GlazeTextField(
                     controller: _reasoningEndCtrl,
-                    expandTitle: '</think>',
                     hint: 'end tag',
                     onChanged: (v) => _updateReasoningTags(end: v),
                   ),

@@ -684,8 +684,8 @@ class MenuFieldItem extends StatelessWidget {
   final int? minLines;
 
   /// Draws the button that opens the text in the full-screen editor. Null
-  /// means every field holding text: numbers and obscured values go without.
-  /// Turn it off for keys, addresses and identifiers.
+  /// means multi-line fields only: names, tags and keys are short enough to
+  /// edit in place. Turn it on for a one-line field that gets long.
   final bool? expandable;
 
   /// Replaces the full-screen editor the expand button opens by default.
@@ -740,10 +740,7 @@ class MenuFieldItem extends StatelessWidget {
     this.fieldKey,
   });
 
-  /// [TextInputType.index] is shared by the plain, signed and decimal variants.
-  bool get _expandable =>
-      expandable ??
-      (!obscure && keyboardType?.index != TextInputType.number.index);
+  bool get _expandable => expandable ?? (expands || maxLines > 1);
 
   @override
   Widget build(BuildContext context) {

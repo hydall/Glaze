@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glaze_flutter/shared/widgets/fullscreen_editor.dart';
@@ -37,8 +36,9 @@ void main() {
     final reported = <String>[];
     await pump(tester, [
       MenuFieldItem(
-        label: 'Keys',
+        label: 'Find',
         controller: controller,
+        expandable: true,
         onChanged: reported.add,
       ),
     ]);
@@ -77,7 +77,11 @@ void main() {
             body: ListView(
               controller: scroll,
               children: [
-                MenuFieldItem(label: 'Text', controller: controller),
+                MenuFieldItem(
+                  label: 'Text',
+                  controller: controller,
+                  maxLines: 3,
+                ),
                 const SizedBox(height: 5000),
               ],
             ),
@@ -96,20 +100,13 @@ void main() {
     expect(controller.text, 'kept');
   });
 
-  testWidgets('numbers, hidden values and opted-out fields have no button', (
+  testWidgets('one-line fields have no button by default', (
     tester,
   ) async {
     final controller = TextEditingController();
     addTearDown(controller.dispose);
     await pump(tester, [
-      MenuFieldItem(
-        label: 'Number',
-        controller: controller,
-        keyboardType: const TextInputType.numberWithOptions(signed: true),
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      ),
-      MenuFieldItem(label: 'Hidden', controller: controller, obscure: true),
-      MenuFieldItem(label: 'Id', controller: controller, expandable: false),
+      MenuFieldItem(label: 'Tags', controller: controller),
       GlazeTextField(controller: controller, hint: 'Search'),
     ]);
 

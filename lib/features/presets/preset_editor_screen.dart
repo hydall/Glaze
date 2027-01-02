@@ -1070,7 +1070,6 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
             Expanded(
               child: GlazeTextField(
                 controller: _reasoningStartCtrl,
-                expandTitle: '<think>',
                 hint: '<think>',
               ),
             ),
@@ -1078,7 +1077,6 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
             Expanded(
               child: GlazeTextField(
                 controller: _reasoningEndCtrl,
-                expandTitle: '</think>',
                 hint: '</think>',
               ),
             ),
@@ -1233,11 +1231,7 @@ class PresetEditorBodyState extends ConsumerState<PresetEditorBody> {
           helpTerm: helpTerm,
         ),
         const SizedBox(height: 8),
-        GlazeTextField(
-          controller: controller,
-          expandTitle: label,
-          hint: hint,
-        ),
+        GlazeTextField(controller: controller, hint: hint),
       ],
     );
   }

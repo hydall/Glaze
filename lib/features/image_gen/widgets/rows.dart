@@ -127,8 +127,7 @@ class ImageGenTextFieldItem extends StatefulWidget {
   /// this many before it scrolls.
   final int maxLines;
 
-  /// Draws the full-screen editor button. Null means multi-line fields only:
-  /// most one-line ones here hold a number, a key, an address or a model id.
+  /// Draws the full-screen editor button; see [MenuFieldItem.expandable].
   final bool? expandable;
 
   /// Muted hint under the label.
@@ -199,7 +198,7 @@ class _ImageGenTextFieldItemState extends State<ImageGenTextFieldItem> {
         obscure: widget.obscure && _obscured,
         maxLines: widget.maxLines,
         minLines: widget.maxLines > 1 ? 3 : null,
-        expandable: widget.expandable ?? widget.maxLines > 1,
+        expandable: widget.expandable,
         onChanged: widget.onChanged,
         suffix: _suffix(context),
       ),
@@ -491,7 +490,6 @@ class _ImageGenReferenceRowState extends State<ImageGenReferenceRow> {
       padding: const EdgeInsets.only(left: 48, bottom: 4),
       child: GlazeTextField(
         controller: _descriptionController,
-        expandTitle: 'imggen_ref_description_hint'.tr(),
         onChanged: widget.onDescriptionChanged,
         hint: widget.descriptionHint ?? 'imggen_ref_description_hint'.tr(),
         isDense: true,

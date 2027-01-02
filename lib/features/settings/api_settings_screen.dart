@@ -858,7 +858,6 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
         MenuFieldItem(
           label: 'settings_config_name'.tr(),
           controller: _nameCtrl,
-          expandable: false,
           placeholder: 'My OpenAI',
         ),
         MenuSelectorItem(
@@ -886,7 +885,6 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
               return MenuFieldItem(
                 label: 'onboarding_label_endpoint'.tr(),
                 controller: _endpointCtrl,
-                expandable: false,
                 placeholder: 'https://your-endpoint.example',
                 helper: _endpointHelper(preview),
                 helperIsError: preview.isInvalid,
@@ -896,7 +894,6 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
         MenuFieldItem(
           label: 'onboarding_label_model'.tr(),
           controller: _modelCtrl,
-          expandable: false,
           placeholder: 'gemini-3-pro-preview',
           suffix: _isLoadingModels
               ? const Padding(
@@ -924,7 +921,6 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
               ? 'desc_vertex_key'.tr()
               : null,
           controller: _keyCtrl,
-          expandable: false,
           placeholder: switch (_provider) {
             LlmProvider.aiStudio || LlmProvider.vertex => 'AIza...',
             LlmProvider.anthropic => 'sk-ant-...',
@@ -990,7 +986,6 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
         return MenuFieldItem(
           label: 'vertex_region'.tr(),
           controller: _vertexRegionCtrl,
-          expandable: false,
           placeholder: VertexEndpoint.defaultRegion,
           helper: invalid
               ? 'vertex_region_invalid'.tr()
@@ -1009,7 +1004,6 @@ class _ApiSettingsScreenState extends ConsumerState<ApiSettingsScreen> {
       label: 'vertex_project'.tr(),
       description: 'desc_vertex_project'.tr(),
       controller: _vertexProjectCtrl,
-      expandable: false,
       placeholder: 'my-project-123456',
     ),
   ];

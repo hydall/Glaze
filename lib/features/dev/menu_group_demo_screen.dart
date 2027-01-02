@@ -148,7 +148,6 @@ class _MenuGroupDemoScreenState extends State<MenuGroupDemoScreen> {
                 label: 'API Key',
                 helpTerm: 'apikey',
                 controller: _keyCtrl,
-                expandable: false,
                 placeholder: 'sk-...',
                 obscure: !_showKey,
                 suffix: IconButton(

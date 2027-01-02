@@ -645,7 +645,6 @@ class _TranslationSlotPanelState extends ConsumerState<_TranslationSlotPanel> {
         label: 'translation_translator_endpoint'.tr(),
         description: 'translation_translator_endpoint_desc'.tr(),
         controller: _endpoint,
-        expandable: false,
         placeholder: provider.defaultEndpoint.isEmpty
             ? 'translation_translator_endpoint_hint'.tr()
             : provider.defaultEndpoint,
@@ -658,7 +657,6 @@ class _TranslationSlotPanelState extends ConsumerState<_TranslationSlotPanel> {
           label: 'translation_translator_folder'.tr(),
           description: 'translation_translator_folder_desc'.tr(),
           controller: _folderId,
-          expandable: false,
           onChanged: (value) =>
               _emit((t) => t.copyWith(translatorFolderId: value)),
         ),
