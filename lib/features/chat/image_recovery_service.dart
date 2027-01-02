@@ -438,6 +438,15 @@ class ImageRecoveryService {
     bool failedOnly = false,
     int? blockIndex,
   }) async {
+    // A block left waiting with nothing drawing it is already spelled the way
+    // a reset leaves it, so it is drawn as it stands.
+    bool isPending(String content) {
+      if (blockIndex == null || blockIndex < 0) return false;
+      final blocks = ImageTagMarkup.scanImageBlocks(content);
+      return blockIndex < blocks.length &&
+          blocks[blockIndex].kind == ImageBlockKind.pending;
+    }
+
     String reset(String content) {
       final pending = blockIndex != null
           ? ImageTagMarkup.resetImageBlockAt(content, blockIndex)
@@ -471,6 +480,7 @@ class ImageRecoveryService {
     // the one image cancel token, so a tap made while one is drawing waits for
     // it instead of being dropped.
     final originalSessionId = current.session!.id;
+    final wasPending = isPending(tapped.content);
     while (current != null &&
         current.session?.id == originalSessionId &&
         current.isGeneratingImage) {
@@ -491,8 +501,11 @@ class ImageRecoveryService {
     final msg = current.messages[messageIndex];
     if (msg.role != 'assistant') return;
 
+    // The run waited for above may have drawn the block that was tapped.
+    if (wasPending && !isPending(msg.content)) return;
+
     final resetContent = reset(msg.content);
-    if (resetContent == msg.content) return;
+    if (resetContent == msg.content && !wasPending) return;
 
     final resetSession = await _ref
         .read(chatRepoProvider)
@@ -503,7 +516,7 @@ class ImageRecoveryService {
           mutate: (message) {
             if (message.role != 'assistant') return null;
             final content = reset(message.content);
-            if (content == message.content) return null;
+            if (content == message.content && !isPending(content)) return null;
             return ImageGenProcessor.resetImageContentInPlace(message, content);
           },
         );

@@ -289,7 +289,10 @@ function renderPending(block, at) {
   // reply has finished streaming and post-gen actually reaches the image
   // stage (INV-IG1), and only then does anything start elapsing or
   // become stoppable. `refreshImgGenPlaceholderState` flips the class.
-  return `<div class="imggen-loading" data-start="${start}" data-img-index="${at}"><span class="imggen-loading-hint">Generating image…</span><span class="imggen-queued-hint">Image queued…</span><span class="imggen-loading-timer" data-start="${start}">0.0s</span><button class="imggen-stop-btn" type="button" data-action="img-stop" title="Stop image generation" aria-label="Stop image generation">${STOP_SVG}</button>${promptEl}</div>`;
+  // The third label and its button are for a block nothing is going to draw any
+  // more (`imggen-stalled`): without them it would read "queued" forever.
+  const encInstr = encodeURIComponent(pending.instruction);
+  return `<div class="imggen-loading" data-start="${start}" data-img-index="${at}"><span class="imggen-loading-hint">Generating image…</span><span class="imggen-queued-hint">Image queued…</span><span class="imggen-stalled-hint">Image not generated</span><span class="imggen-loading-timer" data-start="${start}">0.0s</span><button class="imggen-stop-btn" type="button" data-action="img-stop" title="Stop image generation" aria-label="Stop image generation">${STOP_SVG}</button><button class="imggen-generate-btn" type="button" data-action="img-retry" data-instruction="${encInstr}" data-img-index="${at}">↻ Generate</button>${promptEl}</div>`;
 }
 
 function renderError(block, at) {

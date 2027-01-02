@@ -2,7 +2,7 @@
 
 import { GenTimer } from './gen_timer.js';
 import { ImgGenTimer } from './imggen_timer.js';
-import { refreshImgGenPlaceholderState } from '../renderer/imggen_placeholder.js';
+import { refreshImgGenPlaceholderState, refreshImgGenStalledState } from '../renderer/imggen_placeholder.js';
 import { MessageUpdateBatcher } from './message_update_batcher.js';
 import { SelectionManager } from './selection_manager.js';
 import { EditController } from './edit_controller.js';
@@ -254,6 +254,7 @@ export class Bridge {
     // shrink right here — possibly below the scroll range a hidden header
     // needs to be scrolled back into view. See _ensureHeaderReachable().
     if (wasGenerating && !this.isGenerating) this._ensureHeaderReachable();
+    refreshImgGenStalledState();
   }
 
   /* The send window that precedes a generation: the user's message is painted
@@ -263,10 +264,12 @@ export class Bridge {
   setSendPending(value) {
     this.isSendPending = !!value;
     this._syncGenerationTimer();
+    refreshImgGenStalledState();
   }
 
   setPostGenRunning(value) {
     this.isPostGenRunning = !!value;
+    refreshImgGenStalledState();
   }
 
   // The image stage is the only thing that generates from an `[IMG:GEN…]` tag,
@@ -277,6 +280,7 @@ export class Bridge {
   setImageGenerating(value) {
     this.isGeneratingImage = !!value;
     refreshImgGenPlaceholderState();
+    refreshImgGenStalledState();
     this._imgGenTimer.ensureRunning();
   }
 

@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/db/repositories/info_blocks_repository.dart';
@@ -55,15 +54,19 @@ class BlockImageRenderer {
   }) async {
     if (!hasWork(sourceContent)) return sourceContent;
 
-    final settings = ref.read(imageGenSettingsProvider).value;
-    if (settings == null) return sourceContent;
-
-    final service = await ref
-        .read(imageGenSettingsProvider.notifier)
-        .getServiceAsync();
-    final apiConfig = await _apiConfigFor(context);
-
+    // What the text looks like so far: a failure after some of the pictures
+    // arrived must not take them away.
+    var latest = sourceContent;
     try {
+      // Waits for the stored settings. They load on first use, so right after
+      // an app start they may not be there yet — reading the value as it stood
+      // skipped the drawing, and the block finished with its tag still pending.
+      final settings = await ref.read(imageGenSettingsProvider.future);
+      final service = await ref
+          .read(imageGenSettingsProvider.notifier)
+          .getServiceAsync();
+      final apiConfig = await _apiConfigFor(context);
+
       return await service.processMessageImages(
         text: sourceContent,
         settings: settings,
@@ -83,28 +86,22 @@ class BlockImageRenderer {
           sessionId: context.sessionId,
           messageId: context.messageId,
         ),
-        onUpdate: (updated) => publishStreamingBlockContent(
-          charId: context.charId,
-          sessionId: context.sessionId,
-          messageId: context.messageId,
-          placeholder: context.placeholder,
-          content: updated,
-          force: true,
-        ),
-      );
-    } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) return sourceContent;
-      return ImageTagMarkup.replaceTagWithError(
-        sourceContent,
-        0,
-        formatError(e),
+        onUpdate: (updated) {
+          latest = updated;
+          publishStreamingBlockContent(
+            charId: context.charId,
+            sessionId: context.sessionId,
+            messageId: context.messageId,
+            placeholder: context.placeholder,
+            content: updated,
+            force: true,
+          );
+        },
       );
     } catch (e) {
-      return ImageTagMarkup.replaceTagWithError(
-        sourceContent,
-        0,
-        formatError(e),
-      );
+      // A stopped block is settled by the caller.
+      if (context.cancelToken.isCancelled) return latest;
+      return ImageTagMarkup.replaceAllTagsWithError(latest, formatError(e));
     }
   }
 
